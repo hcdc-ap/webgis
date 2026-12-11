@@ -29,4 +29,10 @@ assert.strictEqual(S.computeRiskScoreForPoint(null, W, np).coverage, 0);
 const W4 = [0.03, 0.29, 0.18, 0.5].map((w, i) => ({ ma_tieu_chi: ['KN01', 'KN02', 'KN06', 'KN07'][i], w_toan_cuc: w }));
 const half = S.computeRiskScoreForPoint({ vi_tri_mang: 'Cuối', ap_luc_yeu: true, qua_be_chua: true }, W4, np, { minCoverage: 0.5 });
 assert.ok(half.R !== null, 'độ phủ đúng 50% phải được giữ');
+// KN08: thành phần chưa biết không được coi là 0
+assert.strictEqual(S.getRawValue({ gan_o_nhiem: false, xam_nhap_man: null }, C.KN08), null);
+assert.strictEqual(S.getRawValue({ gan_o_nhiem: true, xam_nhap_man: null }, C.KN08), true);
+assert.strictEqual(S.getRawValue({ gan_o_nhiem: false, xam_nhap_man: false }, C.KN08), false);
+// làm tròn biên: 10.000065 và 10.00007 phải cùng một điểm
+assert.strictEqual(S.makePointCode(10.000065, 106.1), S.makePointCode(10.00007, 106.1));
 console.log('✅ review_fixes_test: tất cả khớp');

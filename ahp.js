@@ -22,6 +22,10 @@ function getExpertFromQuery() {
   return (params.get('expert') || '').trim().toUpperCase();
 }
 
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 function showFatalError(message) {
   const box = document.getElementById('ahp-error-box');
   box.style.display = 'block';
@@ -70,7 +74,7 @@ async function initAhpPage() {
   }
   if (!expertRow || expertRow.active !== true) {
     return showFatalError(
-      `Mã chuyên gia <b>${currentExpert}</b> không hợp lệ hoặc đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên để được cấp lại link.`
+      `Mã chuyên gia <b>${escapeHtml(currentExpert)}</b> không hợp lệ hoặc đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên để được cấp lại link.`
     );
   }
   if (expertRow.ho_ten) {
@@ -382,7 +386,7 @@ async function submitAhpAll() {
     await Swal.fire({
       icon: 'success',
       title: 'Đã gửi thành công!',
-      html: `Cảm ơn chuyên gia <b>${currentExpert}</b> đã hoàn thành khảo sát AHP (${keys.length} ma trận). Bạn có thể quay lại link này để chỉnh sửa nếu cần.`,
+      html: `Cảm ơn chuyên gia <b>${escapeHtml(currentExpert)}</b> đã hoàn thành khảo sát AHP (${keys.length} ma trận). Bạn có thể quay lại link này để chỉnh sửa nếu cần.`,
       confirmButtonColor: '#008b99',
     });
   } catch (err) {

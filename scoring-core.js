@@ -21,7 +21,8 @@
   // 3.1 GỘP MẪU -> ĐIỂM
   // -------------------------------------------------------------------
   function roundTo5(x) {
-    return Math.round(Number(x) * 100000) / 100000;
+    // toPrecision(12) khử sai số nhị phân (vd 10.000065*1e5 = 1000006.4999999999) trước khi làm tròn
+    return Math.round(Number((Number(x) * 100000).toPrecision(12))) / 100000;
   }
 
   function makePointCode(lat, lng) {
@@ -108,7 +109,10 @@
       var vals = config.columns.map(function (c) { return pointAttr[c]; });
       var allNull = vals.every(function (v) { return v === null || v === undefined; });
       if (allNull) return null;
-      return vals.some(function (v) { return v === true; }) ? true : false;
+      if (vals.some(function (v) { return v === true; })) return true;
+      // không có thành phần nào true mà còn thành phần chưa biết -> chưa đủ thông tin (không coi là 0)
+      if (vals.some(function (v) { return v === null || v === undefined; })) return null;
+      return false;
     }
     var v = pointAttr[config.column];
     if (v === null || v === undefined) return null;

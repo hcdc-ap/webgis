@@ -91,6 +91,15 @@ def analyze_group_comparison(df: pd.DataFrame) -> dict:
     obs = crosstab.values.astype(float)
     n_groups = obs.shape[0]
 
+    if obs[:, 0].sum() == 0 or obs[:, 1].sum() == 0:
+        out["warnings"].append(
+            "Toàn bộ điểm có cùng một kết cục (đều đạt hoặc đều không đạt) -> không thể so sánh tỷ lệ giữa các nhóm."
+        )
+        out["crosstab"] = {"groups": present_groups, "observed": obs.tolist(), "columns": ["dat", "khong_dat"]}
+        out["test"] = None
+        out["trend_test"] = None
+        return out
+
     # χ² (correction=False theo yêu cầu) để lấy bảng kỳ vọng
     chi2, p_chi2, dof, expected = st.chi2_contingency(obs, correction=False)
     min_expected = float(expected.min())

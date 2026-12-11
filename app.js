@@ -6822,32 +6822,14 @@ async function executeImport() {
           if (modal) modal.style.display = 'none';
         }
         async function handleAdminSync() {
-          // 1. Hiện thông báo yêu cầu mật khẩu
-          const password = prompt(
-            'HỆ THỐNG QUẢN TRỊ HCDC\nVui lòng nhập mật khẩu xác thực để đồng bộ địa chỉ:'
-          );
-
-          // 2. Kiểm tra mật khẩu
-          if (password === null) return; // Người dùng nhấn Cancel
-
-          if (password === '123456@PhamAnh') {
-            showToast(
-              'success',
-              'Xác thực thành công. Bắt đầu quá trình bảo trì dữ liệu...'
-            );
-
-            // Gọi hàm đồng bộ địa chỉ mà chúng ta đã viết
-            await syncWardsAddresses();
-          } else {
-            // Sai mật khẩu - Hiện cảnh báo "nguy hiểm"
-            showToast(
-              'error',
-              'Mật khẩu không chính xác. Truy cập bị từ chối!'
-            );
-            console.warn(
-              'Cảnh báo: Có hành vi thử truy cập trái phép vào mục Admin.'
-            );
+          // Quyền được kiểm bằng vai trò đăng nhập (không dùng mật khẩu cố định trong mã nguồn);
+          // việc ghi thật vào DB vẫn do RLS phía Supabase quyết định.
+          if (window.userRole !== 'admin') {
+            showToast('error', 'Chỉ Admin mới được đồng bộ địa chỉ.');
+            return;
           }
+          showToast('success', 'Bắt đầu quá trình bảo trì dữ liệu...');
+          await syncWardsAddresses();
         }
         async function syncWardsAddresses() {
           showToast('info', 'Bắt đầu giải mã địa chỉ hàng loạt...');
