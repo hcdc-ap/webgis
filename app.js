@@ -3984,6 +3984,24 @@ async function executeImport() {
          * liệu cho analysis_runs (bằng chứng tái lập), không cần thư viện
          * ngoài. Đủ tốt để phát hiện thay đổi dữ liệu giữa các lần chạy.
          */
+        // JSON với khóa đối tượng sắp theo thứ tự cố định (checksum không phụ thuộc thứ tự truy vấn).
+        function stableStringify(v) {
+          if (Array.isArray(v)) return '[' + v.map(stableStringify).join(',') + ']';
+          if (v && typeof v === 'object') {
+            return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stableStringify(v[k])).join(',') + '}';
+          }
+          return JSON.stringify(v === undefined ? null : v);
+        }
+
+        // SHA-256 (hex) cho checksum bằng chứng tái lập; không có crypto.subtle (http) thì dùng FNV-1a.
+        async function sha256Hex(str) {
+          if (window.crypto && window.crypto.subtle) {
+            const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+            return 'sha256:' + Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+          }
+          return 'fnv1a:' + fnv1aHash(str);
+        }
+
         function fnv1aHash(str) {
           let hash = 0x811c9dc5;
           for (let i = 0; i < str.length; i++) {
@@ -4087,6 +4105,10 @@ async function executeImport() {
          * Tách riêng khỏi runRiskScoring() để test/scoring_test.js có thể
          * tái sử dụng chính xác cùng luồng logic (qua scoring-core.js).
          */
+        // Điểm có tổng trọng số gốc của tiêu chí CÓ dữ liệu < ngưỡng này không được chấm R
+        // (tránh điểm thiếu dữ liệu bị đẩy cao do chuẩn hóa lại trọng số).
+        const MIN_CRITERIA_COVERAGE = 0.5;
+
         async function runRiskScoringCore(points, attrRows, weightRows, weightsVersion) {
           setScoringProgress('⏳ Đang chuẩn hóa tiêu chí (min–max/nhị phân/thứ hạng)...');
 
@@ -4106,9 +4128,11 @@ async function executeImport() {
             const result = ScoringCore.computeRiskScoreForPoint(
               attr,
               weightRows,
-              normParams
+              normParams,
+              { minCoverage: MIN_CRITERIA_COVERAGE }
             );
             return Object.assign({}, p, {
+              coverage: result.coverage,
               R: result.R,
               usedCriteria: result.usedCriteria,
               missingCriteria: result.missingCriteria,
@@ -4117,14 +4141,6 @@ async function executeImport() {
 
           const ranked = ScoringCore.rankAndGroupByQuartile(scored);
           const withR = ranked.filter((p) => p.R !== null && p.R !== undefined);
-
-          if (withR.length === 0) {
-            setScoringProgress(
-              '⚠️ <b>Chưa đủ dữ liệu thuộc tính để chấm điểm</b>: không điểm nào có đủ ít nhất 1 tiêu chí khớp dữ liệu trong point_attributes.'
-            );
-            showToast('warning', 'Không đủ dữ liệu thuộc tính hợp lệ để tính R.');
-            return;
-          }
 
           setScoringProgress(`⏳ Đã tính R cho ${withR.length}/${points.length} điểm. Đang lưu kết quả...`);
 
@@ -4151,11 +4167,28 @@ async function executeImport() {
             if (error) throw error;
           }
 
+          // Lưu xong (R=null cho điểm bị loại, xóa R/hạng cũ) mới báo nếu không điểm nào có R
+          if (withR.length === 0) {
+            setScoringProgress(
+              '⚠️ <b>Chưa đủ dữ liệu thuộc tính để chấm điểm</b>: không điểm nào có đủ ít nhất 1 tiêu chí khớp dữ liệu trong point_attributes.'
+            );
+            showToast('warning', 'Không đủ dữ liệu thuộc tính hợp lệ để tính R.');
+            return;
+          }
+
           // Ghi 1 analysis_run bất biến làm bằng chứng (checksum + N + trọng số dùng)
-          const checksumInput = JSON.stringify(
-            ranked.map((p) => [p.point_code, p.R]).sort((a, b) => (a[0] > b[0] ? 1 : -1))
-          );
-          const dataChecksum = fnv1aHash(checksumInput);
+          // Checksum bao phủ TOÀN BỘ đầu vào: điểm (kể cả kết cục), thuộc tính, trọng số, tham số chuẩn hóa.
+          const checksumInput = stableStringify({
+            diem: ranked
+              .map((p) => [p.point_code, p.n_mau, p.khong_dat, p.R, p.xep_hang, p.nhom_uu_tien, attrByCode[p.point_code] || null])
+              .sort((a, b) => (a[0] > b[0] ? 1 : -1)),
+            trong_so: weightRows
+              .map((w) => [w.ma_tieu_chi, Number(w.w_toan_cuc)])
+              .sort((a, b) => (a[0] > b[0] ? 1 : -1)),
+            chuan_hoa: normParams,
+            min_phu: MIN_CRITERIA_COVERAGE,
+          });
+          const dataChecksum = await sha256Hex(checksumInput);
           const nKhongDat = ranked.filter((p) => p.khong_dat === 1).length;
 
           const {
@@ -4173,6 +4206,8 @@ async function executeImport() {
             ket_qua_kiem_dinh: {
               n_diem_co_R: withR.length,
               n_diem_thieu_thuoc_tinh: ranked.length - withR.length,
+              min_criteria_coverage: MIN_CRITERIA_COVERAGE,
+              do_phu_trung_binh: ranked.reduce((s, p) => s + (p.coverage || 0), 0) / ranked.length,
               min_R: Math.min.apply(null, withR.map((p) => p.R)),
               max_R: Math.max.apply(null, withR.map((p) => p.R)),
               normalization_params: normParams,
@@ -5335,10 +5370,8 @@ async function executeImport() {
                 featureCodes.forEach((code) => {
                   const config = ScoringCore.CRITERIA_MAP[code];
                   if (!config) return;
-                  const raw = ScoringCore.getRawValue(attrByCode[p.point_code], config);
-                  if (raw !== null) {
-                    features[code] = typeof raw === 'boolean' ? (raw ? 1 : 0) : raw;
-                  }
+                  const val = ScoringCore.getFeatureValue(attrByCode[p.point_code], config);
+                  if (val !== null) features[code] = val;
                 });
               }
               return {
@@ -5400,12 +5433,12 @@ async function executeImport() {
         }
 
         async function saveValidationAnalysisRun(result, payloadPoints) {
-          const checksumInput = JSON.stringify(
+          const checksumInput = stableStringify(
             payloadPoints
-              .map((p) => [p.khong_dat, p.R])
-              .sort((a, b) => a[1] - b[1])
+              .map((p) => [p.khong_dat, p.R, p.nhom_uu_tien || null, p.features || null])
+              .sort((a, b) => (stableStringify(a) > stableStringify(b) ? 1 : -1))
           );
-          const dataChecksum = fnv1aHash(checksumInput);
+          const dataChecksum = await sha256Hex(checksumInput);
 
           const {
             data: { user },

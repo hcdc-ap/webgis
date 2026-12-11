@@ -193,7 +193,7 @@
    * @param {Object} normParams kết quả computeNormalizationParams()
    * @returns {{R:number|null, usedCriteria:string[], missingCriteria:string[], detail:Object}}
    */
-  function computeRiskScoreForPoint(pointAttr, weightRows, normParams) {
+  function computeRiskScoreForPoint(pointAttr, weightRows, normParams, options) {
     var usedCriteria = [];
     var missingCriteria = [];
     var normalizedValues = {};
@@ -212,7 +212,22 @@
     });
 
     if (usedCriteria.length === 0) {
-      return { R: null, usedCriteria: [], missingCriteria: missingCriteria, detail: {} };
+      return { R: null, usedCriteria: [], missingCriteria: missingCriteria, detail: {}, coverage: 0 };
+    }
+
+    // Độ phủ = tỷ lệ tổng trọng số GỐC của các tiêu chí có dữ liệu. Chuẩn hóa lại
+    // trọng số khi độ phủ thấp làm điểm chỉ có 1 tiêu chí bất lợi đạt R cao như điểm
+    // đủ tiêu chí -> options.minCoverage (0..1) loại các điểm phủ thấp khỏi xếp hạng.
+    var totalW = 0;
+    weightRows.forEach(function (w) { totalW += Number(w.w_toan_cuc); });
+    var usedW = 0;
+    usedCriteria.forEach(function (code) {
+      var row = weightRows.filter(function (w) { return w.ma_tieu_chi === code; })[0];
+      usedW += Number(row.w_toan_cuc);
+    });
+    var coverage = totalW > 0 ? usedW / totalW : 0;
+    if (options && options.minCoverage > 0 && coverage < options.minCoverage - 1e-9) {
+      return { R: null, usedCriteria: usedCriteria, missingCriteria: missingCriteria, detail: {}, coverage: coverage };
     }
 
     // Chuẩn hóa lại trọng số trên các tiêu chí còn dữ liệu (tổng = 1)
@@ -236,7 +251,7 @@
       detail[code] = { w_goc: wGoc, w_chuan_hoa_lai: wRescaled, gia_tri_chuan_hoa: normalizedValues[code], dong_gop: contrib };
     });
 
-    return { R: R, usedCriteria: usedCriteria, missingCriteria: missingCriteria, detail: detail };
+    return { R: R, usedCriteria: usedCriteria, missingCriteria: missingCriteria, detail: detail, coverage: coverage };
   }
 
   /**
@@ -271,8 +286,25 @@
     });
   }
 
+  /**
+   * Giá trị SỐ của một tiêu chí cho bộ kiểm chứng thống kê (hồi quy logistic...).
+   * ordinal -> tra ordinalMap (Đầu/Giữa/Cuối -> 0/0,5/1), boolean -> 1/0, còn lại ép số.
+   * Trả null nếu thiếu hoặc không quy được về số (không bao giờ trả chuỗi).
+   */
+  function getFeatureValue(pointAttr, config) {
+    var raw = getRawValue(pointAttr, config);
+    if (raw === null || raw === undefined) return null;
+    if (config.type === 'ordinal') {
+      return Object.prototype.hasOwnProperty.call(config.ordinalMap, raw) ? config.ordinalMap[raw] : null;
+    }
+    if (typeof raw === 'boolean') return raw ? 1 : 0;
+    var n = Number(raw);
+    return isFinite(n) ? n : null;
+  }
+
   return {
     roundTo5: roundTo5,
+    getFeatureValue: getFeatureValue,
     makePointCode: makePointCode,
     aggregateSamplesToPoints: aggregateSamplesToPoints,
     CRITERIA_MAP: CRITERIA_MAP,
