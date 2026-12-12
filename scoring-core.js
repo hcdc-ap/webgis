@@ -137,6 +137,7 @@
         if (raw !== null && !isNaN(Number(raw))) values.push(Number(raw));
       });
       if (values.length > 0) {
+        // chuẩn hóa cực trị đúng đề cương (min–max thuần, không winsorize)
         params[code] = {
           min: Math.min.apply(null, values),
           max: Math.max.apply(null, values),
@@ -167,7 +168,7 @@
       var p = normParams && normParams[code];
       if (!p) return null;
       if (p.max === p.min) return 0.5; // không phân biệt được -> giá trị trung tính
-      return (Number(rawValue) - p.min) / (p.max - p.min);
+      return Math.min(1, Math.max(0, (Number(rawValue) - p.min) / (p.max - p.min)));
     }
     return null;
   }

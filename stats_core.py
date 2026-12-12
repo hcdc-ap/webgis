@@ -328,6 +328,16 @@ def logistic_multivariate(df: pd.DataFrame, feature_cols: list[str], alpha: floa
             "p_display": format_p(p_val),
         }
 
+    # Hiệu chỉnh Holm cho p của các hệ số (nhiều biến cùng lúc)
+    order = sorted(per_variable, key=lambda c: per_variable[c]["p_value"])
+    m = len(order)
+    run_max = 0.0
+    for rank, col in enumerate(order):
+        adj = min(1.0, per_variable[col]["p_value"] * (m - rank))
+        run_max = max(run_max, adj)
+        per_variable[col]["p_holm"] = safe_float(run_max)
+        per_variable[col]["p_holm_display"] = format_p(run_max)
+
     return {
         "n_obs": n_used,
         "n_dropped_missing": n_dropped,
@@ -469,6 +479,165 @@ def analyze_roc_auc(
 
 
 # =====================================================================
+# PHÂN TÍCH ĐỘ NHẠY (sau review chéo 11/12/2026)
+# =====================================================================
+RELIABLE_COORD = {"goc", "cao", "trung_binh"}
+
+
+def _finite_youden_cut(y, scores):
+    """Ngưỡng Youden chỉ trong các ngưỡng hữu hạn; None nếu R không phân biệt được 2 lớp (J<=0)."""
+    f, t, th = roc_curve(y, scores)
+    ok = np.isfinite(th)
+    if not ok.any():
+        return None
+    j = (t - f)[ok]
+    if j.max() <= 0:
+        return None
+    return float(th[ok][int(np.argmax(j))])
+
+
+def _auc_boot_ci(y, scores, n_boot, rng, groups=None):
+    """AUC + KTC bootstrap percentile; groups != None -> bootstrap THEO CỤM (resample cụm)."""
+    aucs = []
+    if groups is None:
+        idx_all = np.arange(len(y))
+        for _ in range(n_boot):
+            ix = rng.choice(idx_all, size=len(y), replace=True)
+            if len(np.unique(y[ix])) < 2:
+                continue
+            aucs.append(roc_auc_score(y[ix], scores[ix]))
+    else:
+        uniq = np.unique(groups)
+        members = {g: np.where(groups == g)[0] for g in uniq}
+        for _ in range(n_boot):
+            pick = rng.choice(uniq, size=len(uniq), replace=True)
+            ix = np.concatenate([members[g] for g in pick])
+            if len(np.unique(y[ix])) < 2:
+                continue
+            aucs.append(roc_auc_score(y[ix], scores[ix]))
+    if not aucs:
+        return None, [None, None], 0
+    return float(roc_auc_score(y, scores)), [safe_float(np.percentile(aucs, 2.5)), safe_float(np.percentile(aucs, 97.5))], len(aucs)
+
+
+def sensitivity_analyses(df: pd.DataFrame, feature_cols: list, alpha: float = 0.05,
+                         bootstrap_n: int = 2000, random_state: int = 42) -> dict:
+    """
+    Các phân tích độ nhạy bổ sung (mỗi khối độc lập, lỗi khối nào bỏ khối đó):
+      (a) kiểm chứng chéo 5-fold cho ngưỡng Youden (Se/Sp ngoài mẫu)
+      (b) loại điểm có tọa độ ước lượng (coord_conf thap/khong_tim_thay)
+      (c) bootstrap AUC THEO CỤM (cột cluster = phường/xã) vì các điểm gần nhau không độc lập
+      (d) kiểm soát số mẫu mỗi điểm: logistic khong_dat ~ R + log(n_mau)
+      (e) AUC trên complete-case của mọi tiêu chí (cùng tập với hồi quy đa biến)
+      (f) so sánh ngưỡng tuyệt đối Youden với nhóm Q3 (tứ phân vị)
+    """
+    from sklearn.model_selection import StratifiedKFold
+    out = {}
+    base = df.dropna(subset=["R"]).reset_index(drop=True)
+    y_all = base["khong_dat"].astype(int).values
+    r_all = base["R"].astype(float).values
+    n_boot = min(bootstrap_n, 1000)
+
+    # (a) CV Youden
+    try:
+        n_pos, n_neg = int(y_all.sum()), int(len(y_all) - y_all.sum())
+        k = min(5, n_pos, n_neg)
+        if k >= 2:
+            skf = StratifiedKFold(n_splits=k, shuffle=True, random_state=random_state)
+            tp = fp = fn = tn = 0
+            thr = []
+            for tr, te in skf.split(r_all, y_all):
+                cut = _finite_youden_cut(y_all[tr], r_all[tr])
+                if cut is None:
+                    continue
+                pred = (r_all[te] >= cut).astype(int)
+                a, b, c, d = confusion_matrix(y_all[te], pred, labels=[0, 1]).ravel()
+                tn += a; fp += b; fn += c; tp += d
+                thr.append(float(cut))
+            if not thr:
+                raise ValueError("Không fold nào có ngưỡng Youden hữu hạn")
+            out["cv_youden"] = {
+                "folds": k,
+                "sensitivity": safe_float(tp / (tp + fn)) if (tp + fn) else None,
+                "specificity": safe_float(tn / (tn + fp)) if (tn + fp) else None,
+                "threshold_mean": safe_float(np.mean(thr)),
+                "threshold_sd": safe_float(np.std(thr)),
+            }
+        else:
+            out["cv_youden"] = {"error": "Không đủ điểm mỗi lớp để chia fold."}
+    except Exception as e:
+        out["cv_youden"] = {"error": str(e)}
+
+    # (b) loại tọa độ ước lượng
+    try:
+        if "coord_conf" in base.columns:
+            m = base["coord_conf"].isin(RELIABLE_COORD).values
+            y, r = y_all[m], r_all[m]
+            if len(y) >= 10 and len(np.unique(y)) == 2:
+                auc, ci, nv = _auc_boot_ci(y, r, n_boot, np.random.RandomState(random_state))
+                out["exclude_low_confidence_coords"] = {"n_points": int(m.sum()), "n_excluded": int((~m).sum()),
+                                                        "n_khong_dat": int(y.sum()), "auc": safe_float(auc), "auc_ci95": ci}
+            else:
+                out["exclude_low_confidence_coords"] = {"error": "Không đủ điểm sau khi loại."}
+    except Exception as e:
+        out["exclude_low_confidence_coords"] = {"error": str(e)}
+
+    # (c) bootstrap theo cụm
+    try:
+        if "cluster" in base.columns:
+            has = base["cluster"].notna().values
+            g = base.loc[has, "cluster"].astype(str).values
+            auc, ci, nv = _auc_boot_ci(y_all[has], r_all[has], n_boot, np.random.RandomState(random_state), groups=g)
+            out["cluster_bootstrap_auc"] = {"n_clusters": int(len(np.unique(g))), "n_excluded_no_cluster": int((~has).sum()), "auc": safe_float(auc),
+                                            "auc_ci95": ci, "bootstrap_n_valid": nv}
+    except Exception as e:
+        out["cluster_bootstrap_auc"] = {"error": str(e)}
+
+    # (d) kiểm soát n_mau
+    try:
+        if "n_mau" in base.columns:
+            sub = base.dropna(subset=["n_mau"])
+            X = sm.add_constant(pd.DataFrame({"R": sub["R"].astype(float), "log_n_mau": np.log(sub["n_mau"].astype(float).clip(lower=1))}))
+            res = sm.Logit(sub["khong_dat"].astype(int), X).fit(disp=0, maxiter=100)
+            ci = res.conf_int(alpha=alpha)
+            out["adjust_n_mau"] = {"n_obs": int(len(sub)), "OR_R_adjusted": safe_float(np.exp(res.params["R"])),
+                                   "OR_R_ci": [safe_float(np.exp(ci.loc["R", 0])), safe_float(np.exp(ci.loc["R", 1]))],
+                                   "p_value": safe_float(res.pvalues["R"]), "p_display": format_p(res.pvalues["R"]),
+                                   "OR_log_n_mau": safe_float(np.exp(res.params["log_n_mau"]))}
+    except Exception as e:
+        out["adjust_n_mau"] = {"error": str(e)}
+
+    # (e) complete-case
+    try:
+        if feature_cols:
+            cc = base.dropna(subset=feature_cols)
+            y, r = cc["khong_dat"].astype(int).values, cc["R"].astype(float).values
+            if len(y) >= 10 and len(np.unique(y)) == 2:
+                out["complete_case"] = {"n_points": int(len(y)), "n_khong_dat": int(y.sum()),
+                                        "auc": safe_float(roc_auc_score(y, r)),
+                                        "events_per_variable": safe_float(y.sum() / len(feature_cols))}
+            else:
+                out["complete_case"] = {"n_points": int(len(y)), "error": "Không đủ điểm complete-case."}
+    except Exception as e:
+        out["complete_case"] = {"error": str(e)}
+
+    # (f) Youden tuyệt đối vs Q3
+    try:
+        if len(np.unique(y_all)) == 2:
+            cut = _finite_youden_cut(y_all, r_all)
+            if cut is None:
+                raise ValueError("R không phân biệt được hai lớp (J<=0) -> không có ngưỡng Youden hữu hạn")
+            q3 = float(np.percentile(r_all, 75))
+            out["threshold_comparison"] = {"youden_threshold": safe_float(cut), "q3_threshold": safe_float(q3),
+                                           "pct_points_ge_youden": safe_float(float((r_all >= cut).mean())),
+                                           "pct_points_ge_q3": safe_float(float((r_all >= q3).mean()))}
+    except Exception as e:
+        out["threshold_comparison"] = {"error": str(e)}
+    return out
+
+
+
+# =====================================================================
 # HÀM ĐIỀU PHỐI CHÍNH — gọi từ main.py (endpoint /validate) & verify.py
 # =====================================================================
 def run_full_validation(points: list, alpha: float = 0.05, bootstrap_n: int = 2000, random_state: int = 42) -> dict:
@@ -511,6 +680,8 @@ def run_full_validation(points: list, alpha: float = 0.05, bootstrap_n: int = 20
 
     roc_analysis = analyze_roc_auc(df, alpha=alpha, bootstrap_n=bootstrap_n, random_state=random_state)
 
+    sensitivity = sensitivity_analyses(df, feature_cols, alpha=alpha, bootstrap_n=bootstrap_n, random_state=random_state)
+
     elapsed = time.time() - t0
 
     return {
@@ -534,4 +705,5 @@ def run_full_validation(points: list, alpha: float = 0.05, bootstrap_n: int = 20
         "logistic_univariate": univariate,
         "logistic_multivariate": multivariate,
         "roc_auc": roc_analysis,
+        "sensitivity": sensitivity,
     }

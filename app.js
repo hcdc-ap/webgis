@@ -3156,9 +3156,10 @@ async function executeImport() {
         // dữ liệu delphi_responses có thể định danh chuyên gia (RLS chặn
         // vai trò khác đọc bảng này).
         // Quy tắc chốt trang_thai:
-        //   - Mqi < 3.5                                  -> 'loai'
         //   - Mqi >= 3.5 & Qqi <= 0.5 & Vqi(%) < 15       -> 'giu_lai'
-        //   - Còn lại (kể cả khi chưa đủ dữ liệu vòng 2)  -> 'vong_sau'
+        //   - Mqi < 3.5 & Qqi <= 0.5 & Vqi(%) <= 15       -> 'loai'
+        //   - Còn lại                                     -> 'vong_sau'
+        //   (vòng 1 chưa có Vqi: bỏ điều kiện Vqi)
         // ================================================================
         let kametAnalysisResult = []; // Cache kết quả tính toán gần nhất (chưa commit)
 
@@ -3254,26 +3255,15 @@ async function executeImport() {
               vqi = (changed / pairedExperts.length) * 100;
             }
 
-            // --- QUY TẮC CHỐT (đúng thứ tự ưu tiên theo đề bài) ---
-            let de_xuat = 'vong_sau';
-            let canh_bao = null;
-            if (mqi !== null && mqi < 3.5) {
-              de_xuat = 'loai';
-            } else if (
-              mqi !== null &&
-              mqi >= 3.5 &&
-              qqi !== null &&
-              qqi <= 0.5 &&
-              vqi !== null &&
-              vqi < 15
-            ) {
-              de_xuat = 'giu_lai';
-            } else {
-              de_xuat = 'vong_sau';
-              if (vqi === null) {
-                canh_bao = 'Chưa đủ dữ liệu vòng 2 để tính Vqi';
-              }
-            }
+            // --- QUY TẮC CHỐT: đúng Bảng 1.3 đề cương (xem AHPCore.kametDecision) ---
+            // Đã có vòng 2 mà không ghép được chuyên gia giữa 2 vòng -> không tính được Vqi, không được bỏ điều kiện Vqi
+            const thieuGhepCap = maxVong >= 2 && vqi === null;
+            const de_xuat = thieuGhepCap ? 'vong_sau' : AHPCore.kametDecision(mqi, qqi, vqi);
+            const canh_bao = thieuGhepCap
+              ? 'Có vòng 2 nhưng không ghép được chuyên gia giữa 2 vòng (kiểm tra mã chuyên gia) -> chưa tính được Vqi'
+              : de_xuat === 'vong_sau' && vqi === null
+              ? 'Mới có vòng 1: Vqi chưa áp dụng; tiêu chí chưa đủ đồng thuận (Qqi>0,5) sang vòng 2'
+              : null;
 
             return {
               ma_tieu_chi: crit.ma_tieu_chi,
@@ -5331,7 +5321,7 @@ async function executeImport() {
             // nếu bị cắt sẽ làm SAI N thực tế đưa vào kiểm định thống kê.
             const points = await fetchAllRows(
               'monitoring_points',
-              'point_code, khong_dat, diem_r, nhom_uu_tien',
+              'point_code, khong_dat, diem_r, nhom_uu_tien, n_mau',
               (q) => q.not('diem_r', 'is', null)
             );
             console.log(`📊 [Module 4] Đã tải ${points.length} điểm có diem_r để kiểm chứng thống kê.`);
@@ -5348,7 +5338,7 @@ async function executeImport() {
             const featureCodes = (weightRows || []).map((w) => w.ma_tieu_chi);
 
             let attrByCode = {};
-            if (featureCodes.length > 0) {
+            {
               const pointCodes = points.map((p) => p.point_code);
               let attrRows = [];
               const CHUNK = 300;
@@ -5379,6 +5369,10 @@ async function executeImport() {
                 R: Number(p.diem_r),
                 nhom_uu_tien: RESEARCH_GROUP_LABEL_TO_CODE[p.nhom_uu_tien] || null,
                 features,
+                // phục vụ phân tích độ nhạy (ẩn danh: chỉ mã phường/xã, không tọa độ)
+                coord_conf: attrByCode[p.point_code]?.do_tin_cay_toa_do || null,
+                cluster: attrByCode[p.point_code]?.ma_xa || null,
+                n_mau: p.n_mau ?? null,
               };
             });
 

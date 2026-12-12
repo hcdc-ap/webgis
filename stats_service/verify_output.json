@@ -10,10 +10,10 @@
     "alpha": 0.05,
     "bootstrap_n": 2000,
     "random_state": 42,
-    "elapsed_seconds": 12.123,
+    "elapsed_seconds": 3.156,
     "library_versions": {
       "numpy": "2.5.3",
-      "pandas": "3.0.5",
+      "pandas": "2.2.2",
       "scipy": "1.18.1",
       "statsmodels": "0.15.0",
       "scikit_learn": "1.9.1"
@@ -109,7 +109,7 @@
     "warnings": [],
     "vif": {
       "KN01": 1.0046256084945981,
-      "KN06": 1.004625608494598
+      "KN06": 1.0046256084945981
     },
     "result": {
       "variables": {
@@ -121,7 +121,9 @@
             167.09077543200314
           ],
           "p_value": 1.541154350898995e-14,
-          "p_display": "< 0.001"
+          "p_display": "< 0.001",
+          "p_holm": 3.08230870179799e-14,
+          "p_holm_display": "< 0.001"
         },
         "KN06": {
           "coef": 0.04895126408015899,
@@ -131,7 +133,9 @@
             1.7900365798017015
           ],
           "p_value": 0.8572240373462959,
-          "p_display": "0.857"
+          "p_display": "0.857",
+          "p_holm": 0.8572240373462959,
+          "p_holm_display": "0.857"
         }
       },
       "pseudo_r2_mcfadden": 0.19204551689357774,
@@ -495,6 +499,27 @@
       "statistic": 17635.0,
       "p_value": 4.787699165078682e-19,
       "p_display": "< 0.001"
+    }
+  },
+  "sensitivity": {
+    "cv_youden": {
+      "folds": 5,
+      "sensitivity": 0.7578125,
+      "specificity": 0.75,
+      "threshold_mean": 0.5290614,
+      "threshold_sd": 0.010143014435561072
+    },
+    "complete_case": {
+      "n_points": 300,
+      "n_khong_dat": 128,
+      "auc": 0.8010083575581396,
+      "events_per_variable": 64.0
+    },
+    "threshold_comparison": {
+      "youden_threshold": 0.536019,
+      "q3_threshold": 0.73688225,
+      "pct_points_ge_youden": 0.45666666666666667,
+      "pct_points_ge_q3": 0.25
     }
   }
 }

@@ -82,19 +82,7 @@ function computeKametStats(criteriaList, responsesList) {
       vqi = (changed / pairedExperts.length) * 100;
     }
 
-    let de_xuat = 'vong_sau';
-    if (mqi !== null && mqi < 3.5) {
-      de_xuat = 'loai';
-    } else if (
-      mqi !== null &&
-      mqi >= 3.5 &&
-      qqi !== null &&
-      qqi <= 0.5 &&
-      vqi !== null &&
-      vqi < 15
-    ) {
-      de_xuat = 'giu_lai';
-    }
+    const de_xuat = require('../ahp-core.js').kametDecision(mqi, qqi, vqi);
 
     return {
       ma_tieu_chi: crit.ma_tieu_chi,

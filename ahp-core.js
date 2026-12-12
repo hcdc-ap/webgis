@@ -211,7 +211,19 @@
     ];
   }
 
+  /**
+   * Quy tắc KAMET đúng Bảng 1.3 của đề cương. vqi=null (mới có vòng 1): Vqi không áp dụng.
+   *  giữ lại: Mqi>=3,5 & Qqi<=0,5 & Vqi<15%   |  loại: Mqi<3,5 & Qqi<=0,5 & Vqi<=15%  |  còn lại: vòng sau
+   */
+  function kametDecision(mqi, qqi, vqi) {
+    if (mqi === null || qqi === null) return 'vong_sau';
+    if (mqi >= 3.5 && qqi <= 0.5 && (vqi === null || vqi < 15)) return 'giu_lai';
+    if (mqi < 3.5 && qqi <= 0.5 && (vqi === null || vqi <= 15)) return 'loai';
+    return 'vong_sau';
+  }
+
   return {
+    kametDecision: kametDecision,
     RI_TABLE: RI_TABLE,
     getRI: getRI,
     buildFullMatrix: buildFullMatrix,
