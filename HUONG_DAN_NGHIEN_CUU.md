@@ -160,6 +160,28 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 
 ---
 
+### 3.3. Dò vùng mù giám sát bằng nội suy IDW và Kriging (phụ trợ)
+
+Theo đề cương, IDW giữ vai trò **phụ trợ** để phát hiện "vùng mù giám sát"; kết quả này **không tham gia điểm R** và không ghi vào `monitoring_points`. Tiêu chí DBP01/DBP02 vẫn tính bằng SQL như cũ (xem Bước 0.4).
+
+Vào **MỞ BẢN ĐỒ ƯU TIÊN** → mục "Dò vùng mù giám sát bằng nội suy IDW" (cần đã chấm điểm R ở bước 3.2):
+
+1. Tham số mặc định: lũy thừa p = 2, k = 12 điểm gần nhất, ô lưới 1 km, ngưỡng mù D = 1.000 m (khoảng P90 của khoảng cách giữa các điểm hiện có: trung vị 236 m, P90 1.360 m), mật độ dân cư tối thiểu 1.000 người/km² (lấy từ `hcm_ward_stats`, ghép với phường/xã có tâm gần nhất như HQ01). Nên chạy thêm với D = 500 và 2.000 m để trình bày độ nhạy.
+2. Với mỗi ô lưới nằm trong ranh giới TP.HCM, hệ thống nội suy **R̂** = Σ wᵢRᵢ / Σ wᵢ (wᵢ = 1/dᵢᵖ) và tính khoảng cách tới điểm giám sát gần nhất.
+3. **Ô mù** = cách điểm giám sát gần nhất > D và có dân cư. **Ô mù ưu tiên** = ô mù có R̂ ≥ tứ phân vị 3 của R các điểm.
+4. **Kiểm chứng:** leave-one-out (bỏ từng điểm, dự đoán từ các điểm còn lại): RMSE, MAE và skill = 1 − RMSE/RMSE_nền. Nếu skill ≤ 0,1 thì R̂ không tốt hơn lấy trung bình, hệ thống **không xếp ô mù ưu tiên** và chỉ báo vùng mù theo khoảng cách.
+5. Xuất CSV các ô mù, và bấm "Lưu bằng chứng" để ghi 1 dòng vào `analysis_runs` (tham số, số ô, kết quả leave-one-out, mã băm dữ liệu đầu vào).
+
+**Kriging thường (chọn ở ô "Phương pháp"):** gộp điểm trùng vị trí (≈1 m), tính semivariogram thực nghiệm, khớp mô hình cầu hoặc mũ (nugget, sill riêng, range; chọn mô hình có sai số nhỏ hơn), rồi kriging cục bộ với k = 16 điểm gần nhất. Kriging cho cả ước lượng R̂ lẫn **phương sai kriging σ²** (sai số dự báo). Ô mù được xác định bằng chỉ số **"chưa giải thích" = (σ² − nugget) / sill riêng**, kẹp trong [0, 1]: nugget là nhiễu không giảm được kể cả khi có điểm giám sát sát bên nên được loại ra, chỉ số chỉ phản ánh việc *thiếu điểm lấy mẫu*. Ngưỡng mặc định 0,5. Kiểm chứng bằng chéo 5-fold, **khớp lại variogram trong từng fold**, kèm kiểm tra z = (Ẑ − Z)/σ có trung bình ≈ 0 và phương sai ≈ 1 (nếu lệch xa, sai số σ² không đáng tin). Hệ thống chỉ xếp ô mù ưu tiên khi cả 5 fold khớp được variogram và skill > 0,1.
+
+Chọn phương pháp nào: IDW cho kết quả ổn định, dễ giải thích (khoảng cách); Kriging cho sai số dự báo có cơ sở thống kê. Nên chạy cả hai và so sánh số ô mù; báo cáo chính nên dùng một phương pháp, phương pháp còn lại làm đối chiếu.
+
+Hạn chế cần nêu trong báo cáo: R của các điểm có cấu trúc không gian yếu khi nugget lớn hơn sill riêng, nên R̂ nội suy chỉ cải thiện vừa phải so với lấy trung bình (xem skill); mật độ dân cư lấy theo tâm phường/xã nên phường rộng (vùng ven) có thể sai lệch; ranh giới gồm toàn bộ địa phận TP.HCM mới nên vùng thưa dân bị mặt nạ mật độ loại.
+
+Mã: `idw-core.js`, `kriging-core.js` (tính toán, test `node test/idw_core_test.js`, `node test/kriging_core_test.js`), `idw-blind.js` (giao diện). Hai chức năng này độc lập với lớp nội suy theo thông số của bản đồ chính (`updateIDW`, `idwLayer`).
+
+---
+
 ## Bước 4. Kiểm chứng thống kê
 
 **Câu hỏi nghiên cứu:** điểm nguy cơ R có thật sự phân biệt được điểm đạt và điểm không đạt QCVN hay không?

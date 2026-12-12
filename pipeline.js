@@ -101,6 +101,13 @@
   }
   async function plCopy(text) { try { await navigator.clipboard.writeText(text); showToast('success', 'Đã sao chép link'); } catch (e) { prompt('Sao chép link:', text); } }
 
+  // Các bước ghi nhiều dữ liệu qua mạng thỉnh thoảng gặp lỗi 502 tạm thời: thử lại 1 lần (các bước đều ghi idempotent: upsert/ghi đè).
+  async function withRetry(fn, name) {
+    if (await fn()) return true;
+    log(name + ' lỗi, thử lại sau 4 giây…'); await new Promise((r) => setTimeout(r, 4000));
+    return fn();
+  }
+
   // ---------- Chạy tự động ----------
   async function runPipelineAuto() {
     if (busy) return; busy = true; $('pl-run').disabled = true; let prevKey = null;
@@ -115,8 +122,8 @@
         if (n.status === 'waiting' || n.status === 'blocked') { log(n.title + ': ' + n.detail); break; }
         if (n.id === 'kamet') { log('Tính KAMET, chờ bạn duyệt để chốt…'); if (!(await loadKametAnalysis())) { log('Không tải được dữ liệu KAMET. Dừng.'); break; } await commitKametResults(); continue; }
         if (n.id === 'weights') { log('Tổng hợp AHP, chờ bạn duyệt để lưu…'); if (!(await loadAhpAggregate())) { log('Không tổng hợp được AHP. Dừng.'); break; } await saveCriteriaWeights(); continue; }
-        if (n.id === 'scoring') { log('Gộp mẫu và chấm điểm R…'); if (!(await runAggregateSamplesToPoints())) { log('Gộp mẫu thất bại. Không chấm điểm trên dữ liệu dở dang. Dừng.'); break; } if (!(await runRiskScoring())) { log('Chấm điểm R thất bại hoặc chưa đủ thuộc tính. Dừng.'); break; } continue; }
-        if (n.id === 'validation') { log('Kiểm chứng thống kê (có thể mất tới 1 phút)…'); if (!(await runStatisticalValidation())) { log('Kiểm chứng thất bại. Dừng.'); break; } continue; }
+        if (n.id === 'scoring') { log('Gộp mẫu và chấm điểm R…'); if (!(await withRetry(runAggregateSamplesToPoints, 'Gộp mẫu'))) { log('Gộp mẫu thất bại. Không chấm điểm trên dữ liệu dở dang. Dừng.'); break; } if (!(await withRetry(runRiskScoring, 'Chấm điểm R'))) { log('Chấm điểm R thất bại hoặc chưa đủ thuộc tính. Dừng.'); break; } continue; }
+        if (n.id === 'validation') { log('Kiểm chứng thống kê (có thể mất tới 1 phút)…'); if (!(await withRetry(runStatisticalValidation, 'Kiểm chứng'))) { log('Kiểm chứng thất bại. Dừng.'); break; } continue; }
         if (n.id === 'report') { log('Đã sẵn sàng: mở tab Kết quả nghiên cứu để xuất báo cáo.'); break; }
       }
     } catch (e) { console.error(e); log('Lỗi: ' + e.message); showToast('error', e.message); }

@@ -5265,6 +5265,7 @@ async function executeImport() {
             const { data, error } = await supabaseClient
               .from('analysis_runs')
               .select('run_time, nguoi_thuc_hien, n_diem, n_khong_dat, trong_so, ket_qua_kiem_dinh')
+              .like('mo_ta', 'Module %') // bỏ qua các lần chạy phụ trợ (IDW/Kriging) để Tab Kết quả luôn bám Module 3/4
               .order('run_time', { ascending: false })
               .limit(1);
             if (error) throw error;

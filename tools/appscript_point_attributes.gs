@@ -9,15 +9,15 @@
  *            ->  (tùy chọn) 4) Dọn điểm không còn trong sheet.
  *
  * Script CHỈ ghi các cột do đơn vị cấp nước cung cấp. KHÔNG đụng tới các cột hệ thống tự tính:
- * ma_xa, do_tin_cay_toa_do, mat_do_dan_cu, gan_co_so_nhay_cam, ca_benh_tieu_hoa, vung_mu, khoang_cach_diem,
+ * gan_o_nhiem (KN08, PostGIS), ma_xa, do_tin_cay_toa_do, mat_do_dan_cu, gan_co_so_nhay_cam, ca_benh_tieu_hoa, vung_mu, khoang_cach_diem,
  * diem_bat_loi, xam_nhap_man, bien_dong_mua, moi_dau_noi. Nên chạy lại SQL (hq_dbp, toa_do_tin_cay) chỉ khi
  * có điểm MỚI hoặc đổi tọa độ.
- * Cờ chưa khảo sát (gan_o_nhiem, co_khieu_nai) để NULL khi Ghi chú trống: ô trống KHÔNG có nghĩa là "không có".
+ * Ô trống trong sheet KHÔNG ghi đè giá trị đã có (gan_o_nhiem là KN08 do PostGIS tính; water_age_gio từ EPANET). Ghi chú trống không có nghĩa là "không có".
  **********************************************************************/
 
 // Chỉ các cột này được ghi lên Supabase (đúng tên cột trong point_attributes).
 const PUSH_COLS = ['point_code','lat','lng','khu_vuc','phuong_xa','vi_tri_mang','ap_luc_yeu','qua_be_chua',
-  'nguon_gieng','tuoi_ong_nam','vat_lieu_ong','water_age_gio','gan_o_nhiem','co_khieu_nai','ghi_chu'];
+  'nguon_gieng','tuoi_ong_nam','vat_lieu_ong','water_age_gio','co_khieu_nai','ghi_chu'];
 // Vùng tọa độ hợp lệ (TP.HCM + vùng lân cận trong nghiên cứu); ngoài vùng chỉ CẢNH BÁO, không loại.
 const LAT_RANGE = [10.0, 11.5], LNG_RANGE = [106.0, 107.5];
 
@@ -106,12 +106,27 @@ function convertRows(rows){
     rec.tuoi_ong_nam=(tuoi!==null&&tuoi>=0&&tuoi<=150)?tuoi:null;
     rec.vat_lieu_ong=_s(get('vatlieu'))||null;
     rec.water_age_gio=(water!==null&&water>=0)?water:null;
-    rec.gan_o_nhiem=_flagFromNote(note, ['ô nhiễm','o nhiem']);
+    // gan_o_nhiem (KN08) do PostGIS tính (bãi rác/lò mổ trong 300 m), KHÔNG lấy từ ghi chú của đơn vị để tránh ghi đè.
     rec.co_khieu_nai=_flagFromNote(note, ['khiếu nại','khieu nai']);
     rec.ghi_chu=note||null;
     records.push(rec);
   }
   return {records:records, warnings:warnings};
+}
+
+/**
+ * Chuẩn bị payload upsert: ô trống (null) KHÔNG được gửi, để không ghi đè giá trị đã có (đặc biệt gan_o_nhiem = KN08 do PostGIS tính,
+ * water_age_gio từ EPANET). PostgREST yêu cầu mọi phần tử trong 1 yêu cầu có cùng bộ khóa => gom theo bộ khóa không-null.
+ * Trả về [{keys:[...], rows:[{...}]}]
+ */
+function buildPushGroups(records, nowIso){
+  const groups={};
+  records.forEach(function(r){
+    const keys=PUSH_COLS.filter(function(c){ return c==='point_code' || (r[c]!==null && r[c]!==undefined); }).concat(['updated_at']);
+    const sig=keys.join('|'); const o={}; keys.forEach(function(c){ o[c]=(c==='updated_at'?nowIso:r[c]); });
+    (groups[sig]=groups[sig]||{keys:keys,rows:[]}).rows.push(o);
+  });
+  return Object.keys(groups).map(function(k){ return groups[k]; });
 }
 
 // ---------------------------------------------------------------------
@@ -159,20 +174,21 @@ function pushToSupabase(){
   if(bad.length){ ui.alert('Convert_Data thiếu cột: '+bad.join(', ')+'. Chạy lại bước 1.'); return; }
   const records=data.slice(1).map(function(row){ const o={}; PUSH_COLS.forEach(function(c){ const v=row[header.indexOf(c)]; o[c]=(v===''?null:v); }); return o; });
   if(!records.length){ ui.alert('Convert_Data rỗng.'); return; }
-  if(ui.alert('UPSERT','Sẽ cập nhật/thêm '+records.length+' điểm vào point_attributes (chỉ các cột do đơn vị cấp nước cung cấp). Không xóa điểm nào, không đụng ma_xa/độ tin cậy/HQ/DBP. Tiếp tục?',ui.ButtonSet.YES_NO)!==ui.Button.YES) return;
+  if(ui.alert('UPSERT','Sẽ cập nhật/thêm '+records.length+' điểm vào point_attributes (chỉ các cột do đơn vị cấp nước cung cấp). Không xóa điểm nào, không đụng ma_xa/độ tin cậy/HQ/DBP; ô TRỐNG trong sheet không ghi đè giá trị đã có. Tiếp tục?',ui.ButtonSet.YES_NO)!==ui.Button.YES) return;
 
   const cfg=_cfg(); const now=new Date().toISOString();
-  records.forEach(function(r){ r.updated_at=now; });
   const CHUNK=500; let ok=0; const fails=[];
-  for(let i=0;i<records.length;i+=CHUNK){
-    const batch=records.slice(i,i+CHUNK);
-    const res=UrlFetchApp.fetch(cfg.URL+'/rest/v1/point_attributes?on_conflict=point_code',{
-      method:'post', contentType:'application/json',
-      headers:Object.assign({}, cfg.H, {Prefer:'resolution=merge-duplicates,return=minimal'}),
-      payload:JSON.stringify(batch), muteHttpExceptions:true});
-    if(res.getResponseCode()<300) ok+=batch.length;
-    else fails.push('Lô '+(i/CHUNK+1)+' (HTTP '+res.getResponseCode()+'): '+res.getContentText().slice(0,200));
-  }
+  buildPushGroups(records, now).forEach(function(g, gi){
+    for(let i=0;i<g.rows.length;i+=CHUNK){
+      const batch=g.rows.slice(i,i+CHUNK);
+      const res=UrlFetchApp.fetch(cfg.URL+'/rest/v1/point_attributes?on_conflict=point_code',{
+        method:'post', contentType:'application/json',
+        headers:Object.assign({}, cfg.H, {Prefer:'resolution=merge-duplicates,return=minimal'}),
+        payload:JSON.stringify(batch), muteHttpExceptions:true});
+      if(res.getResponseCode()<300) ok+=batch.length;
+      else fails.push('Nhóm '+(gi+1)+' lô '+(i/CHUNK+1)+' (HTTP '+res.getResponseCode()+'): '+res.getContentText().slice(0,200));
+    }
+  });
   fails.forEach(function(f){ Logger.log(f); });
   ui.alert('Upsert xong: '+ok+'/'+records.length+' điểm.'+(fails.length?'\n\n⚠️ '+fails.length+' lô lỗi (đã ghi vào Log). Chạy lại bước 2 là an toàn vì upsert không tạo trùng:\n'+fails.join('\n'):'')+
     '\n\nNếu có điểm MỚI hoặc đổi tọa độ: chạy lại SQL toa_do_tin_cay và hq_dbp cho các điểm đó.');
@@ -227,4 +243,4 @@ function pruneRemovedPoints(){
   ui.alert('Đã xóa '+done+' điểm thừa khỏi point_attributes.');
 }
 
-if (typeof module !== 'undefined') module.exports = { convertRows, _num, _vitri, _flagFromNote, _gieng, _yesno, PUSH_COLS };
+if (typeof module !== 'undefined') module.exports = { buildPushGroups, convertRows, _num, _vitri, _flagFromNote, _gieng, _yesno, PUSH_COLS };

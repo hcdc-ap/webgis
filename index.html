@@ -987,6 +987,9 @@
       <script defer src="delphi-import-core.js?v=20261212e"></script>
       <script defer src="pipeline-core.js?v=20261212e"></script>
       <script defer src="pipeline.js?v=20261212e"></script>
+      <script defer src="idw-core.js?v=20261212k"></script>
+      <script defer src="kriging-core.js?v=20261212k"></script>
+      <script defer src="idw-blind.js?v=20261212k"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">
@@ -1800,6 +1803,30 @@
         </div>
         <div class="gis-modal-body" style="max-height: 78vh; padding: 0">
           <div id="risk-map-legend" style="padding: 10px 16px; font-size: 12.5px"></div>
+          <details class="admin-only" style="padding: 0 16px 8px; font-size: 12.5px">
+            <summary style="cursor: pointer; font-weight: 600"><i class="fa-solid fa-braille"></i> Dò vùng mù giám sát bằng nội suy IDW / Kriging (phụ trợ, không tham gia điểm R)</summary>
+            <div style="margin-top: 6px; line-height: 2">
+              Phương pháp
+              <select id="idw-method" onchange="syncBlindMethodUi()" style="width: 120px">
+                <option value="idw">IDW</option>
+                <option value="kriging">Kriging thường</option>
+              </select>
+              <span class="idw-only">· Lũy thừa p <input id="idw-p" type="number" value="2" step="0.5" min="1" max="4" style="width: 55px" /></span>
+              · k điểm gần nhất <input id="idw-k" type="number" value="12" min="3" max="50" style="width: 55px" />
+              · ô lưới (m) <input id="idw-cell" type="number" value="1000" min="250" step="250" style="width: 70px" />
+              <span class="idw-only">· ngưỡng mù D (m) <input id="idw-d" type="number" value="1000" min="100" step="100" style="width: 70px" /></span>
+              <span class="krig-only" style="display: none">· ngưỡng chưa giải thích (0–1) <input id="idw-rv" type="number" value="0.5" min="0.05" max="1" step="0.05" style="width: 65px" /></span>
+              · mật độ dân cư tối thiểu (người/km²) <input id="idw-dens" type="number" value="1000" min="0" step="500" style="width: 80px" />
+              <button id="idw-run" class="btn-execute" style="margin: 0 0 0 8px; padding: 4px 12px" onclick="runIdwBlind()">DÒ VÙNG MÙ</button>
+              <button class="btn-secondary" style="margin: 0 0 0 4px; padding: 4px 10px" onclick="clearIdw()">Xóa lớp</button>
+            </div>
+            <div id="idw-summary" style="margin-top: 6px"></div>
+            <div id="idw-actions" style="display: none; margin-top: 6px">
+              <button class="btn-secondary" style="margin: 0 4px 0 0; padding: 4px 10px" onclick="exportIdw()">Xuất CSV các ô mù</button>
+              <button class="btn-secondary" style="margin: 0; padding: 4px 10px" onclick="saveIdw()">Lưu bằng chứng (analysis_runs)</button>
+              <div id="idw-top" style="margin-top: 6px; max-height: 110px; overflow: auto; font-size: 12px"></div>
+            </div>
+          </details>
           <div id="risk-map-container" style="height: 65vh; width: 100%"></div>
         </div>
         <div class="gis-modal-footer">
