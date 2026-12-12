@@ -3162,6 +3162,7 @@ async function executeImport() {
         //   (vòng 1 chưa có Vqi: bỏ điều kiện Vqi)
         // ================================================================
         let kametAnalysisResult = []; // Cache kết quả tính toán gần nhất (chưa commit)
+        let kametCoverage = { r1: 0, r2: 0 }; // số chuyên gia đã nộp vòng 1 / vòng 2 (cảnh báo chốt khi thiếu phiếu vòng 2)
 
         /**
          * Hàm thống kê: percentile kiểu nội suy tuyến tính (giống Excel
@@ -3334,13 +3335,18 @@ async function executeImport() {
               criteria || [],
               responses || []
             );
+            const coverOf = (v) => new Set((responses || []).filter((r) => r.vong === v).map((r) => r.ma_chuyen_gia)).size;
+            kametCoverage = { r1: coverOf(1), r2: coverOf(2) };
 
             renderKametSummary(kametAnalysisResult, (responses || []).length);
             renderKametTable(kametAnalysisResult);
+            return true;
           } catch (err) {
+            kametAnalysisResult = []; // không để cache cũ bị chốt nhầm sau khi tải lỗi
             console.error('❌ Lỗi tải phân tích KAMET:', err);
             tableEl.innerHTML = `<tbody><tr><td class="p-3 text-danger">Lỗi: ${err.message}</td></tr></tbody>`;
             showToast('error', 'Không thể tải dữ liệu Delphi: ' + err.message);
+            return false;
           }
         }
 
@@ -3445,6 +3451,7 @@ async function executeImport() {
                    ✅ Giữ lại: <b>${counts.giu_lai}</b> &nbsp;|&nbsp;
                    ❌ Loại: <b>${counts.loai}</b> &nbsp;|&nbsp;
                    🔄 Vòng sau: <b>${counts.vong_sau}</b><br><br>
+                   ${kametCoverage.r2 > 0 && kametCoverage.r2 < kametCoverage.r1 ? `<div style="color:#c0392b;font-weight:bold;margin-bottom:6px">⚠ Vòng 2 mới có ${kametCoverage.r2}/${kametCoverage.r1} chuyên gia nộp phiếu. Chốt bây giờ sẽ dựa trên phiếu chưa đủ.</div>` : ''}
                    <small style="color:#c0392b">Hành động này sẽ ghi đè trạng thái hiện tại.</small>`,
             showCancelButton: true,
             confirmButtonText: 'Xác nhận CHỐT',
@@ -3542,7 +3549,7 @@ async function executeImport() {
                 '<tbody><tr><td class="p-3 text-warning">Chưa có tiêu chí nào ở trạng thái "giu_lai". Hãy hoàn tất Module 1 (KAMET) trước.</td></tr></tbody>';
               summaryBar.innerHTML = '';
               ahpAggregateResult = null;
-              return;
+              return false;
             }
 
             const hierarchy = AHPCore.buildAhpHierarchy(criteria);
@@ -3553,10 +3560,13 @@ async function executeImport() {
 
             renderAhpAggSummary(ahpAggregateResult, submissions || []);
             renderAhpAggTable(ahpAggregateResult);
+            return true;
           } catch (err) {
+            ahpAggregateResult = null; // không để cache cũ bị lưu nhầm
             console.error('❌ Lỗi tải tổng hợp AHP:', err);
             tableEl.innerHTML = `<tbody><tr><td class="p-3 text-danger">Lỗi: ${err.message}</td></tr></tbody>`;
             showToast('error', 'Không thể tải dữ liệu AHP: ' + err.message);
+            return false;
           }
         }
 
@@ -3957,10 +3967,12 @@ async function executeImport() {
               `✅ Hoàn tất Bước 1: <b>${points.length}</b> điểm giám sát (từ ${allSamples.length} mẫu), trong đó <b>${nKhongDat}</b> điểm có ≥1 mẫu không đạt (${((nKhongDat / points.length) * 100).toFixed(1)}%).`
             );
             showToast('success', `Đã gộp ${allSamples.length} mẫu thành ${points.length} điểm giám sát!`);
+            return true;
           } catch (err) {
             console.error('❌ Lỗi gộp mẫu -> điểm:', err);
             setScoringProgress(`❌ Lỗi: ${err.message}`);
             showToast('error', 'Lỗi khi gộp mẫu thành điểm: ' + err.message);
+            return false;
           } finally {
             if (btn) {
               btn.disabled = false;
@@ -4076,11 +4088,13 @@ async function executeImport() {
               return;
             }
 
-            runRiskScoringCore(points, attrRows, weightRows, weightsVersion);
+            await runRiskScoringCore(points, attrRows, weightRows, weightsVersion);
+            return true;
           } catch (err) {
             console.error('❌ Lỗi chấm điểm nguy cơ:', err);
             setScoringProgress(`❌ Lỗi: ${err.message}`);
             showToast('error', 'Lỗi khi chấm điểm: ' + err.message);
+            return false;
           } finally {
             if (btn) {
               btn.disabled = false;
@@ -5394,10 +5408,12 @@ async function executeImport() {
             renderValidationResult(result);
             progressEl.innerHTML = `✅ Hoàn tất (N=${result.metadata.n_points}, ${result.metadata.elapsed_seconds}s).`;
             showToast('success', 'Đã chạy kiểm chứng thống kê thành công!');
+            return true;
           } catch (err) {
             console.error('❌ Lỗi chạy kiểm chứng:', err);
             progressEl.innerHTML = `❌ Lỗi: ${err.message}`;
             showToast('error', 'Lỗi khi chạy kiểm chứng: ' + err.message);
+            return false;
           } finally {
             if (btn) {
               btn.disabled = false;
@@ -5448,7 +5464,7 @@ async function executeImport() {
             ket_qua_kiem_dinh: result,
             phien_ban_thu_vien: result.metadata.library_versions,
           });
-          if (error) console.warn('⚠️ Không thể lưu analysis_run:', error.message);
+          if (error) throw new Error('Không lưu được bằng chứng vào analysis_runs: ' + error.message);
         }
 
         function fmtOR(v) {

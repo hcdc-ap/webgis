@@ -562,6 +562,10 @@
         <button class="btn-stats" onclick="openImportModal()">
           <i class="fas fa-file-import"></i> NHẬP LIỆU KQXN
         </button>
+        <!-- ĐIỀU PHỐI: nhập CSV Delphi, link chuyên gia, chạy tự động các bước - Chỉ Admin -->
+        <button class="btn-secondary admin-only" onclick="openPipelineModal()">
+          <i class="fas fa-wand-magic-sparkles"></i> QUY TRÌNH TỰ ĐỘNG
+        </button>
         <!-- MODULE 1: KAMET - Chỉ Admin mới thấy nút này -->
         <button
           class="btn-secondary admin-only"
@@ -979,7 +983,10 @@
       <script defer src="ahp-core.js?v=20261212b"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
       <script defer src="scoring-core.js?v=20261211d"></script>
-      <script defer src="app.js?v=20261212b"></script>
+      <script defer src="app.js?v=20261212e"></script>
+      <script defer src="delphi-import-core.js?v=20261212e"></script>
+      <script defer src="pipeline-core.js?v=20261212e"></script>
+      <script defer src="pipeline.js?v=20261212e"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">
@@ -1442,6 +1449,43 @@
     </div>
 
     <!-- ====================== MODULE 1: KAMET (Delphi) MODAL ====================== -->
+    <div id="modal-pipeline" class="gis-modal">
+      <style>
+        .pl-step { display: flex; gap: 10px; padding: 8px 10px; border-radius: 8px; margin-bottom: 6px; background: #f6f8f9; }
+        .pl-step.pl-done { background: #eafaf1; } .pl-step.pl-gate { background: #fff4e5; } .pl-step.pl-waiting { background: #eef4ff; } .pl-step.pl-blocked { opacity: .65; }
+        .pl-ic { font-size: 18px; width: 26px; text-align: center; } .pl-detail { font-size: 12.5px; color: #555; }
+        .pl-chip { font-size: 11px; background: #fff; border: 1px solid #ccc; border-radius: 10px; padding: 1px 8px; margin-left: 6px; }
+        .pl-box { border: 1px solid #e0e0e0; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
+        .pl-warn { background: #fff4e5; border: 1px solid #f0b400; border-radius: 8px; padding: 6px 10px; font-size: 12.5px; margin-bottom: 8px; }
+        #pl-log { max-height: 130px; overflow: auto; font-size: 12.5px; background: #1e2a33; color: #d8e6ee; border-radius: 8px; padding: 8px 10px; }
+      </style>
+      <div class="gis-modal-content wide">
+        <div class="gis-modal-header">
+          <div class="header-title"><i class="fa-solid fa-wand-magic-sparkles"></i> QUY TRÌNH NGHIÊN CỨU TỰ ĐỘNG</div>
+          <span class="close-modal" onclick="closePipelineModal()">✕</span>
+        </div>
+        <div class="gis-modal-body">
+          <p style="font-size: 12.5px; color: #666">Hệ thống tự xác định bước kế tiếp từ dữ liệu trong Supabase và tự chạy các bước không cần người duyệt. Dừng lại ở <b>2 điểm cần bạn duyệt</b> (chốt KAMET, lưu trọng số AHP) và khi <b>chờ chuyên gia nộp phiếu</b>.</p>
+          <div id="pl-steps">Đang tải…</div>
+          <div id="pl-next" class="pl-box" style="margin-top: 8px"></div>
+          <div style="margin-bottom: 12px">
+            <button id="pl-run" class="btn-execute" onclick="runPipelineAuto()"><i class="fa-solid fa-play"></i> CHẠY TỰ ĐỘNG CÁC BƯỚC TIẾP THEO</button>
+            <button class="btn-secondary" style="margin-left: 6px" onclick="refreshPipeline()"><i class="fa-solid fa-rotate"></i> Làm mới</button>
+          </div>
+          <div class="pl-box">
+            <b>Nhập Delphi vòng 1 từ Google Form</b> (tải CSV từ Google Sheet: Tệp → Tải xuống → .csv)<br />
+            <input type="file" accept=".csv,.tsv,.txt" onchange="importDelphiCsv(this)" style="margin-top: 6px" />
+            <label style="font-size: 12.5px; margin-left: 8px"><input type="checkbox" id="pl-byorder" /> ghép tiêu chí theo thứ tự (chỉ khi tên trên form khác danh mục)</label>
+          </div>
+          <div class="pl-box">
+            <b>Link gửi chuyên gia</b> (vòng 2 và AHP) <button class="btn-secondary" style="margin: 0 0 0 8px" onclick="showExpertLinks()">Hiện danh sách</button>
+            <div id="pl-links" style="margin-top: 8px"></div>
+          </div>
+          <div id="pl-log"></div>
+        </div>
+      </div>
+    </div>
+
     <div id="modal-kamet" class="gis-modal">
       <div class="gis-modal-content wide">
         <!-- Header -->

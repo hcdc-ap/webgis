@@ -43,9 +43,9 @@ Kiểm tra trước: tổng số mẫu 2025 đã duyệt khớp với số liệ
 
 ### 0.3. Dữ liệu chuyên gia
 - `delphi_responses`: điểm Likert 1–5 của từng chuyên gia cho từng tiêu chí. Phiếu có bốn phương diện (cần thiết, phù hợp, khả thi, khả năng đo lường); **KAMET chỉ tính trên phương diện `can_thiet`**.
-- `delphi_experts`: danh mục chuyên gia (`ma_chuyen_gia`, `active`). Mã dạng `CG01…` được cấp **trước** khi gửi phiếu và dùng chung cho cả hai vòng Delphi và ma trận AHP. Hiện có 5 mã `CG01`–`CG05` đang **khóa** (`active = false`); chỉ mở khi cần gửi link AHP.
+- `delphi_experts`: danh mục chuyên gia (`ma_chuyen_gia`, `active`). Mã dạng `CG01…` được cấp **trước** khi gửi phiếu và dùng chung cho cả hai vòng Delphi và ma trận AHP. Hiện có 10 mã `CG01`–`CG10` đang **khóa** (`active = false`); chỉ mở khi cần gửi link AHP.
 - `delphi_criteria`: danh mục tiêu chí (KN01–KN11, HQ01–HQ03, DBP01–DBP02).
-- Hiện **chưa có giao diện nhập** `delphi_responses`. Vòng 1 thu bằng Google Form (mã chuyên gia + điểm Likert); sau khi thu xong, nạp **chỉ mã chuyên gia và điểm** vào `delphi_responses` (`vong = 1`) bằng Supabase (Table Editor > Import CSV hoặc SQL Editor). Không đưa họ tên, đơn vị vào cơ sở dữ liệu để giữ ẩn danh. Bảng này hiện đang trống.
+- Giao diện nhập `delphi_responses` nằm trong bảng "QUY TRÌNH TỰ ĐỘNG" (xem Bước 1). Vòng 1 thu bằng Google Form (mã chuyên gia + điểm Likert); sau khi thu xong, nạp **chỉ mã chuyên gia và điểm** vào `delphi_responses` (`vong = 1`) bằng Supabase (Table Editor > Import CSV hoặc SQL Editor). Không đưa họ tên, đơn vị vào cơ sở dữ liệu để giữ ẩn danh. Bảng này hiện đang trống.
 
 ### 0.4. Thuộc tính điểm giám sát (đầu vào bước 3, chấm điểm)
 - Bảng `point_attributes` có **1.330 dòng** (mỗi điểm một dòng, khóa `point_code`), ứng với mã tiêu chí KN01…KN11, HQ01…HQ03, DBP01…DBP02.
@@ -79,6 +79,36 @@ Kiểm tra trước: tổng số mẫu 2025 đã duyệt khớp với số liệ
 4. Xem các chip tổng hợp (số tiêu chí giữ/loại/vòng sau) và bảng chi tiết. Bấm **TÍNH LẠI** nếu vừa nạp thêm dữ liệu.
 5. Khi hội đồng đồng ý, bấm **CHỐT KẾT QUẢ VÀO delphi_criteria** và xác nhận. Việc này ghi `trang_thai` (`giu_lai` / `loai` / `vong_sau`) vào từng tiêu chí.
 6. Còn tiêu chí `vong_sau`: tổ chức vòng Delphi tiếp theo, nạp thêm dữ liệu, lặp lại bước 1–5 cho đến khi không còn tiêu chí chờ.
+
+### Quy trình tự động (nút "QUY TRÌNH TỰ ĐỘNG", chỉ admin)
+
+Nút này mở một bảng điều phối cho cả nghiên cứu. Hệ thống tự xác định bước kế tiếp từ dữ liệu trong Supabase và tự chạy các bước không cần người duyệt. Phương pháp có **3 lần gửi link** cho cùng 10 chuyên gia:
+
+| Lần | Nội dung | Kênh | Gửi khi |
+|---|---|---|---|
+| 1 | Delphi vòng 1, 16 tiêu chí | Google Form | Hội đồng duyệt đề cương |
+| 2 | Delphi vòng 2, chỉ các tiêu chí `vong_sau` | `delphi.html` (link có mã bí mật) | Đã nhập CSV vòng 1 và KAMET đã tính; nếu không có tiêu chí `vong_sau` thì bỏ qua lần này |
+| 3 | AHP so sánh cặp các tiêu chí giữ lại | `ahp.html` (link có mã bí mật) | Đã chốt KAMET |
+
+Trình tự trong bảng điều phối:
+
+1. **Nhập CSV vòng 1:** chọn file CSV tải từ Google Sheet (Tệp → Tải xuống → .csv). Hệ thống kiểm tra, hỏi xác nhận rồi ghi một lần. CSV có lỗi thì không ghi gì. Chỉ lưu mã chuyên gia và điểm. Nếu KAMET đã chốt trước đó, nhập lại sẽ đặt các tiêu chí về "ứng viên" (phiếu vòng 2 cũ vẫn còn, cần kiểm tra lại).
+2. **Tạo link chuyên gia:** nút "Hiện danh sách" cho link vòng 2 và AHP của từng người, kèm công tắc **Đang bật** (`active`). Link dạng `...#expert=CGxx&k=<mã bí mật>`; mã bí mật chỉ gửi riêng cho đúng người, không đăng công khai. Chỉ bật khi bắt đầu thu phiếu, tắt khi đóng.
+3. **Chạy tự động các bước tiếp theo:** hệ thống dừng ở **2 điểm cần bạn duyệt** (chốt KAMET, lưu trọng số) và khi **chờ chuyên gia nộp phiếu**. Nó không cho chốt KAMET khi vòng 2 chưa đủ phiếu (chuyên gia × tiêu chí vòng 2), và không chuyển sang bước lưu trọng số khi AHP chưa đủ ma trận của cả hội đồng.
+4. Các bước còn lại (gộp mẫu, chấm điểm R, kiểm chứng thống kê) tự chạy liên tiếp; bước cuối hướng dẫn mở tab Kết quả để xuất báo cáo.
+
+Lưu ý:
+- Chỉ có **2 vòng Delphi**. Nếu sau vòng 2 vẫn còn tiêu chí `vong_sau`, bảng điều phối dừng và báo hội đồng cần quyết định giữ hay loại, rồi cập nhật `trang_thai` thủ công.
+- Bảng điều phối không tự sửa dữ liệu chuyên gia: link vòng 2 và AHP chỉ mở được khi đúng mã bí mật và `active = true`. Migration: `sql/delphi_experts_cg06_cg10_20261212.sql`, `sql/delphi_round2_20261212.sql`, `sql/ahp_token_20261212.sql` (chạy theo thứ tự này, chạy lại an toàn).
+- Kiểm thử SQL (chạy trong giao dịch rồi hủy, không để lại dữ liệu): `bash test/sql/run_delphi_round2_test.sh`; AHP: `test/sql/ahp_token_test_body.sql`. Kiểm thử JS: `node test/pipeline_core_test.js`, `node test/delphi_import_core_test.js`.
+- Đã thử trọn 7 bước trên Supabase thật với 10 chuyên gia giả (12/2026), sau đó khôi phục dữ liệu như cũ. Dữ liệu thử không có giá trị nghiên cứu.
+
+**Cách thủ công (dự phòng, không dùng bảng điều phối)** — nạp kết quả Google Form vào `delphi_responses` bằng công cụ dòng lệnh:
+
+1. Tải CSV từ Google Form (Responses → Download). Form phải có ô **Mã chuyên gia** (CG01–CG10, dùng chung hai vòng để ghép Vqi).
+2. Kiểm tra và tạo SQL: `python tools/delphi_csv_to_sql.py form.csv --vong 1 --out sql/delphi_v1_import.sql` (vòng 2: `--vong 2`). Công cụ chỉ lấy mã + điểm (họ tên, đơn vị bị bỏ qua), đổi "Rất không đồng ý…Rất đồng ý" thành 1–5, và **không tạo file nếu có bất kỳ lỗi nào** (mã lạ/trùng, ô trống, nhãn lạ, thiếu tiêu chí). Nếu tên tiêu chí trên form khác danh mục, thêm `--by-order`.
+3. Đọc lại file SQL rồi chạy: `supabase db query --linked -f sql/delphi_v1_import.sql`. Chạy lại an toàn (cập nhật điểm). Đừng commit file SQL kết quả thật lên repo công khai.
+4. Bấm **TÍNH LẠI** ở bước 1 của KAMET. Kiểm thử công cụ: `python test/delphi_csv_test.py`.
 
 **Điều kiện chuyển bước:** chỉ các tiêu chí `giu_lai` được đưa sang AHP (bước 2).
 
@@ -200,7 +230,7 @@ Trong modal **KẾT QUẢ NGHIÊN CỨU**:
 |---|---|---|
 | Không thấy nút KAMET/AHP/Chấm điểm | Không phải admin | Cấp `role = admin` trong bảng `profiles`. |
 | KAMET không có số liệu | `delphi_responses` trống | Nạp dữ liệu chuyên gia (mục 0.3). |
-| Link AHP báo chuyên gia không hợp lệ | Mã sai hoặc `active = false` | Kiểm tra `delphi_experts`. |
+| Link AHP / vòng 2 báo "liên kết không hợp lệ" | Mã hoặc mã bí mật sai, hoặc `active = false` | Lấy lại link từ bảng "QUY TRÌNH TỰ ĐỘNG" (nút Tạo link chuyên gia) và bật `active`. Link dạng `...#expert=CGxx&k=<mã bí mật>` dùng chung mã bí mật cho vòng 2 và AHP (`sql/delphi_round2_20261212.sql`, `sql/ahp_token_20261212.sql`). |
 | Tổng hợp AHP báo "chưa có tiêu chí giữ lại" | Chưa chốt KAMET | Làm bước 1. |
 | Chấm điểm báo "chưa có trọng số" | Chưa lưu `criteria_weights` | Làm bước 2B. |
 | Không có điểm R sau bước 3.2 | `point_attributes` trống hoặc độ phủ < 50% | Nạp thuộc tính điểm (mục 0.4). |

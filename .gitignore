@@ -40,3 +40,4 @@ __pycache__/
 .vscode/
 *.xlsx
 *.xls
+sql/delphi_v*_import*.sql

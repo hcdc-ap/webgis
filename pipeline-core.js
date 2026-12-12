@@ -1,0 +1,96 @@
+/* Lõi điều phối quy trình nghiên cứu (thuần hàm, chạy được trong trình duyệt và Node).
+ * assess(state) -> các bước + bước kế tiếp. Quy ước trạng thái bước:
+ *   done    đã xong          ready   chạy tự động được ngay      gate   cần admin duyệt (chốt)
+ *   waiting chờ người ngoài (chuyên gia nộp phiếu)               blocked chưa đủ điều kiện/ cần quyết định ngoài hệ thống
+ * state: { experts:[{ma,active}], r1:[mã], r2cells:['mã|tiêu chí'], criteria:[{ma,nhom,trang_thai,vqi}],
+ *          ahpSubs:[{ma,key,items:[mã]}], lastAhpAt, weightsCount, weightsAt, pointsWithR, lastScoringAt, lastValidationAt }  (mốc thời gian: số ms hoặc null) */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PipelineCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var uniq = function (a) { return Array.from(new Set(a || [])); };
+  var has = function (c, st) { return c.some(function (x) { return x.trang_thai === st; }); };
+
+  /** Ma trận AHP bắt buộc theo cấu trúc tiêu chí 'giu_lai' hiện tại: {GROUP:[nhóm...], KN:[mã...], ...} (đồng bộ với ahp.js/AHPCore). */
+  function requiredAhp(crit) {
+    var keep = (crit || []).filter(function (x) { return x.trang_thai === 'giu_lai'; }), byG = {}, groups = [], req = {};
+    keep.forEach(function (c) { if (!byG[c.nhom]) { byG[c.nhom] = []; groups.push(c.nhom); } byG[c.nhom].push(c.ma); });
+    if (groups.length >= 2) req.GROUP = groups.slice().sort();
+    groups.forEach(function (g) { if (byG[g].length >= 2) req[g] = byG[g].slice().sort(); });
+    return req;
+  }
+  /** Chuyên gia thuộc hội đồng đã nộp ĐỦ mọi ma trận bắt buộc với đúng tập mục hiện tại. subs: [{ma, key, items:[mã]}] */
+  function ahpComplete(panel, subs, req) {
+    var keys = Object.keys(req);
+    return panel.filter(function (e) {
+      return keys.every(function (k) {
+        return (subs || []).some(function (x) { return x.ma === e && x.key === k && JSON.stringify((x.items || []).slice().sort()) === JSON.stringify(req[k]); });
+      });
+    });
+  }
+
+  function assess(s) {
+    var steps = [], r1 = uniq(s.r1), r2 = uniq(s.r2), crit = s.criteria || [];
+    var cells = {}; (s.r2cells || []).forEach(function (c) { cells[c] = 1; });
+    var nPanel = r1.length;                                          // hội đồng chuyên gia = những người đã nộp vòng 1
+    var add = function (id, title, status, detail) { var o = { id: id, title: title, status: status, detail: detail }; steps.push(o); return o; };
+
+    // 1. Nhập Delphi vòng 1
+    var expected = (s.experts || []).length;
+    add('import1', '1. Nhập Delphi vòng 1 (CSV Google Form)', nPanel ? 'done' : 'ready',
+      nPanel ? nPanel + '/' + expected + ' chuyên gia đã có điểm vòng 1' : 'Chưa có dữ liệu. Chọn file CSV vòng 1 để nhập.');
+    var ok1 = nPanel > 0;
+
+    // 2-3. KAMET (+ vòng 2 nếu cần)
+    var unjudged = has(crit, 'ung_vien'), second = has(crit, 'vong_sau');
+    var secondCrit = crit.filter(function (x) { return x.trang_thai === 'vong_sau'; });
+    var r2Need = secondCrit.length * nPanel, r2Have = 0;
+    secondCrit.forEach(function (c) { r1.forEach(function (e) { if (cells[e + '|' + c.ma]) r2Have++; }); });
+    var r2Done = nPanel > 0 && secondCrit.length > 0 && r2Have === r2Need;
+    var decidedAfterR2 = secondCrit.length > 0 && secondCrit.every(function (x) { return x.vqi != null; });
+    var kametDone = ok1 && !unjudged && !second;
+    var kStatus, kDetail;
+    if (!ok1) { kStatus = 'blocked'; kDetail = 'Cần dữ liệu vòng 1.'; }
+    else if (unjudged) { kStatus = 'gate'; kDetail = 'Tính KAMET (Bảng 1.3) và chờ bạn bấm chốt.'; }
+    else if (second && !r2Have) { kStatus = 'waiting'; kDetail = secondCrit.length + ' tiêu chí chuyển vòng sau: gửi link vòng 2 cho chuyên gia.'; }
+    else if (second && !r2Done) { kStatus = 'waiting'; kDetail = 'Vòng 2: ' + r2Have + '/' + r2Need + ' phiếu (chuyên gia × tiêu chí vòng 2). Chờ đủ phiếu mới chốt (tránh chốt khi thiếu phiếu).'; }
+    else if (second && decidedAfterR2) { kStatus = 'blocked'; kDetail = 'Sau vòng 2 vẫn còn ' + secondCrit.length + ' tiêu chí chưa đồng thuận. Hệ thống chỉ có 2 vòng: hội đồng cần quyết định (giữ/loại) rồi cập nhật trang_thai.'; }
+    else if (second) { kStatus = 'gate'; kDetail = 'Đủ phiếu vòng 2. Tính lại KAMET và chốt.'; }
+    else { kStatus = 'done'; kDetail = crit.filter(function (x) { return x.trang_thai === 'giu_lai'; }).length + ' tiêu chí giữ lại, ' + crit.filter(function (x) { return x.trang_thai === 'loai'; }).length + ' loại.'; }
+    add('kamet', '2. KAMET duyệt tiêu chí' + (second || r2.length ? ' (gồm vòng 2)' : ''), kStatus, kDetail);
+
+    // 4. AHP: thu ma trận so sánh cặp
+    var nKeep = crit.filter(function (x) { return x.trang_thai === 'giu_lai'; }).length;
+    var req = requiredAhp(crit), ahp = ahpComplete(r1, s.ahpSubs, req);
+    var ahpDone = ahp.length >= nPanel && nPanel > 0 && Object.keys(req).length > 0;
+    var aStatus, aDetail;
+    if (!kametDone) { aStatus = 'blocked'; aDetail = 'Chờ KAMET xong.'; }
+    else if (nKeep < 2 || !Object.keys(req).length) { aStatus = 'blocked'; aDetail = 'Cần ít nhất 2 tiêu chí giữ lại (và có ma trận cần so sánh).'; }
+    else if (!ahpDone) { aStatus = 'waiting'; aDetail = 'AHP: ' + ahp.length + '/' + nPanel + ' chuyên gia nộp đủ ma trận. Gửi link AHP và bật active cho chuyên gia.'; }
+    else { aStatus = 'done'; aDetail = ahp.length + '/' + nPanel + ' chuyên gia đã nộp ma trận.'; }
+    add('ahp', '3. AHP thu so sánh cặp', aStatus, aDetail);
+
+    // 5. Lưu trọng số (gate)
+    var wFresh = s.weightsCount > 0 && s.weightsAt != null && s.lastAhpAt != null && s.weightsAt >= s.lastAhpAt;
+    var wStatus = aStatus !== 'done' ? 'blocked' : (wFresh ? 'done' : 'gate');
+    add('weights', '4. Tổng hợp & lưu trọng số', wStatus, wStatus === 'blocked' ? 'Chờ đủ phiếu AHP.' : wFresh ? s.weightsCount + ' trọng số đã lưu, mới hơn phiếu AHP cuối.' : 'Tính trung bình nhân + CR và chờ bạn bấm lưu.');
+
+    // 6. Chấm điểm R (tự động)
+    var sFresh = s.pointsWithR > 0 && s.lastScoringAt != null && s.weightsAt != null && s.lastScoringAt >= s.weightsAt;
+    add('scoring', '5. Gộp mẫu và chấm điểm nguy cơ R', wStatus !== 'done' ? 'blocked' : (sFresh ? 'done' : 'ready'),
+      wStatus !== 'done' ? 'Chờ lưu trọng số.' : sFresh ? s.pointsWithR + ' điểm đã có R theo trọng số hiện tại.' : 'Chạy tự động (gộp mẫu 2025 rồi chấm R).');
+
+    // 7. Kiểm chứng thống kê (tự động)
+    var vFresh = sFresh && s.lastValidationAt != null && s.lastValidationAt >= s.lastScoringAt;
+    add('validation', '6. Kiểm chứng thống kê (χ², logistic, ROC-AUC, độ nhạy)', !sFresh ? 'blocked' : (vFresh ? 'done' : 'ready'),
+      !sFresh ? 'Chờ chấm điểm.' : vFresh ? 'Đã chạy và lưu vào analysis_runs.' : 'Chạy tự động (Pyodide trong trình duyệt, khoảng 15-60 giây).');
+
+    // 8. Báo cáo
+    add('report', '7. Xuất kết quả để viết nhận định, kiến nghị', vFresh ? 'ready' : 'blocked', vFresh ? 'Mở tab Kết quả để xuất CSV/PDF.' : 'Chờ kiểm chứng.');
+
+    var next = steps.filter(function (x) { return x.status !== 'done'; })[0] || null;
+    return { steps: steps, next: next, panel: nPanel };
+  }
+  return { assess: assess, requiredAhp: requiredAhp, ahpComplete: ahpComplete };
+});

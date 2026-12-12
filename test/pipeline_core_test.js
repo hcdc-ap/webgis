@@ -1,0 +1,44 @@
+const assert = require('assert'); const { assess } = require('../pipeline-core.js');
+const { requiredAhp, ahpComplete } = require('../pipeline-core.js');
+const E = Array.from({ length: 10 }, (_, i) => ({ ma: 'CG' + String(i + 1).padStart(2, '0'), active: true }));
+const codes = E.map((e) => e.ma), crit = (st, extra) => [{ ma: 'KN01', nhom: 'KN', trang_thai: st }, { ma: 'KN02', nhom: 'KN', trang_thai: 'giu_lai' }].concat(extra || []);
+const cells = (cs, ks) => cs.flatMap((c) => ks.map((k) => c + '|' + k));
+const subs = (cs, items) => cs.map((c) => ({ ma: c, key: 'KN', items }));
+const id = (s) => (assess(s).next || {}).id, st = (s, i) => assess(s).steps.find((x) => x.id === i).status;
+let S = { experts: E, r1: [], r2: [], criteria: crit('ung_vien'), ahp: [], weightsCount: 0, pointsWithR: 0 };
+assert.strictEqual(id(S), 'import1'); assert.strictEqual(st(S, 'kamet'), 'blocked');
+S = { ...S, r1: codes }; assert.strictEqual(id(S), 'kamet'); assert.strictEqual(st(S, 'kamet'), 'gate');
+// sau chốt: có tiêu chí vòng sau -> chờ vòng 2
+S = { ...S, criteria: crit('vong_sau') }; assert.strictEqual(st(S, 'kamet'), 'waiting'); assert.strictEqual(st(S, 'ahp'), 'blocked');
+// vòng 2 thiếu phiếu -> vẫn chờ (không cho chốt non)
+S = { ...S, r2: codes.slice(0, 9), r2cells: cells(codes.slice(0, 9), ['KN01']) }; assert.strictEqual(st(S, 'kamet'), 'waiting'); assert.ok(/9\/10/.test(assess(S).next.detail));
+// đủ phiếu -> gate
+S = { ...S, r2: codes, r2cells: cells(codes, ['KN01']) }; assert.strictEqual(st(S, 'kamet'), 'gate');
+// thêm tiêu chí vòng sau thứ 2 mà chưa ai chấm -> KHÔNG được coi là đủ phiếu (đủ mã chuyên gia nhưng thiếu ô)
+assert.strictEqual(st({ ...S, criteria: crit('vong_sau', [{ ma: 'HQ02', nhom: 'HQ', trang_thai: 'vong_sau' }]) }, 'kamet'), 'waiting');
+// đã chốt vòng 2 mà vẫn vong_sau (vqi đã có) -> blocked, cần quyết định của hội đồng
+S = { ...S, criteria: [{ ma: 'KN01', nhom: 'KN', trang_thai: 'vong_sau', vqi: 20 }, { ma: 'KN02', nhom: 'KN', trang_thai: 'giu_lai' }] }; assert.strictEqual(st(S, 'kamet'), 'blocked');
+// KAMET xong -> chờ AHP
+S = { ...S, criteria: crit('giu_lai') }; assert.strictEqual(st(S, 'kamet'), 'done'); assert.strictEqual(id(S), 'ahp'); assert.strictEqual(st(S, 'ahp'), 'waiting');
+const ITEMS = ['KN01', 'KN02'];
+S = { ...S, ahpSubs: subs(codes.slice(0, 7), ITEMS) }; assert.strictEqual(st(S, 'ahp'), 'waiting');
+// người ngoài hội đồng nộp thì không tính; ma trận có tập mục cũ (KN01,KN03) không tính
+assert.strictEqual(st({ ...S, ahpSubs: subs(['CG98', 'CG99'].concat(codes.slice(0, 8)), ITEMS) }, 'ahp'), 'waiting');
+assert.strictEqual(st({ ...S, ahpSubs: subs(codes, ['KN01', 'KN03']) }, 'ahp'), 'waiting');
+S = { ...S, ahpSubs: subs(codes, ITEMS), lastAhpAt: 100 }; assert.strictEqual(st(S, 'ahp'), 'done'); assert.strictEqual(st(S, 'weights'), 'gate');
+// trọng số cũ hơn phiếu AHP cuối -> vẫn phải lưu lại
+S = { ...S, weightsCount: 8, weightsAt: 50 }; assert.strictEqual(st(S, 'weights'), 'gate');
+S = { ...S, weightsAt: 150 }; assert.strictEqual(st(S, 'weights'), 'done'); assert.strictEqual(id(S), 'scoring'); assert.strictEqual(st(S, 'scoring'), 'ready');
+// chấm điểm cũ hơn trọng số -> chạy lại
+S = { ...S, pointsWithR: 1323, lastScoringAt: 120 }; assert.strictEqual(st(S, 'scoring'), 'ready');
+S = { ...S, lastScoringAt: 200 }; assert.strictEqual(st(S, 'scoring'), 'done'); assert.strictEqual(id(S), 'validation');
+S = { ...S, lastValidationAt: 150 }; assert.strictEqual(st(S, 'validation'), 'ready');
+S = { ...S, lastValidationAt: 250 }; assert.strictEqual(st(S, 'validation'), 'done'); assert.strictEqual(id(S), 'report');
+// ít hơn 2 tiêu chí giữ lại -> chặn AHP
+assert.strictEqual(st({ ...S, criteria: [{ ma: 'KN01', nhom: 'KN', trang_thai: 'giu_lai' }, { ma: 'KN02', nhom: 'KN', trang_thai: 'loai' }] }, 'ahp'), 'blocked');
+// 2 nhóm: cần ma trận GROUP + từng nhóm >=2 tiêu chí
+const two = [{ ma: 'KN01', nhom: 'KN', trang_thai: 'giu_lai' }, { ma: 'KN02', nhom: 'KN', trang_thai: 'giu_lai' }, { ma: 'HQ01', nhom: 'HQ', trang_thai: 'giu_lai' }];
+assert.deepStrictEqual(requiredAhp(two), { GROUP: ['HQ', 'KN'], KN: ['KN01', 'KN02'] });
+assert.deepStrictEqual(ahpComplete(['CG01'], [{ ma: 'CG01', key: 'KN', items: ['KN02', 'KN01'] }], requiredAhp(two)), [], 'thiếu GROUP');
+assert.deepStrictEqual(ahpComplete(['CG01'], [{ ma: 'CG01', key: 'KN', items: ['KN02', 'KN01'] }, { ma: 'CG01', key: 'GROUP', items: ['KN', 'HQ'] }], requiredAhp(two)), ['CG01']);
+console.log('✅ pipeline-core: tất cả đạt');

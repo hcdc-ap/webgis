@@ -17,9 +17,12 @@ let hierarchy = null; // kết quả AHPCore.buildAhpHierarchy
 // matrixState: { [ma_tran_key]: { items:[...], n, pairValues:{'i-j':signedValue}, result:{...} } }
 let matrixState = {};
 
+// Mã bí mật nằm ở #fragment (không gửi lên máy chủ/Referer); vẫn đọc ?query để tương thích.
+const linkParams = new URLSearchParams(window.location.hash ? window.location.hash.slice(1) : window.location.search);
+let expertToken = (linkParams.get('k') || '').trim();
+let existingSubmissions = [];
 function getExpertFromQuery() {
-  const params = new URLSearchParams(window.location.search);
-  return (params.get('expert') || '').trim().toUpperCase();
+  return (linkParams.get('expert') || '').trim().toUpperCase();
 }
 
 function escapeHtml(s) {
@@ -62,36 +65,17 @@ async function initAhpPage() {
   }
   document.getElementById('expert-code').innerText = currentExpert;
 
-  // 1. Xác thực chuyên gia tồn tại & đang active (chống giả mạo link)
-  const { data: expertRow, error: expertErr } = await supabaseClient
-    .from('delphi_experts')
-    .select('ma_chuyen_gia, ho_ten, active')
-    .eq('ma_chuyen_gia', currentExpert)
-    .maybeSingle();
-
-  if (expertErr) {
-    return showFatalError('Lỗi kết nối cơ sở dữ liệu: ' + expertErr.message);
+  // 1+2. Xác thực (mã + bí mật) và nạp tiêu chí 'giu_lai' + bài đã nộp qua RPC; sai mã/bí mật/không active đều báo chung
+  const { data: ctx, error: ctxErr } = await supabaseClient.rpc('ahp_context', { p_expert: currentExpert, p_token: expertToken });
+  if (ctxErr) {
+    return showFatalError('Liên kết không hợp lệ hoặc chưa được kích hoạt. Vui lòng liên hệ quản trị viên để được cấp lại link.');
   }
-  if (!expertRow || expertRow.active !== true) {
-    return showFatalError(
-      `Mã chuyên gia <b>${escapeHtml(currentExpert)}</b> không hợp lệ hoặc đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên để được cấp lại link.`
-    );
+  if (ctx.ho_ten) {
+    document.getElementById('expert-code').innerText = `${currentExpert} - ${ctx.ho_ten}`;
   }
-  if (expertRow.ho_ten) {
-    document.getElementById('expert-code').innerText = `${currentExpert} - ${expertRow.ho_ten}`;
-  }
-
-  // 2. Nạp bộ tiêu chí đã được KAMET giữ lại
-  const { data: criteria, error: critErr } = await supabaseClient
-    .from('delphi_criteria')
-    .select('ma_tieu_chi, ten_tieu_chi, nhom, thu_tu')
-    .eq('trang_thai', 'giu_lai')
-    .order('thu_tu', { ascending: true });
-
-  if (critErr) {
-    return showFatalError('Không thể tải bộ tiêu chí: ' + critErr.message);
-  }
-  if (!criteria || criteria.length === 0) {
+  const criteria = ctx.criteria || [];
+  existingSubmissions = ctx.submissions || [];
+  if (criteria.length === 0) {
     return showFatalError(
       'Chưa có tiêu chí nào được KAMET chốt "giữ lại". Vui lòng quay lại sau khi Module 1 hoàn tất.'
     );
@@ -323,14 +307,7 @@ function updateOverallSubmitState() {
  * có thể xem/sửa (theo đề bài: "cho phép chuyên gia sửa và nộp lại").
  */
 async function loadExistingSubmissions() {
-  const { data, error } = await supabaseClient
-    .from('ahp_submissions')
-    .select('ma_tran_key, items, matrix, weights, lambda_max, ci, cr')
-    .eq('ma_chuyen_gia', currentExpert);
-
-  if (error || !data) return; // RLS có thể chặn nếu chuyên gia bị vô hiệu; im lặng bỏ qua
-
-  data.forEach((row) => {
+  existingSubmissions.forEach((row) => {
     const state = matrixState[row.ma_tran_key];
     if (!state) return; // ma trận này không còn tồn tại trong hierarchy hiện tại
 
@@ -361,7 +338,6 @@ async function submitAhpAll() {
   const payload = keys.map((key) => {
     const state = matrixState[key];
     return {
-      ma_chuyen_gia: currentExpert,
       ma_tran_key: key,
       items: state.items.map((it) => ({ ma_tieu_chi: it.ma_tieu_chi, nhom: it.nhom })),
       matrix: state.matrix,
@@ -377,9 +353,7 @@ async function submitAhpAll() {
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ĐANG GỬI...';
 
   try {
-    const { error } = await supabaseClient
-      .from('ahp_submissions')
-      .upsert(payload, { onConflict: 'ma_chuyen_gia,ma_tran_key' });
+    const { error } = await supabaseClient.rpc('ahp_submit', { p_expert: currentExpert, p_token: expertToken, p_rows: payload });
 
     if (error) throw error;
 
