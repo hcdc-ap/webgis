@@ -1,0 +1,7 @@
+﻿cot,n_don_vi,n_suy_luan,p_chi2,ti_le_gia_tri_pho_bien_nhat_suy_luan,khuyen_nghi,phan_bo(gia_tri:don_vi/suy_luan)
+vitri,758,1757,2.77e-64,0.81,"giữ nhãn suy luận, trọng số thấp, chờ đơn vị xác nhận",Cuối:190/58; Giữa:440/1424; Đầu:128/275
+apluc,759,1756,0.0124,1.00,"BỎ: >=90% cùng một giá trị hoặc chỉ <=2 giá trị, không phân biệt được điểm",Có:4/0; Không:755/1756
+be,671,1844,4.66e-128,1.00,"BỎ: >=90% cùng một giá trị hoặc chỉ <=2 giá trị, không phân biệt được điểm",Có:206/7; Không:465/1837
+nguon,757,1758,2.35e-30,0.78,"giữ nhãn suy luận, trọng số thấp, chờ đơn vị xác nhận",Nước giếng:25/382; Nước mặt:732/1376
+tuoi,485,2030,0,0.70,"BỎ: >=90% cùng một giá trị hoặc chỉ <=2 giá trị, không phân biệt được điểm",13:22/619; 15:21/1411
+vatlieu,741,1774,2.35e-38,0.37,"giữ nhãn suy luận, trọng số thấp, chờ đơn vị xác nhận",Gang:110/599; HDPE:219/662; Thép:1/0; uPVC:411/513
