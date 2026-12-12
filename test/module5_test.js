@@ -1,8 +1,8 @@
 // =====================================================================
 // KIỂM ĐỊNH ĐỘC LẬP - MODULE 5 (Tab 1/Tab 2 modal "Kết quả nghiên cứu")
 // ---------------------------------------------------------------------
-// (a) Đối chiếu COUNT tay trên dữ liệu THẬT: 2.515 mẫu, 1.219 điểm,
-//     359 mẫu K (hl_vs), 287 điểm không đạt.
+// (a) Đối chiếu COUNT tay trên dữ liệu THẬT: 2.515 mẫu, 1.330 điểm (sau cập nhật tọa độ 11/12/2026),
+//     359 mẫu K (hl_vs), 296 điểm không đạt.
 // (b) Tổng trọng số toàn cục (criteria_weights) = 1.
 // (c) Nhãn nhóm hiển thị đúng: KN=Khả năng xảy ra, HQ=Hậu quả,
 //     DBP=Độ bao phủ giám sát.
@@ -45,10 +45,10 @@ const nMauKRows = sqlQueryJson(
 check('Số mẫu không đạt (hl_vs=K)', Number(nMauKRows[0].n), 359);
 
 const nDiemRows = sqlQueryJson('SELECT count(*) as n FROM monitoring_points;');
-check('Tổng số điểm giám sát', Number(nDiemRows[0].n), 1219);
+check('Tổng số điểm giám sát', Number(nDiemRows[0].n), 1330);
 
 const nDiemKRows = sqlQueryJson('SELECT coalesce(sum(khong_dat),0) as n FROM monitoring_points;');
-check('Số điểm không đạt', Number(nDiemKRows[0].n), 287);
+check('Số điểm không đạt', Number(nDiemKRows[0].n), 296);
 
 console.log('\n=== (b) Tổng trọng số toàn cục (criteria_weights) ===');
 const weightsRows = sqlQueryJson('SELECT ma_tieu_chi, w_toan_cuc FROM criteria_weights;');
