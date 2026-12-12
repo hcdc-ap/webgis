@@ -1,0 +1,179 @@
+{
+ "sr": 24000,
+ "total": 85.632,
+ "scenes": [
+  {
+   "t0": 0.0,
+   "sents": [
+    {
+     "text": "Hơn một nghìn ba trăm điểm cần kiểm tra nước.",
+     "t0": 0.25,
+     "t1": 2.938
+    },
+    {
+     "text": "Mà chỉ có hai bàn tay.",
+     "t0": 3.0580000000000003,
+     "t1": 5.122
+    },
+    {
+     "text": "Đi đâu trước?",
+     "t0": 5.242,
+     "t1": 7.114
+    },
+    {
+     "text": "Mình là Mười, cùng Giọt chỉ bạn cách chọn.",
+     "t0": 7.234,
+     "t1": 10.114
+    }
+   ],
+   "t1": 10.464
+  },
+  {
+   "t0": 10.464,
+   "sents": [
+    {
+     "text": "Bí quyết: chấm điểm nguy cơ cho từng vị trí.",
+     "t0": 10.714,
+     "t1": 13.762
+    },
+    {
+     "text": "Ba bước: chuyên gia chọn yếu tố, chấm điểm, rồi kiểm chứng bằng kết quả thật.",
+     "t0": 13.882,
+     "t1": 18.418
+    }
+   ],
+   "t1": 18.768
+  },
+  {
+   "t0": 18.768,
+   "sents": [
+    {
+     "text": "Năm hai nghìn không trăm hai mươi lăm lấy hơn hai nghìn năm trăm mẫu.",
+     "t0": 19.018,
+     "t1": 22.618000000000002
+    },
+    {
+     "text": "Gộp theo vị trí, còn một nghìn ba trăm ba mươi điểm.",
+     "t0": 22.738000000000003,
+     "t1": 26.002000000000002
+    },
+    {
+     "text": "Chỉ cần một mẫu không đạt, điểm đó là không đạt: hai trăm chín mươi sáu điểm.",
+     "t0": 26.122000000000003,
+     "t1": 30.442000000000004
+    }
+   ],
+   "t1": 30.792000000000005
+  },
+  {
+   "t0": 30.792000000000005,
+   "sents": [
+    {
+     "text": "Yếu tố nào làm nước dễ gặp chuyện?",
+     "t0": 31.042000000000005,
+     "t1": 33.46600000000001
+    },
+    {
+     "text": "Chuyên gia chấm hai vòng, ẩn danh.",
+     "t0": 33.586000000000006,
+     "t1": 36.05800000000001
+    },
+    {
+     "text": "Ví dụ: ống cuối mạng, áp lực yếu, nước qua bể chứa.",
+     "t0": 36.178000000000004,
+     "t1": 40.138000000000005
+    }
+   ],
+   "t1": 40.48800000000001
+  },
+  {
+   "t0": 40.48800000000001,
+   "sents": [
+    {
+     "text": "Yếu tố nào nặng hơn? Chuyên gia so từng cặp, như cái cân.",
+     "t0": 40.73800000000001,
+     "t1": 45.15400000000001
+    },
+    {
+     "text": "Ví dụ: A nặng gấp ba lần B, gấp năm lần C.",
+     "t0": 45.27400000000001,
+     "t1": 48.970000000000006
+    },
+    {
+     "text": "Trọng số ra: sáu mươi ba, hai mươi sáu, mười một phần trăm.",
+     "t0": 49.09,
+     "t1": 53.146
+    },
+    {
+     "text": "Chỉ số mâu thuẫn không phẩy không ba ba, dưới mức cho phép: đạt.",
+     "t0": 53.266,
+     "t1": 57.058
+    }
+   ],
+   "t1": 57.408
+  },
+  {
+   "t0": 57.408,
+   "sents": [
+    {
+     "text": "Mỗi yếu tố bất lợi đổ thêm nước vào bình.",
+     "t0": 57.658,
+     "t1": 60.442
+    },
+    {
+     "text": "Nhà một đầy bình: điểm một.",
+     "t0": 60.562,
+     "t1": 62.794
+    },
+    {
+     "text": "Nhà ba sạch: điểm không.",
+     "t0": 62.913999999999994,
+     "t1": 65.002
+    },
+    {
+     "text": "Điểm càng cao, càng nên ưu tiên lấy mẫu.",
+     "t0": 65.122,
+     "t1": 68.026
+    }
+   ],
+   "t1": 68.37599999999999
+  },
+  {
+   "t0": 68.37599999999999,
+   "sents": [
+    {
+     "text": "Điểm có đúng thực tế không?",
+     "t0": 68.62599999999999,
+     "t1": 70.69
+    },
+    {
+     "text": "Mở phong bì kết quả xét nghiệm thật.",
+     "t0": 70.81,
+     "t1": 73.162
+    },
+    {
+     "text": "Bốc ngẫu nhiên một điểm không đạt và một điểm đạt, khoảng tám mươi ba phần trăm số lần, điểm không đạt có điểm cao hơn.",
+     "t0": 73.28200000000001,
+     "t1": 78.94600000000001
+    }
+   ],
+   "t1": 79.296
+  },
+  {
+   "t0": 79.296,
+   "sents": [
+    {
+     "text": "Kiểm tra không cần nhiều hơn, mà cần đúng chỗ hơn.",
+     "t0": 79.546,
+     "t1": 82.81
+    },
+    {
+     "text": "Tìm đề tài này để đọc thêm nhé!",
+     "t0": 82.93,
+     "t1": 85.28200000000001
+    }
+   ],
+   "t1": 85.632
+  }
+ ]
+}
