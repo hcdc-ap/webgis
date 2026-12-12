@@ -5,14 +5,45 @@ D = os.path.dirname(os.path.abspath(__file__)); A = os.path.join(D, "audio3"); o
 FF = imageio_ffmpeg.get_ffmpeg_exe(); VOICE = "vi-VN-HoaiMyNeural"; RATE = "+20%"; SR = 24000
 LEAD, GAP, TAIL = 0.25, 0.12, 0.35
 SCENES = [
- ["Hơn một nghìn ba trăm điểm cần kiểm tra nước.", "Mà chỉ có hai bàn tay.", "Đi đâu trước?", "Mình là Mười, cùng Giọt chỉ bạn cách chọn."],
- ["Bí quyết: chấm điểm nguy cơ cho từng vị trí.", "Ba bước: chuyên gia chọn yếu tố, chấm điểm, rồi kiểm chứng bằng kết quả thật."],
- ["Năm hai nghìn không trăm hai mươi lăm lấy hơn hai nghìn năm trăm mẫu.", "Gộp theo vị trí, còn một nghìn ba trăm ba mươi điểm.", "Chỉ cần một mẫu không đạt, điểm đó là không đạt: hai trăm chín mươi sáu điểm."],
- ["Yếu tố nào làm nước dễ gặp chuyện?", "Chuyên gia chấm hai vòng, ẩn danh.", "Ví dụ: ống cuối mạng, áp lực yếu, nước qua bể chứa."],
- ["Yếu tố nào nặng hơn? Chuyên gia so từng cặp, như cái cân.", "Ví dụ: A nặng gấp ba lần B, gấp năm lần C.", "Trọng số ra: sáu mươi ba, hai mươi sáu, mười một phần trăm.", "Chỉ số mâu thuẫn không phẩy không ba ba, dưới mức cho phép: đạt."],
- ["Mỗi yếu tố bất lợi đổ thêm nước vào bình.", "Nhà một đầy bình: điểm một.", "Nhà ba sạch: điểm không.", "Điểm càng cao, càng nên ưu tiên lấy mẫu."],
- ["Điểm có đúng thực tế không?", "Mở phong bì kết quả xét nghiệm thật.", "Bốc ngẫu nhiên một điểm không đạt và một điểm đạt, khoảng tám mươi ba phần trăm số lần, điểm không đạt có điểm cao hơn."],
- ["Kiểm tra không cần nhiều hơn, mà cần đúng chỗ hơn.", "Tìm đề tài này để đọc thêm nhé!"],
+ [
+  "Thành phố rộng lớn, mạng lưới nước sạch chằng chịt, mà nhân lực kiểm tra có hạn.",
+  "Lấy mẫu ở đâu để tối ưu nhất, thay vì chỉ chọn theo kinh nghiệm?",
+  "Mình là Mười, cùng Giọt chỉ bạn cách giải bài toán này."
+ ],
+ [
+  "Giải pháp là xây dựng bộ tiêu chí nguy cơ để chọn vị trí giám sát tối ưu.",
+  "Ba bước nối tiếp: chuyên gia lập tiêu chí, lập bản đồ ưu tiên, rồi kiểm định bằng dữ liệu mẫu."
+ ],
+ [
+  "Bước một: mười chuyên gia đa ngành lọc tiêu chí theo ba nhóm nguy cơ.",
+  "Khả năng xảy ra, hậu quả, và độ bao phủ giám sát.",
+  "Chấm ẩn danh hai vòng theo Delphi và nguyên tắc KAMET để chốt bộ tiêu chí đồng thuận."
+ ],
+ [
+  "Tiếp theo, chuyên gia so sánh từng cặp tiêu chí theo phương pháp AHP.",
+  "Ví dụ minh họa: nhóm A nặng gấp ba lần nhóm B, gấp năm lần nhóm C.",
+  "Kiểm tra tỷ số nhất quán dưới không phẩy một không để chốt trọng số chuẩn."
+ ],
+ [
+  "Có trọng số, hệ thống chấm điểm nguy cơ cho từng vị trí.",
+  "Chồng lớp có trọng số trên GIS để xếp hạng bản đồ ưu tiên.",
+  "Đồng thời dùng nội suy IDW phát hiện các vùng mù chưa từng có điểm lấy mẫu."
+ ],
+ [
+  "Nhưng bộ tiêu chí mới có thật sự hiệu quả ngoài thực tế không?",
+  "Nhóm nghiên cứu chỉ dùng dữ liệu ngoại kiểm năm hai nghìn không trăm hai mươi lăm để kiểm định.",
+  "Hai nghìn năm trăm mười lăm mẫu gộp theo tọa độ thành một nghìn ba trăm ba mươi điểm duy nhất.",
+  "Chỉ cần một mẫu không đạt, điểm đó xếp là không đạt."
+ ],
+ [
+  "Kết quả xét nghiệm năm hai nghìn không trăm hai mươi lăm tuyệt đối không dùng để chấm điểm.",
+  "Mà chỉ làm đáp án độc lập để đối chiếu với nhóm nguy cơ cao và thấp.",
+  "Dùng kiểm định thống kê và đường cong ROC AUC để xác nhận bộ tiêu chí dự báo đúng."
+ ],
+ [
+  "Nhờ đó, bản đồ WebGIS giúp chọn đúng vị trí giám sát tối ưu nhất và phủ kín vùng mù.",
+  "Giám sát đúng chỗ, đúng nguy cơ. Tìm đọc đề tài để xem chi tiết nhé!"
+ ],
 ]
 async def synth(text, path):
     for k in range(8):
@@ -35,7 +66,7 @@ async def main():
         for j, tx in enumerate(sents):
             h = hashlib.md5((RATE + tx).encode()).hexdigest()[:12]; mp3 = os.path.join(A, h + ".mp3"); wav = os.path.join(A, h + ".wav")
             if not os.path.exists(mp3):
-                print(f"cảnh {si+1} câu {j+1}/{len(sents)}: {tx[:50]}", flush=True); await synth(tx, mp3); await asyncio.sleep(2.5)
+                print(f"cảnh {si+1} câu {j+1}/{len(sents)}: {tx[:50]}", flush=True); await synth(tx, mp3); await asyncio.sleep(1.5)
             try: x = to_wav(mp3, wav)
             except subprocess.CalledProcessError:
                 os.remove(mp3); await synth(tx, mp3); x = to_wav(mp3, wav)
