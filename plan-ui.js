@@ -342,9 +342,18 @@
     if (!ctx) return;
     const q = {}; ctx.quotas.forEach((r) => (q[r.unit_code] = r));
     const inp = (u, k, v) => `<input type="number" min="0" data-u="${esc(u)}" data-k="${k}" value="${v === null || v === undefined ? '' : esc(v)}" style="width:62px">`;
-    $('plan-quota').innerHTML = '<table><tr><th>Đơn vị cấp nước</th><th>Tổng mẫu</th><th>Đầu</th><th>Giữa</th><th>Cuối</th><th>Công suất m³/ngày</th><th>Điều khoản áp dụng</th></tr>' +
+    const done = ctx.units.filter((u) => q[u.unit_code] && q[u.unit_code].tong_mau_dinh_muc > 0).length;
+    $('plan-quota-status').innerHTML = done === ctx.units.length ? 'Đã nhập đủ ' + done + '/' + ctx.units.length + ' đơn vị (năm ' + ctx.year + ').' : '<b>Đã nhập ' + done + '/' + ctx.units.length + ' đơn vị</b> (năm ' + ctx.year + '). Đơn vị chưa nhập sẽ không có điểm đề xuất.';
+    const sel = $('plan-st-unit');
+    if (sel) sel.innerHTML = '<option value="">Chọn đơn vị để chèn mã…</option>' + ctx.units.map((u) => `<option value="${esc(u.unit_code)}">${esc(u.ten_don_vi)} (${esc(u.unit_code)})</option>`).join('');
+    $('plan-quota').innerHTML = '<table><tr><th>Đơn vị cấp nước</th><th>Tổng số mẫu</th><th>Tối thiểu đầu</th><th>Tối thiểu giữa</th><th>Tối thiểu cuối</th><th>Công suất (m³/ngày)</th><th>Điều khoản áp dụng</th></tr>' +
       ctx.units.map((u) => { const r = q[u.unit_code] || {}; return `<tr><td>${esc(u.ten_don_vi)}</td><td>${inp(u.unit_code, 'tong_mau_dinh_muc', r.tong_mau_dinh_muc)}</td><td>${inp(u.unit_code, 'min_dau', r.min_dau)}</td><td>${inp(u.unit_code, 'min_giua', r.min_giua)}</td><td>${inp(u.unit_code, 'min_cuoi', r.min_cuoi)}</td><td>${inp(u.unit_code, 'cong_suat_m3_ngay', r.cong_suat_m3_ngay)}</td><td><input type="text" maxlength="200" data-u="${esc(u.unit_code)}" data-k="nguon_dieu_khoan" value="${esc(r.nguon_dieu_khoan || '')}" style="width:150px"></td></tr>`; }).join('') + '</table>';
   }
+  window.planInsertUnit = function (sel) {
+    if (!sel.value) return;
+    const t = $('plan-stations'); t.value += (t.value && !t.value.endsWith('\n') ? '\n' : '') + sel.value + ',';
+    sel.value = ''; t.focus();
+  };
   window.savePlanQuota = async function () {
     try {
       if (!ctx) throw new Error('Chưa tải dữ liệu.');

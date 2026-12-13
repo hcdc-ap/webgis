@@ -72,7 +72,7 @@
     <noscript>
       <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=20261116a" />
     </noscript>
-    <link rel="stylesheet" href="style.css?v=20261213i" />
+    <link rel="stylesheet" href="style.css?v=20261213j" />
   </head>
 
   <body>
@@ -983,7 +983,7 @@
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
       <script defer src="planner-core.js?v=20261213a"></script>
-      <script defer src="plan-ui.js?v=20261213f"></script>
+      <script defer src="plan-ui.js?v=20261213g"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">
@@ -1867,13 +1867,17 @@
             <textarea id="plan-input" rows="5" placeholder="10.77690,106.70090,Giữa"></textarea>
           </div>
           <details>
-            <summary>Định mức theo đơn vị cấp nước (admin nhập theo công suất thiết kế, TT 52/2024/TT-BYT)</summary>
+            <summary>Số mẫu cần lấy của từng đơn vị cấp nước (nhập một lần cho mỗi năm)</summary>
+            <p class="plan-hint">Mỗi dòng là một đơn vị cấp nước. Nhập <b>tổng số mẫu</b> đơn vị phải lấy trong năm, và <b>số mẫu tối thiểu</b> ở đầu, giữa, cuối mạng. Đơn vị để trống tổng mẫu sẽ <b>không được chọn điểm</b>. Cột công suất và điều khoản chỉ để ghi nguồn tham chiếu (TT 52/2024/TT-BYT), không ảnh hưởng kết quả.</p>
+            <div id="plan-quota-status" class="plan-hint"></div>
             <div id="plan-quota" style="max-height: 240px; overflow: auto; margin: 6px 0"></div>
             <button class="btn-secondary" style="margin: 0; padding: 4px 12px" onclick="savePlanQuota()">Lưu định mức</button>
           </details>
           <details>
-            <summary>Nhà máy / trạm nguồn (dùng để tạm phân loại đầu–giữa–cuối cho điểm chưa khai báo)</summary>
-            <textarea id="plan-stations" rows="3" placeholder="unit_code,tên trạm,lat,lng  (mỗi dòng một trạm)"></textarea>
+            <summary>Nhà máy / trạm nguồn (không bắt buộc)</summary>
+            <p class="plan-hint">Dùng để đoán điểm nào ở đầu, giữa hay cuối mạng khi điểm đó chưa khai báo: điểm càng gần trạm càng ở đầu mạng. Bỏ trống thì các điểm đó hiện “Chưa xác định vị trí mạng” và bạn chọn tay. Mỗi trạm một dòng, 4 phần cách nhau bằng dấu phẩy: <b>mã đơn vị, tên trạm, vĩ độ, kinh độ</b>. Ví dụ: <code>sawaco-thu-duc,Nhà máy nước Thủ Đức,10.8231,106.7569</code></p>
+            <select id="plan-st-unit" onchange="planInsertUnit(this)" title="Chọn đơn vị để chèn mã vào ô bên dưới"><option value="">Chọn đơn vị để chèn mã…</option></select>
+            <textarea id="plan-stations" rows="3" placeholder="mã đơn vị, tên trạm, vĩ độ, kinh độ"></textarea>
             <button class="btn-secondary" style="margin: 4px 0 0; padding: 4px 12px" onclick="savePlanStations()">Thêm trạm</button>
           </details>
           <div style="margin: 10px 0">
