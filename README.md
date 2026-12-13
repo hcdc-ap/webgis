@@ -90,6 +90,7 @@ Các test không cần DB: `node test/idw_core_test.js`, `kriging_core_test.js`,
 - **Thứ tự chạy khi nạp lại thuộc tính:** `sync_point_attributes_20261211.sql` (**xóa toàn bộ rồi nạp lại** `point_attributes`) → `point_attributes_toa_do_tin_cay_20261211.sql` → `point_attributes_hq_dbp_20261211.sql`. Bỏ sót hai bước sau thì cờ tin cậy và HQ/DBP/KN08 sẽ trống.
 - Các script SQL liên quan (chạy bằng `supabase db query --linked -f <file>`): `sync_toado_water_reports_20261211.sql`, `sync_point_attributes_20261211.sql`, `point_attributes_unknown_flags_20261211.sql`, `point_attributes_toa_do_tin_cay_20261211.sql`, `point_attributes_hq_dbp_20261211.sql`, `ahp_server_validation_20261211.sql`.
 - **Đẩy thuộc tính từ Google Sheet:** `tools/appscript_point_attributes.gs` (Apps Script, cấu hình `SHEET_ID`/`SUPABASE_URL`/`SUPABASE_KEY` trong Script Properties) upsert theo `point_code`, bỏ qua ô trống để không ghi đè cột hệ thống tự tính (`gan_o_nhiem`/KN08 do PostGIS, `ma_xa`, độ tin cậy, HQ/DBP). Sau khi có điểm mới, chạy lại các SQL tính HQ/DBP.
+- **Module 6 – trạm nguồn từ `v_csccn` (SPEC-007):** áp `sql/station_source_20261214.sql` (thêm `csccn_id`, `cong_suat_m3_ngay` vào `water_source_stations` và bảng `sampling_capacity_tiers`; test: `bash test/sql/run_station_source_test.sh`, giao dịch `ROLLBACK`). Không thêm tệp tĩnh mới nên không cần sửa whitelist `server.js`. Bảng bậc công suất do admin nhập theo TT 52/2024/TT-BYT, hệ thống không có số sẵn.
 - Thư mục `docs/` (file Excel gốc có tên hộ dân, đề cương, phiếu Delphi) **không đưa lên git**.
 
 ## Triển khai

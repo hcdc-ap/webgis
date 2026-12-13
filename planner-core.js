@@ -96,6 +96,93 @@
     return { unit_code: primary, unit_nguon: primary ? 'chinh' : null, canh_bao: canh_bao };
   }
 
+  // ---------------- SPEC-007: ghép cơ sở cấp nước (v_csccn) với đơn vị, gợi ý số mẫu theo bậc ----------------
+  function normName(s) { return String(s === null || s === undefined ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+  /** wardRows: [{tenXa, maXa}] (hcm_ward_stats) -> { tên chuẩn hóa: [mã 8 chữ số] } */
+  function buildWardNameIndex(wardRows) {
+    var idx = {};
+    (wardRows || []).forEach(function (w) {
+      if (!w || w.maXa === null || w.maXa === undefined || w.maXa === '' || !normName(w.tenXa)) return;
+      var k = normName(w.tenXa), m = pad8(w.maXa);
+      idx[k] = idx[k] || [];
+      if (idx[k].indexOf(m) < 0) idx[k].push(m);
+    });
+    return idx;
+  }
+
+  /**
+   * Mỗi cơ sở -> trạng thái ghép. KHÔNG đoán: tên không khớp, trùng nhiều phường, hoặc phường không có vùng => ngoai_danh_muc.
+   * @param {Array} csccnRows [{id, csccn_name, ward_commune, capacity, lat, lng}]
+   * @param {Object} wardIndex từ buildWardNameIndex
+   * @param {{primary:Object, secondary:Object}} wardMap giống assignUnit
+   * @param {{bbox?:{latMin,latMax,lngMin,lngMax}}} opt
+   */
+  function matchStationsToUnits(csccnRows, wardIndex, wardMap, opt) {
+    var bb = (opt && opt.bbox) || { latMin: 8, latMax: 24, lngMin: 102, lngMax: 110 };
+    return (csccnRows || []).map(function (r) {
+      var lat = Number(r.lat), lng = Number(r.lng), cap = Number(r.capacity);
+      var o = { csccn_id: r.id, ten: r.csccn_name, phuong: r.ward_commune, lat: lat, lng: lng,
+        cong_suat: isFinite(cap) && cap > 0 ? cap : null, ma_xa: null, trang_thai: 'ngoai_danh_muc',
+        unit_mac_dinh: null, unit_ung_vien: [], hop_le: true, ly_do: null };
+      if (!isFinite(lat) || !isFinite(lng) || r.lat === null || r.lng === null || r.lat === '' || r.lng === '' ||
+          lat < bb.latMin || lat > bb.latMax || lng < bb.lngMin || lng > bb.lngMax) { o.hop_le = false; o.ly_do = 'toa_do'; }
+      var ms = wardIndex[normName(r.ward_commune)] || [];
+      if (ms.length !== 1) return o;
+      var m = ms[0], primary = wardMap.primary[m] || null;
+      if (!primary) return o;
+      var sec = (wardMap.secondary && wardMap.secondary[m]) || [];
+      o.ma_xa = m; o.unit_mac_dinh = primary;
+      o.unit_ung_vien = [primary].concat(sec.filter(function (u) { return u !== primary; }));
+      o.trang_thai = sec.length ? 'giap_ranh' : 'mot_vung';
+      return o;
+    });
+  }
+
+  /** Kiểm tra bảng bậc: trả mảng lỗi (rỗng = hợp lệ). Bậc là [tu, den) ; den null = không giới hạn. */
+  function validateTiers(tiers) {
+    var errs = [], t = (tiers || []).map(function (x) { return { tu: Number(x.cong_suat_tu), den: x.cong_suat_den === null || x.cong_suat_den === undefined || x.cong_suat_den === '' ? Infinity : Number(x.cong_suat_den), n: Number(x.so_mau_goi_y) }; });
+    t.forEach(function (x, i) {
+      if (!isFinite(x.tu) || x.tu < 0) errs.push('Bậc ' + (i + 1) + ': "từ" phải là số không âm');
+      else if (!(x.den > x.tu)) errs.push('Bậc ' + (i + 1) + ': "đến" phải lớn hơn "từ"');
+      if (!isFinite(x.n) || x.n < 0 || Math.floor(x.n) !== x.n) errs.push('Bậc ' + (i + 1) + ': số mẫu phải là số nguyên không âm');
+    });
+    if (errs.length) return errs;
+    t.sort(function (a, b) { return a.tu - b.tu; });
+    for (var i = 1; i < t.length; i++) if (t[i].tu < t[i - 1].den) errs.push('Bậc chồng lấn: [' + t[i - 1].tu + ', ' + (t[i - 1].den === Infinity ? '∞' : t[i - 1].den) + ') và [' + t[i].tu + ', ...)');
+    return errs;
+  }
+
+  /** Số mẫu gợi ý cho MỘT cơ sở theo bậc; null nếu công suất không hợp lệ, bảng bậc rỗng/lỗi, hoặc không rơi vào bậc nào. */
+  function suggestQuotaFromTiers(capacity, tiers) {
+    var c = Number(capacity);
+    if (capacity === null || capacity === undefined || capacity === '' || !isFinite(c) || c <= 0) return null;
+    if (!tiers || !tiers.length || validateTiers(tiers).length) return null;
+    for (var i = 0; i < tiers.length; i++) {
+      var tu = Number(tiers[i].cong_suat_tu), den = tiers[i].cong_suat_den === null || tiers[i].cong_suat_den === undefined || tiers[i].cong_suat_den === '' ? Infinity : Number(tiers[i].cong_suat_den);
+      if (c >= tu && c < den) return Number(tiers[i].so_mau_goi_y);
+    }
+    return null;
+  }
+
+  /**
+   * Gộp theo đơn vị: tổng công suất, số cơ sở, và (nếu có bảng bậc) tổng mẫu gợi ý = tổng số mẫu từng cơ sở (SPEC-007 quyết định 2).
+   * stations: [{unit_code, cong_suat}]. Dòng chưa gán đơn vị bị bỏ qua. goi_y = null khi chưa có bảng bậc hợp lệ;
+   * thieu_bac = số cơ sở không rơi vào bậc nào (goi_y chỉ cộng các cơ sở có bậc).
+   */
+  function aggregateByUnit(stations, tiers) {
+    var out = {}, haveTiers = !!(tiers && tiers.length) && validateTiers(tiers).length === 0;
+    (stations || []).forEach(function (s) {
+      if (!s || !s.unit_code) return;
+      var u = out[s.unit_code] = out[s.unit_code] || { so_co_so: 0, tong_cong_suat: 0, goi_y: haveTiers ? 0 : null, thieu_bac: 0 };
+      u.so_co_so++;
+      var c = Number(s.cong_suat);
+      if (isFinite(c) && c > 0) u.tong_cong_suat += c;
+      if (haveTiers) { var g = suggestQuotaFromTiers(s.cong_suat, tiers); if (g === null) u.thieu_bac++; else u.goi_y += g; }
+    });
+    return out;
+  }
+
   // ---------------- phân loại đầu / giữa / cuối ----------------
   /**
    * Điểm đã có vi_tri_mang thì GIỮ (nguồn 'khai_bao' nếu chưa ghi nguồn).
@@ -519,5 +606,11 @@
     proposeSwapsB: proposeSwapsB,
     parsePlanInput: parsePlanInput,
     csvSafe: csvSafe,
+    normName: normName,
+    buildWardNameIndex: buildWardNameIndex,
+    matchStationsToUnits: matchStationsToUnits,
+    validateTiers: validateTiers,
+    suggestQuotaFromTiers: suggestQuotaFromTiers,
+    aggregateByUnit: aggregateByUnit,
   };
 });

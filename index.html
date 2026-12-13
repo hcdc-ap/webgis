@@ -72,7 +72,7 @@
     <noscript>
       <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=20261116a" />
     </noscript>
-    <link rel="stylesheet" href="style.css?v=20261213j" />
+    <link rel="stylesheet" href="style.css?v=20261214a" />
   </head>
 
   <body>
@@ -982,8 +982,8 @@
       <script defer src="idw-core.js?v=20261212k"></script>
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
-      <script defer src="planner-core.js?v=20261213a"></script>
-      <script defer src="plan-ui.js?v=20261213g"></script>
+      <script defer src="planner-core.js?v=20261214a"></script>
+      <script defer src="plan-ui.js?v=20261214a"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">
@@ -1870,8 +1870,16 @@
             <summary>Số mẫu cần lấy của từng đơn vị cấp nước (nhập một lần cho mỗi năm)</summary>
             <p class="plan-hint">Mỗi dòng là một đơn vị cấp nước. Nhập <b>tổng số mẫu</b> đơn vị phải lấy trong năm, và <b>số mẫu tối thiểu</b> ở đầu, giữa, cuối mạng. Đơn vị để trống tổng mẫu sẽ <b>không được chọn điểm</b>. Cột công suất và điều khoản chỉ để ghi nguồn tham chiếu (TT 52/2024/TT-BYT), không ảnh hưởng kết quả.</p>
             <div id="plan-quota-status" class="plan-hint"></div>
+            <button class="btn-secondary" style="margin: 0 0 6px; padding: 4px 12px" title="Điền công suất và số mẫu gợi ý vào các ô còn trống (chưa lưu)" onclick="planFillQuotaFromStations()">Điền sẵn từ trạm đã nạp và bảng bậc</button>
             <div id="plan-quota" style="max-height: 240px; overflow: auto; margin: 6px 0"></div>
             <button class="btn-secondary" style="margin: 0; padding: 4px 12px" onclick="savePlanQuota()">Lưu định mức</button>
+          </details>
+          <details>
+            <summary>Bậc công suất → số mẫu gợi ý (nhập theo Điều 5 TT 52/2024/TT-BYT, mỗi năm một bảng)</summary>
+            <p class="plan-hint">Mỗi cơ sở cấp nước rơi vào một bậc theo công suất thiết kế; số mẫu gợi ý của đơn vị là tổng số mẫu của các cơ sở thuộc đơn vị đó. Con số do admin nhập theo văn bản gốc, hệ thống không có sẵn. Chỉ để tham khảo khi nhập định mức, không tự lưu định mức.</p>
+            <div id="plan-tiers" style="margin: 6px 0"></div>
+            <button class="btn-secondary" style="margin: 0; padding: 4px 12px" onclick="planTierAdd()">Thêm bậc</button>
+            <button class="btn-secondary" style="margin: 0 0 0 8px; padding: 4px 12px" onclick="savePlanTiers()">Lưu bảng bậc</button>
           </details>
           <details>
             <summary>Nhà máy / trạm nguồn (không bắt buộc)</summary>
@@ -1879,6 +1887,11 @@
             <select id="plan-st-unit" onchange="planInsertUnit(this)" title="Chọn đơn vị để chèn mã vào ô bên dưới"><option value="">Chọn đơn vị để chèn mã…</option></select>
             <textarea id="plan-stations" rows="3" placeholder="mã đơn vị, tên trạm, vĩ độ, kinh độ"></textarea>
             <button class="btn-secondary" style="margin: 4px 0 0; padding: 4px 12px" onclick="savePlanStations()">Thêm trạm</button>
+            <div style="margin-top: 8px">
+              <button class="btn-secondary" style="margin: 0; padding: 4px 12px" onclick="loadCsccnPreview()">Nạp từ v_csccn</button>
+              <span class="plan-hint">Đọc danh sách cơ sở cấp nước có sẵn, xem trước rồi mới lưu.</span>
+            </div>
+            <div id="plan-csccn"></div>
           </details>
           <div style="margin: 10px 0">
             <button id="plan-run" class="btn-execute" style="margin: 0" onclick="runPlan()">Chạy đề xuất</button>

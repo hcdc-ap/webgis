@@ -32,17 +32,18 @@ const tables = {
     { nam_ke_hoach: 2027, unit_code: 'u2', tong_mau_dinh_muc: 3, min_dau: 1, min_giua: 0, min_cuoi: 1 },
   ],
   water_source_stations: [], point_attribute_versions: [], point_attributes: base,
-  water_reports: [],
+  water_reports: [], v_csccn: [], hcm_ward_stats: [], sampling_capacity_tiers: [],
   analysis_runs: [{ run_time: 'x', ket_qua_kiem_dinh: { normalization_params: { KN03: { min: 0, max: 40, n: 24 } }, roc_auc: { youden: { threshold: 0.4 } } } }],
 };
-const calls = [];
+const calls = [], failTables = {};
 function query(table) {
   const q = { _t: table };
   ['select', 'eq', 'like', 'order', 'limit', 'gte', 'lte', 'not'].forEach((m) => (q[m] = () => q));
   q.range = (a, b) => ({ then: (ok) => ok({ data: (tables[table] || []).slice(a, b + 1), error: null }) });
   q.insert = async (rows) => { calls.push(['insert', table, rows]); return { error: null }; };
-  q.upsert = async (rows) => { calls.push(['upsert', table, rows]); return { error: null }; };
-  q.then = (ok) => ok({ data: tables[table] || [], error: null });
+  q.upsert = async (rows, opts) => { calls.push(['upsert', table, rows, opts]); return { error: null }; };
+  q.delete = () => { calls.push(['delete', table]); return q; };
+  q.then = (ok) => ok(failTables[table] ? { data: null, error: new Error(failTables[table]) } : { data: tables[table] || [], error: null });
   return q;
 }
 const supabaseClient = {
@@ -224,6 +225,130 @@ async function t(name, fn) { try { await fn(); pass++; console.log('  ✓ ' + na
     calls.length = 0; await W.savePlanRun();
     const ins = calls.find((c) => c[0] === 'insert' && c[1] === 'sampling_plans');
     assert.strictEqual(ins[2].tham_so.doi_don_vi[m[1]], 'u2');
+  });
+
+  // ---------- SPEC-007 ----------
+  tables.hcm_ward_stats = [{ tenXa: 'Phường A', maXa: 70101063 }, { tenXa: 'Phường B', maXa: 70105069 }];
+  tables.v_csccn = [
+    { id: 'c1', csccn_name: 'Trạm nhỏ', capacity: 500, ward_commune: 'Phường A ', lat: 10.8, lng: 106.7 },
+    { id: 'c2', csccn_name: 'Nhà máy lớn', capacity: 20000, ward_commune: 'Phường B', lat: 10.9, lng: 106.8 },
+    { id: 'c3', csccn_name: 'Cơ sở Bình Dương', capacity: 3000, ward_commune: 'Xã Bình Cơ', lat: 11.0, lng: 106.6 },
+    { id: 'c4', csccn_name: '<img src=x onerror=alert(1)>', capacity: 800, ward_commune: 'Phường B', lat: 10.85, lng: 106.75 },
+    { id: 'c5', csccn_name: 'Tọa độ lỗi', capacity: 9000, ward_commune: 'Phường B', lat: null, lng: null },
+    { id: 'c6', csccn_name: 'Thiếu công suất', capacity: null, ward_commune: 'Phường B', lat: 10.95, lng: 106.85 },
+  ];
+  await t('SPEC-007: nạp v_csccn, đếm trạng thái, chống XSS, bỏ chọn sẵn ngoài danh mục và tọa độ lỗi', async () => {
+    el('plan-year').value = '2027'; await W.openPlanModal(); calls.length = 0; toasts.length = 0;
+    await W.loadCsccnPreview();
+    const h = el('plan-csccn').innerHTML;
+    assert.ok(h.includes('6 cơ sở: 4 khớp 1 vùng, 1 giáp ranh, 1 ngoài danh mục'), h.slice(0, 200));
+    assert.ok(!h.includes('<img src=x'), 'phải escape tên cơ sở');
+    assert.ok(h.includes('Đã chọn <b>4</b>'), 'c1, c2, c4, c6 chọn sẵn; c3 (ngoài DM) và c5 (tọa độ lỗi) không');
+    assert.ok(h.includes('tọa độ lỗi'));
+  });
+  await t('SPEC-007: chọn cơ sở ngoài danh mục nhưng chưa chọn đơn vị thì chặn lưu', async () => {
+    calls.length = 0; toasts.length = 0; W.csccnSel(2, true);
+    await W.saveCsccnStations();
+    assert.ok(!calls.some((c) => c[0] === 'upsert'), 'không được ghi'); assert.ok(toasts.some((m) => m.includes('chưa chọn đơn vị')), JSON.stringify(toasts));
+  });
+  await t('SPEC-007: bỏ chọn nhanh trạm < ngưỡng, rồi lưu upsert theo csccn_id', async () => {
+    calls.length = 0; toasts.length = 0;
+    el('plan-csccn-min').value = '1000'; W.csccnDeselectSmall(); // c1 (500), c4 (800) và c6 (không có công suất) bị bỏ; c3 (3000) còn
+    W.csccnUnit(2, 'u2'); W.csccnSel(4, true); // c5 tọa độ lỗi: dù lỡ chọn cũng không được lưu
+    await W.saveCsccnStations();
+    const up = calls.find((c) => c[0] === 'upsert' && c[1] === 'water_source_stations');
+    assert.ok(up, 'phải upsert'); assert.strictEqual(up[3].onConflict, 'csccn_id');
+    assert.deepStrictEqual(up[2].map((r) => r.csccn_id).sort(), ['c2', 'c3']);
+    const c3 = up[2].find((r) => r.csccn_id === 'c3'); assert.strictEqual(c3.unit_code, 'u2'); assert.strictEqual(c3.cong_suat_m3_ngay, 3000);
+    assert.ok(!calls.some((c) => c[0] === 'insert' && c[1] === 'water_source_stations'), 'không được insert thường (sẽ nhân đôi)');
+    assert.ok(!up[2].some((r) => r.csccn_id === 'c5'), 'tọa độ lỗi không được lưu');
+  });
+  await t('SPEC-007: nạp lại sau khi đã lưu: dòng đã nạp giữ đơn vị đã lưu, bấm lưu lần 2 vẫn cùng khóa', async () => {
+    tables.water_source_stations = [{ id: 1, csccn_id: 'c3', unit_code: 'u1', station_name: 'x', lat: 11, lng: 106.6, cong_suat_m3_ngay: 3000 }, { id: 2, csccn_id: 'c2', unit_code: 'u2', station_name: 'y', lat: 10.9, lng: 106.8, cong_suat_m3_ngay: 20000 }];
+    await W.openPlanModal(); await W.loadCsccnPreview();
+    const h = el('plan-csccn').innerHTML;
+    assert.ok(h.includes('(đã nạp)'));
+    calls.length = 0; await W.saveCsccnStations();
+    const up = calls.find((c) => c[0] === 'upsert' && c[1] === 'water_source_stations');
+    assert.strictEqual(up[2].find((r) => r.csccn_id === 'c3').unit_code, 'u1', 'giữ đơn vị admin đã chọn, không bị ghi đè bởi khớp tự động');
+  });
+  await t('SPEC-007: bảng bậc: chồng lấn bị chặn, hợp lệ thì upsert + xóa bậc thừa', async () => {
+    await W.openPlanModal(); calls.length = 0; toasts.length = 0;
+    W.planTierAdd(); W.planTierEdit(0, 'tu', '0'); W.planTierEdit(0, 'den', '1000'); W.planTierEdit(0, 'n', '2');
+    W.planTierAdd(); W.planTierEdit(1, 'tu', '500'); W.planTierEdit(1, 'den', ''); W.planTierEdit(1, 'n', '3');
+    await W.savePlanTiers();
+    assert.ok(!calls.some((c) => c[0] === 'upsert'), 'chồng lấn không được ghi'); assert.ok(toasts.some((m) => m.includes('chồng lấn')), JSON.stringify(toasts));
+    W.planTierEdit(1, 'tu', '1000'); toasts.length = 0; await W.savePlanTiers();
+    const up = calls.find((c) => c[0] === 'upsert' && c[1] === 'sampling_capacity_tiers');
+    assert.ok(up && up[2].length === 2 && up[3].onConflict === 'nam_ke_hoach,cong_suat_tu', JSON.stringify(up));
+    assert.strictEqual(up[2][1].cong_suat_den, null); assert.strictEqual(up[2][0].nam_ke_hoach, 2027);
+    assert.ok(calls.some((c) => c[0] === 'delete' && c[1] === 'sampling_capacity_tiers'));
+  });
+  await t('SPEC-007: bảng định mức hiện tổng công suất, số cơ sở, gợi ý; nút điền chỉ điền ô trống và không ghi DB', async () => {
+    tables.sampling_capacity_tiers = [{ nam_ke_hoach: 2027, cong_suat_tu: 0, cong_suat_den: 1000, so_mau_goi_y: 2 }, { nam_ke_hoach: 2027, cong_suat_tu: 1000, cong_suat_den: null, so_mau_goi_y: 5 }];
+    await W.openPlanModal(); calls.length = 0;
+    const h = el('plan-quota').innerHTML;
+    assert.ok(h.includes('Gợi ý tổng mẫu') && h.includes('Số cơ sở đã nạp'));
+    // u1: c3 (3000) => 5 mẫu; u2: c2 (20000) => 5 mẫu
+    const mk = (u, k, v) => ({ dataset: { u, k }, value: v || '', classList: { add() { this.on = true; }, on: false } });
+    const ins = [mk('u1', 'tong_mau_dinh_muc'), mk('u1', 'cong_suat_m3_ngay'), mk('u2', 'tong_mau_dinh_muc', '9'), mk('u2', 'cong_suat_m3_ngay')];
+    el('plan-quota').querySelectorAll = () => ins;
+    W.planFillQuotaFromStations();
+    assert.strictEqual(ins[0].value, 5); assert.strictEqual(ins[1].value, 3000); assert.strictEqual(ins[2].value, '9', 'không ghi đè ô đã nhập'); assert.strictEqual(ins[3].value, 20000);
+    assert.ok(ins[0].classList.on);
+    assert.ok(!calls.some((c) => c[0] === 'upsert' || c[0] === 'insert'), 'chỉ điền sẵn, không ghi DB');
+    el('plan-quota').querySelectorAll = () => [];
+  });
+
+  // ---------- SPEC-007: các lỗi do review chéo ----------
+  await t('SPEC-007 review: lưu trạm không làm mất ô định mức đang nhập dở và bản nháp bảng bậc', async () => {
+    await W.openPlanModal(); await W.loadCsccnPreview();
+    W.planTierAdd(); W.planTierEdit(0, 'tu', '7');
+    const rowsHtml = el('plan-tiers').innerHTML; assert.ok(!rowsHtml.includes('Chưa có bậc nào'));
+    let n = 0; const draft = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '123' }, fresh = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '' };
+    el('plan-quota').querySelectorAll = () => (++n % 2 === 1 ? [draft] : [fresh]);
+    await W.saveCsccnStations();
+    assert.strictEqual(fresh.value, '123', 'ô đang nhập phải được giữ lại sau khi dựng lại bảng');
+    W.planTierAdd(); // vẽ lại từ bản nháp hiện có
+    assert.ok(el('plan-tiers').innerHTML.includes('value="7"'), 'bản nháp bảng bậc (từ=7) không được bị thay bằng dữ liệu đã lưu');
+    el('plan-quota').querySelectorAll = () => [];
+  });
+  await t('SPEC-007 review: đơn vị có cơ sở không rơi vào bậc nào thì KHÔNG điền gợi ý tổng mẫu (công suất vẫn điền)', async () => {
+    tables.sampling_capacity_tiers = [{ nam_ke_hoach: 2027, cong_suat_tu: 1000, cong_suat_den: null, so_mau_goi_y: 5 }];
+    tables.water_source_stations = [{ id: 1, csccn_id: 'c3', unit_code: 'u1', cong_suat_m3_ngay: 3000 }, { id: 2, csccn_id: 'c1', unit_code: 'u1', cong_suat_m3_ngay: 500 }];
+    await W.openPlanModal(); calls.length = 0;
+    const mk = (u, k) => ({ dataset: { u, k }, value: '', classList: { add() {} } });
+    const ins = [mk('u1', 'tong_mau_dinh_muc'), mk('u1', 'cong_suat_m3_ngay')];
+    el('plan-quota').querySelectorAll = () => ins;
+    W.planFillQuotaFromStations();
+    assert.strictEqual(ins[0].value, '', 'thiếu bậc cho 1 cơ sở => không điền tổng mẫu thiếu'); assert.strictEqual(ins[1].value, 3500);
+    assert.ok(el('plan-quota').innerHTML.includes('thiếu bậc cho 1 cơ sở'));
+    el('plan-quota').querySelectorAll = () => [];
+  });
+  await t('SPEC-007 review: chưa áp migration mới thì vẫn mở được Module 6 và hiện hướng dẫn đúng migration', async () => {
+    failTables.sampling_capacity_tiers = 'relation "public.sampling_capacity_tiers" does not exist';
+    toasts.length = 0; el('plan-quota').innerHTML = '';
+    await W.openPlanModal();
+    assert.ok(el('plan-quota').innerHTML.includes('Đơn vị 1'), 'vẫn phải dựng được bảng định mức');
+    await W.savePlanTiers(); // (bảng bậc trống => xóa; DB giả báo lỗi thiếu bảng)
+    assert.ok(toasts.some((m) => m.includes('station_source_20261214.sql')), JSON.stringify(toasts));
+    delete failTables.sampling_capacity_tiers;
+  });
+  await t('SPEC-007 review: xóa hết bậc của năm rồi lưu thì gửi lệnh xóa, không upsert', async () => {
+    tables.sampling_capacity_tiers = [{ nam_ke_hoach: 2027, cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: 2 }];
+    await W.openPlanModal(); calls.length = 0; toasts.length = 0;
+    W.planTierDel(0); await W.savePlanTiers();
+    assert.ok(calls.some((c) => c[0] === 'delete' && c[1] === 'sampling_capacity_tiers'));
+    assert.ok(!calls.some((c) => c[0] === 'upsert' && c[1] === 'sampling_capacity_tiers'));
+    assert.strictEqual(toasts.length, 0, JSON.stringify(toasts));
+  });
+  await t('SPEC-007 review: lỗi mạng khi đọc bảng bậc KHÔNG bị coi là bảng rỗng (không được phép lưu/xóa nhầm)', async () => {
+    await W.openPlanModal();
+    failTables.sampling_capacity_tiers = 'Failed to fetch';
+    el('plan-status').innerHTML = ''; calls.length = 0;
+    await W.openPlanModal();
+    assert.ok(el('plan-status').innerHTML.includes('Failed to fetch'), el('plan-status').innerHTML);
+    delete failTables.sampling_capacity_tiers;
   });
   console.log('\n' + (fail === 0 ? '✅ TẤT CẢ ĐẠT' : '❌ CÓ LỖI') + ` — ${pass} đạt, ${fail} lỗi`);
   process.exit(fail === 0 ? 0 : 1);

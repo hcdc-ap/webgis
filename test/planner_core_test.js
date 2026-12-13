@@ -453,5 +453,72 @@ t('chống CSV injection', () => {
   assert.strictEqual(P.csvSafe(null), '');
 });
 
+// ---------- SPEC-007: ghép cơ sở v_csccn, bậc công suất ----------
+const WARDS = [{ tenXa: 'Phường Linh Xuân', maXa: 70101001 }, { tenXa: 'Phường Giáp Ranh', maXa: 70101002 }, { tenXa: 'Phường Mồ Côi', maXa: 70101003 }, { tenXa: 'Xã Trùng', maXa: 70101004 }, { tenXa: 'xã  trùng', maXa: 70101005 }];
+const WMAP = { primary: { '70101001': 'u1', '70101002': 'u1', '70101004': 'u1', '70101005': 'u1' }, secondary: { '70101002': ['u2'] } };
+const IDX = P.buildWardNameIndex(WARDS);
+const CS = (id, ward, cap, lat, lng) => ({ id, csccn_name: 'Cơ sở ' + id, ward_commune: ward, capacity: cap, lat: lat === undefined ? 10.8 : lat, lng: lng === undefined ? 106.7 : lng });
+t('ghép tên: khớp 1 vùng, bỏ khoảng trắng thừa và hoa/thường', () => {
+  const r = P.matchStationsToUnits([CS('a', 'Phường Linh Xuân ', 100), CS('b', '  phường   LINH xuân', 100)], IDX, WMAP);
+  r.forEach((x) => { assert.strictEqual(x.trang_thai, 'mot_vung'); assert.strictEqual(x.unit_mac_dinh, 'u1'); assert.strictEqual(x.ma_xa, '70101001'); });
+});
+t('ghép tên: giáp ranh mặc định vùng chính, kèm ứng viên', () => {
+  const x = P.matchStationsToUnits([CS('a', 'Phường Giáp Ranh', 100)], IDX, WMAP)[0];
+  assert.strictEqual(x.trang_thai, 'giap_ranh'); assert.strictEqual(x.unit_mac_dinh, 'u1'); assert.deepStrictEqual(x.unit_ung_vien, ['u1', 'u2']);
+});
+t('ghép tên: không khớp / phường không có vùng / tên trùng nhiều phường => ngoài danh mục, không đoán', () => {
+  const r = P.matchStationsToUnits([CS('a', 'Xã Bình Cơ', 1), CS('b', 'Phường Mồ Côi', 1), CS('c', 'Xã Trùng', 1), CS('d', null, 1)], IDX, WMAP);
+  r.forEach((x) => { assert.strictEqual(x.trang_thai, 'ngoai_danh_muc'); assert.strictEqual(x.unit_mac_dinh, null); assert.deepStrictEqual(x.unit_ung_vien, []); });
+});
+t('ghép tên: tọa độ rác hoặc thiếu => hop_le=false (ly_do toa_do); công suất rác => null', () => {
+  const r = P.matchStationsToUnits([CS('a', 'Phường Linh Xuân', 5, 0, 0), CS('b', 'Phường Linh Xuân', 5, null, 106.7), CS('e', 'Phường Linh Xuân', 5, 5, 106.7), CS('f', 'Phường Linh Xuân', 5, 30, 106.7), CS('g', 'Phường Linh Xuân', 5, 10.8, 120), CS('c', 'Phường Linh Xuân', -3), CS('d', 'Phường Linh Xuân', 'abc')], IDX, WMAP);
+  assert.ok(!r[0].hop_le && r[0].ly_do === 'toa_do'); assert.ok(!r[1].hop_le); [2, 3, 4].forEach((i) => assert.ok(!r[i].hop_le, 'biên ' + i));
+  assert.ok(r[5].hop_le && r[5].cong_suat === null && r[6].cong_suat === null);
+});
+t('ghép tên: mã phường 8 chữ số dù đầu vào số hoặc chuỗi ngắn; kết quả tái lập khi xáo trộn', () => {
+  const idx = P.buildWardNameIndex([{ tenXa: 'P', maXa: 123 }]);
+  assert.deepStrictEqual(idx, { p: ['00000123'] });
+  const rows = [CS('a', 'Phường Linh Xuân', 1), CS('b', 'Phường Giáp Ranh', 2), CS('c', 'Xã Bình Cơ', 3)];
+  const k = (arr) => JSON.stringify(arr.slice().sort((x, y) => x.csccn_id < y.csccn_id ? -1 : 1));
+  assert.strictEqual(k(P.matchStationsToUnits(rows, IDX, WMAP)), k(P.matchStationsToUnits(rows.slice().reverse(), IDX, WMAP)));
+});
+const TIERS = [{ cong_suat_tu: 1000, cong_suat_den: 15000, so_mau_goi_y: 3 }, { cong_suat_tu: 0, cong_suat_den: 1000, so_mau_goi_y: 2 }, { cong_suat_tu: 15000, cong_suat_den: null, so_mau_goi_y: 6 }];
+t('bậc công suất: nửa mở [từ, đến), bậc cuối không giới hạn, không phụ thuộc thứ tự nhập', () => {
+  assert.strictEqual(P.suggestQuotaFromTiers(999.9, TIERS), 2);
+  assert.strictEqual(P.suggestQuotaFromTiers(1000, TIERS), 3);
+  assert.strictEqual(P.suggestQuotaFromTiers(14999, TIERS), 3);
+  assert.strictEqual(P.suggestQuotaFromTiers(15000, TIERS), 6);
+  assert.strictEqual(P.suggestQuotaFromTiers(9e9, TIERS), 6);
+});
+t('bậc công suất: null khi công suất rác, bảng rỗng, bảng lỗi hoặc không rơi vào bậc nào', () => {
+  [null, undefined, '', 0, -5, NaN, 'x'].forEach((c) => assert.strictEqual(P.suggestQuotaFromTiers(c, TIERS), null));
+  assert.strictEqual(P.suggestQuotaFromTiers(500, []), null);
+  assert.strictEqual(P.suggestQuotaFromTiers(500, null), null);
+  assert.strictEqual(P.suggestQuotaFromTiers(50, [{ cong_suat_tu: 100, cong_suat_den: null, so_mau_goi_y: 1 }]), null);
+  assert.strictEqual(P.suggestQuotaFromTiers(500, [{ cong_suat_tu: 0, cong_suat_den: 1000, so_mau_goi_y: 1 }, { cong_suat_tu: 500, cong_suat_den: null, so_mau_goi_y: 2 }]), null, 'bậc chồng lấn không được đoán');
+});
+t('validateTiers: bắt chồng lấn, đến<=từ, từ âm, số mẫu âm/thập phân', () => {
+  assert.deepStrictEqual(P.validateTiers(TIERS), []);
+  assert.ok(P.validateTiers([{ cong_suat_tu: 0, cong_suat_den: 1000, so_mau_goi_y: 1 }, { cong_suat_tu: 999, cong_suat_den: null, so_mau_goi_y: 1 }]).length === 1);
+  assert.ok(P.validateTiers([{ cong_suat_tu: 5, cong_suat_den: 5, so_mau_goi_y: 1 }]).length === 1);
+  assert.ok(P.validateTiers([{ cong_suat_tu: -1, cong_suat_den: null, so_mau_goi_y: 1 }]).length === 1);
+  assert.ok(P.validateTiers([{ cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: -1 }]).length === 1);
+  assert.ok(P.validateTiers([{ cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: 1.5 }]).length === 1);
+});
+t('gộp theo đơn vị: áp bậc từng cơ sở rồi cộng (không áp trên tổng công suất)', () => {
+  const st = [{ unit_code: 'u1', cong_suat: 500 }, { unit_code: 'u1', cong_suat: 500 }, { unit_code: 'u1', cong_suat: 20000 }, { unit_code: 'u2', cong_suat: 1000 }, { unit_code: null, cong_suat: 9 }];
+  const g = P.aggregateByUnit(st, TIERS);
+  assert.deepStrictEqual(g.u1, { so_co_so: 3, tong_cong_suat: 21000, goi_y: 2 + 2 + 6, thieu_bac: 0 });
+  assert.deepStrictEqual(g.u2, { so_co_so: 1, tong_cong_suat: 1000, goi_y: 3, thieu_bac: 0 });
+  assert.strictEqual(Object.keys(g).length, 2);
+});
+t('gộp theo đơn vị: chưa có bảng bậc => goi_y null; cơ sở công suất rác đếm thiếu bậc, không làm hỏng tổng', () => {
+  const st = [{ unit_code: 'u1', cong_suat: 500 }, { unit_code: 'u1', cong_suat: 'x' }];
+  assert.strictEqual(P.aggregateByUnit(st, []).u1.goi_y, null);
+  assert.strictEqual(P.aggregateByUnit(st, [{ cong_suat_tu: 0, cong_suat_den: 100, so_mau_goi_y: 1 }, { cong_suat_tu: 50, cong_suat_den: null, so_mau_goi_y: 1 }]).u1.goi_y, null, 'bảng lỗi => không gợi ý');
+  const g = P.aggregateByUnit(st, TIERS).u1;
+  assert.deepStrictEqual(g, { so_co_so: 2, tong_cong_suat: 500, goi_y: 2, thieu_bac: 1 });
+});
+
 console.log('\n' + (fail === 0 ? '✅ TẤT CẢ ĐẠT' : '❌ CÓ LỖI') + ` — ${pass} đạt, ${fail} lỗi`);
 process.exit(fail === 0 ? 0 : 1);

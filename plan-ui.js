@@ -1,7 +1,8 @@
 // MODULE 6 — Giao diện "Đề xuất kế hoạch lấy mẫu" (admin). Logic chọn điểm nằm ở planner-core.js (có test);
 // R do ScoringCore tính với trọng số criteria_weights và tham số chuẩn hóa CỐ ĐỊNH từ lần chạy Module 3.
 // Không ghi vào point_attributes / monitoring_points / analysis_runs. Chỉ ghi: sampling_quota_config,
-// water_source_stations (khi admin bấm Lưu) và sampling_plans (khi bấm Lưu kế hoạch).
+// water_source_stations, sampling_capacity_tiers (khi admin bấm Lưu) và sampling_plans (khi bấm Lưu kế hoạch).
+// SPEC-007: nạp trạm nguồn từ v_csccn (ghép theo tên phường) và gợi ý số mẫu theo bậc công suất; chỉ gợi ý, không tự lưu định mức.
 (function () {
   const $ = (id) => document.getElementById(id);
   const esc = (v) => escapeHtml(v);
@@ -20,8 +21,8 @@
   const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
   const status = (html) => { $('plan-status').innerHTML = html; };
   const minCov = () => (typeof MIN_CRITERIA_COVERAGE !== 'undefined' ? MIN_CRITERIA_COVERAGE : 0.5);
-  const hint = (e) => (/relation .* does not exist|Could not find the table/i.test(e.message || '')
-    ? 'Chưa chạy migration sql/sampling_plan_20261213.sql (và water_units_seed_20261213.sql).' : e.message);
+  const hint = (e) => (/csccn_id|cong_suat_m3_ngay|sampling_capacity_tiers/.test(e.message || '') ? 'Chưa chạy migration sql/station_source_20261214.sql (SPEC-007).'
+    : /relation .* does not exist|Could not find the table/i.test(e.message || '') ? 'Chưa chạy migration sql/sampling_plan_20261213.sql (và water_units_seed_20261213.sql).' : e.message);
 
   function year() { return Math.round(num('plan-year', new Date().getFullYear() + 1)); }
 
@@ -29,10 +30,11 @@
     $('modal-plan').style.display = 'block';
     $('plan-year').value = $('plan-year').value || new Date().getFullYear() + 1;
     syncMode();
+    tierYear = null;
     try { await loadContext(year(), true); renderQuotaTable(); } catch (e) { if (!e.stale) status('<i class="fa-solid fa-xmark ic-no"></i> ' + esc(hint(e))); }
   };
   window.planYearChanged = async function () {
-    try { ctx = null; overrides = {}; await loadContext(year(), true); renderQuotaTable(); } catch (e) { if (!e.stale) status('<i class="fa-solid fa-xmark ic-no"></i> ' + esc(hint(e))); }
+    try { tierYear = null; ctx = null; overrides = {}; await loadContext(year(), true); renderQuotaTable(); } catch (e) { if (!e.stale) status('<i class="fa-solid fa-xmark ic-no"></i> ' + esc(hint(e))); }
   };
   window.closePlanModal = function () { $('modal-plan').style.display = 'none'; };
   window.planModeChanged = syncMode;
@@ -48,15 +50,16 @@
   const stale = () => Object.assign(new Error('stale'), { stale: true });
   async function loadContext(Y, force) {
     if (ctx && ctx.year === Y && !force) return ctx;
-    const seq = ++loadSeq;
+    const seq = ++loadSeq; let tiersMissing = false;
     status('⏳ Đang tải trọng số, thuộc tính và cấu hình…');
-    const [weightRows, units, wu, quotas, stations, versions] = await Promise.all([
+    const [weightRows, units, wu, quotas, stations, versions, tiers] = await Promise.all([
       one(supabaseClient.from('criteria_weights').select('*')),
       one(supabaseClient.from('water_units').select('*').order('unit_code')),
       one(supabaseClient.from('ward_water_unit').select('*')),
       one(supabaseClient.from('sampling_quota_config').select('*').eq('nam_ke_hoach', Y)),
       one(supabaseClient.from('water_source_stations').select('*')),
       fetchAllRows('point_attribute_versions', '*', (q) => q.order('point_code').order('valid_year')),
+      one(supabaseClient.from('sampling_capacity_tiers').select('*').eq('nam_ke_hoach', Y)).catch((e) => { if (!/does not exist|Could not find the table/i.test(e.message || '')) throw e; tiersMissing = true; return []; }), // chỉ bỏ qua khi CHƯA áp station_source_20261214.sql; lỗi khác phải dừng để không coi bảng bậc là rỗng
     ]);
     if (seq !== loadSeq) throw stale();
     if (!weightRows.length) throw new Error('Chưa có trọng số trong criteria_weights.');
@@ -77,7 +80,7 @@
     const youden = yv !== null && yv !== undefined && yv !== '' && isFinite(Number(yv)) ? Number(yv) : null; // null/∞ không được thành 0
 
     if (seq !== loadSeq) throw stale();
-    ctx = { year: Y, weightRows, units, wardMap, stationsByUnit, quotas, versions, baseRows, normParams, normSource, youden, cache: cacheLoad(Y), pool: null };
+    ctx = { year: Y, weightRows, units, wardMap, stationsByUnit, stationRows: stations, tiers, tiersMissing, quotas, versions, baseRows, normParams, normSource, youden, cache: cacheLoad(Y), pool: null };
     status('Đã tải: ' + baseRows.length + ' điểm nền, ' + units.length + ' đơn vị, ' + quotas.length + ' định mức năm ' + Y + '.');
     return ctx;
   }
@@ -338,17 +341,151 @@
   }
 
   // ---------- định mức & trạm nguồn ----------
+  let quotaYear = null;
   function renderQuotaTable() {
     if (!ctx) return;
+    quotaYear = ctx.year;
     const q = {}; ctx.quotas.forEach((r) => (q[r.unit_code] = r));
     const inp = (u, k, v) => `<input type="number" min="0" data-u="${esc(u)}" data-k="${k}" value="${v === null || v === undefined ? '' : esc(v)}" style="width:62px">`;
     const done = ctx.units.filter((u) => q[u.unit_code] && q[u.unit_code].tong_mau_dinh_muc > 0).length;
     $('plan-quota-status').innerHTML = done === ctx.units.length ? 'Đã nhập đủ ' + done + '/' + ctx.units.length + ' đơn vị (năm ' + ctx.year + ').' : '<b>Đã nhập ' + done + '/' + ctx.units.length + ' đơn vị</b> (năm ' + ctx.year + '). Đơn vị chưa nhập sẽ không có điểm đề xuất.';
     const sel = $('plan-st-unit');
     if (sel) sel.innerHTML = '<option value="">Chọn đơn vị để chèn mã…</option>' + ctx.units.map((u) => `<option value="${esc(u.unit_code)}">${esc(u.ten_don_vi)} (${esc(u.unit_code)})</option>`).join('');
-    $('plan-quota').innerHTML = '<table><tr><th>Đơn vị cấp nước</th><th>Tổng số mẫu</th><th>Tối thiểu đầu</th><th>Tối thiểu giữa</th><th>Tối thiểu cuối</th><th>Công suất (m³/ngày)</th><th>Điều khoản áp dụng</th></tr>' +
-      ctx.units.map((u) => { const r = q[u.unit_code] || {}; return `<tr><td>${esc(u.ten_don_vi)}</td><td>${inp(u.unit_code, 'tong_mau_dinh_muc', r.tong_mau_dinh_muc)}</td><td>${inp(u.unit_code, 'min_dau', r.min_dau)}</td><td>${inp(u.unit_code, 'min_giua', r.min_giua)}</td><td>${inp(u.unit_code, 'min_cuoi', r.min_cuoi)}</td><td>${inp(u.unit_code, 'cong_suat_m3_ngay', r.cong_suat_m3_ngay)}</td><td><input type="text" maxlength="200" data-u="${esc(u.unit_code)}" data-k="nguon_dieu_khoan" value="${esc(r.nguon_dieu_khoan || '')}" style="width:150px"></td></tr>`; }).join('') + '</table>';
+    const agg = quotaAgg();
+    const aggCells = (u) => { const g = agg[u.unit_code]; return g ? `<td>${g.tong_cong_suat.toLocaleString('vi-VN')}</td><td>${g.so_co_so}</td><td>${g.goi_y === null ? '—' : g.goi_y + (g.thieu_bac ? ' (thiếu bậc cho ' + g.thieu_bac + ' cơ sở)' : '')}</td>` : '<td>—</td><td>0</td><td>—</td>'; };
+    renderTiers();
+    $('plan-quota').innerHTML = '<table><tr><th>Đơn vị cấp nước</th><th title="Cộng công suất các cơ sở đã nạp từ v_csccn">Tổng công suất cơ sở (m³/ngày)</th><th title="Số cơ sở đã nạp vào danh sách trạm nguồn">Số cơ sở đã nạp</th><th title="Cộng số mẫu gợi ý của từng cơ sở theo bảng bậc; chỉ tham khảo">Gợi ý tổng mẫu</th><th>Tổng số mẫu</th><th>Tối thiểu đầu</th><th>Tối thiểu giữa</th><th>Tối thiểu cuối</th><th>Công suất (m³/ngày)</th><th>Điều khoản áp dụng</th></tr>' +
+      ctx.units.map((u) => { const r = q[u.unit_code] || {}; return `<tr><td>${esc(u.ten_don_vi)}</td>${aggCells(u)}<td>${inp(u.unit_code, 'tong_mau_dinh_muc', r.tong_mau_dinh_muc)}</td><td>${inp(u.unit_code, 'min_dau', r.min_dau)}</td><td>${inp(u.unit_code, 'min_giua', r.min_giua)}</td><td>${inp(u.unit_code, 'min_cuoi', r.min_cuoi)}</td><td>${inp(u.unit_code, 'cong_suat_m3_ngay', r.cong_suat_m3_ngay)}</td><td><input type="text" maxlength="200" data-u="${esc(u.unit_code)}" data-k="nguon_dieu_khoan" value="${esc(r.nguon_dieu_khoan || '')}" style="width:150px"></td></tr>`; }).join('') + '</table>';
   }
+
+  // ---------- SPEC-007: nạp trạm nguồn từ v_csccn, bảng bậc công suất, gợi ý số mẫu ----------
+  const stationAgg = () => (ctx ? ctx.stationRows.filter((s) => s.csccn_id).map((s) => ({ unit_code: s.unit_code, cong_suat: s.cong_suat_m3_ngay })) : []);
+  // dựng lại bảng định mức nhưng giữ nguyên các ô admin đang nhập dở (chưa lưu)
+  function renderQuotaKeep() {
+    const keep = {}, same = quotaYear === ctx.year; // không chép ô của năm khác sang bảng năm mới
+    $('plan-quota').querySelectorAll('input').forEach((i) => { keep[i.dataset.u + '|' + i.dataset.k] = i.value; });
+    renderQuotaTable();
+    if (same) $('plan-quota').querySelectorAll('input').forEach((i) => { const v = keep[i.dataset.u + '|' + i.dataset.k]; if (v !== undefined && v !== i.value) i.value = v; });
+  }
+  function quotaAgg() { return ctx ? PlannerCore.aggregateByUnit(stationAgg(), ctx.tiers) : {}; }
+
+  window.planFillQuotaFromStations = function () {
+    if (!ctx) return;
+    const agg = quotaAgg(); let n = 0;
+    $('plan-quota').querySelectorAll('input').forEach((i) => {
+      const g = agg[i.dataset.u]; if (!g || i.value.trim() !== '') return;
+      const v = i.dataset.k === 'cong_suat_m3_ngay' ? g.tong_cong_suat : i.dataset.k === 'tong_mau_dinh_muc' && g.goi_y && !g.thieu_bac ? g.goi_y : null;
+      if (v === null || !(v > 0)) return;
+      i.value = v; if (i.classList) i.classList.add('plan-suggested'); n++;
+    });
+    showToast('success', n ? 'Đã điền ' + n + ' ô gợi ý (màu khác). Chưa lưu: kiểm tra rồi bấm “Lưu định mức”.' : 'Không có ô trống nào để điền (hoặc chưa nạp trạm / chưa nhập bảng bậc).');
+  };
+
+  // --- bảng bậc ---
+  let tierRows = [], tierYear = null;
+  function renderTiers(force) {
+    const box = $('plan-tiers'); if (!box || !ctx) return;
+    if (!force && tierYear === ctx.year) return; // giữ bản nháp đang nhập khi chỉ dựng lại bảng định mức
+    tierYear = ctx.year;
+    tierRows = ctx.tiers.map((t) => ({ tu: t.cong_suat_tu, den: t.cong_suat_den, n: t.so_mau_goi_y, nguon: t.nguon_dieu_khoan || '' }))
+      .sort((a, b) => Number(a.tu) - Number(b.tu));
+    drawTiers();
+  }
+  function drawTiers() {
+    const box = $('plan-tiers'); if (!box) return;
+    const cell = (i, k, v, w, type) => `<td><input type="${type || 'number'}" min="0" data-ti="${i}" data-tk="${k}" value="${v === null || v === undefined ? '' : esc(v)}" style="width:${w}px" onchange="planTierEdit(${i},'${k}',this.value)"></td>`;
+    box.innerHTML = '<table><tr><th>Công suất từ (m³/ngày, tính cả mốc)</th><th>Đến (m³/ngày, không tính mốc; trống = không giới hạn)</th><th>Số mẫu gợi ý cho mỗi cơ sở</th><th>Điều khoản</th><th></th></tr>' +
+      (tierRows.length ? tierRows.map((r, i) => `<tr>${cell(i, 'tu', r.tu, 90)}${cell(i, 'den', r.den, 90)}${cell(i, 'n', r.n, 70)}${cell(i, 'nguon', r.nguon, 200, 'text')}<td><button class="btn-secondary" style="margin:0;padding:2px 8px" onclick="planTierDel(${i})">Xóa</button></td></tr>`).join('')
+        : '<tr><td colspan="5">Chưa có bậc nào cho năm này.</td></tr>') + '</table>';
+  }
+  window.planTierEdit = function (i, k, v) { if (tierRows[i]) tierRows[i][k] = v; };
+  window.planTierDel = function (i) { tierRows.splice(i, 1); drawTiers(); };
+  window.planTierAdd = function () { tierRows.push({ tu: '', den: '', n: '', nguon: '' }); drawTiers(); };
+  window.savePlanTiers = async function () {
+    try {
+      if (!ctx) throw new Error('Chưa tải dữ liệu.');
+      const c0 = ctx, Y = c0.year;
+      if (c0.tiersMissing) throw new Error('Chưa chạy migration sql/station_source_20261214.sql (SPEC-007).');
+      if (year() !== Y) throw new Error('Năm kế hoạch đã đổi (' + year() + ') nhưng bảng đang hiển thị năm ' + Y + '. Bấm tải lại trước khi lưu.');
+      const snap = JSON.stringify(tierRows);
+      const rows = tierRows.filter((r) => String(r.tu).trim() !== '' || String(r.den).trim() !== '' || String(r.n).trim() !== '').map((r) => ({
+        nam_ke_hoach: Y, cong_suat_tu: String(r.tu).trim() === '' ? NaN : Number(r.tu), cong_suat_den: String(r.den).trim() === '' ? null : Number(r.den),
+        so_mau_goi_y: String(r.n).trim() === '' ? NaN : Number(r.n), nguon_dieu_khoan: String(r.nguon || '').trim().slice(0, 200) || null }));
+      const errs = PlannerCore.validateTiers(rows);
+      if (errs.length) throw new Error(errs[0]);
+      if (rows.length) {
+        const { error } = await supabaseClient.from('sampling_capacity_tiers').upsert(rows, { onConflict: 'nam_ke_hoach,cong_suat_tu' });
+        if (error) throw error;
+      }
+      // xóa bậc không còn trong bảng (bảng rỗng = xóa hết bậc của năm). Hai bước không nguyên tử: hai admin lưu cùng lúc có thể làm rỗng bảng, sẽ thấy ngay khi tải lại.
+      let del = supabaseClient.from('sampling_capacity_tiers').delete().eq('nam_ke_hoach', Y);
+      if (rows.length) del = del.not('cong_suat_tu', 'in', '(' + rows.map((r) => r.cong_suat_tu).join(',') + ')');
+      const d = await del; if (d && d.error) throw d.error;
+      c0.tiers = await one(supabaseClient.from('sampling_capacity_tiers').select('*').eq('nam_ke_hoach', Y));
+      if (ctx === c0) { renderQuotaKeep(); if (JSON.stringify(tierRows) === snap) renderTiers(true); } // đã sửa tiếp trong lúc chờ thì giữ bản đang sửa
+      showToast('success', rows.length ? 'Đã lưu ' + rows.length + ' bậc công suất năm ' + Y : 'Đã xóa hết bậc công suất năm ' + Y);
+    } catch (e) { showToast('error', hint(e)); }
+  };
+
+  // --- nạp từ v_csccn ---
+  let cs = [], csRaw = null;
+  window.loadCsccnPreview = async function () {
+    try {
+      if (!ctx) throw new Error('Chưa tải dữ liệu.');
+      const c0 = ctx;
+      $('plan-csccn').innerHTML = '⏳ Đang đọc v_csccn…';
+      const [rows, wards] = await Promise.all([
+        fetchAllRows('v_csccn', 'id,csccn_name,capacity,ward_commune,lat,lng', (q) => q.order('id')),
+        fetchAllRows('hcm_ward_stats', 'tenXa,maXa', (q) => q.order('maXa')),
+      ]);
+      if (ctx !== c0) return;
+      csRaw = { rows, wardIndex: PlannerCore.buildWardNameIndex(wards) };
+      buildCsccn();
+    } catch (e) { $('plan-csccn').innerHTML = ''; showToast('error', hint(e)); }
+  };
+  function buildCsccn() {
+    const saved = {}; ctx.stationRows.forEach((s) => { if (s.csccn_id) saved[s.csccn_id] = s; });
+    cs = PlannerCore.matchStationsToUnits(csRaw.rows, csRaw.wardIndex, ctx.wardMap).map((m) => {
+      const sv = saved[m.csccn_id];
+      return Object.assign(m, { da_nap: !!sv, unit: sv ? sv.unit_code : m.unit_mac_dinh || '',
+        sel: m.hop_le && (!!sv || m.trang_thai !== 'ngoai_danh_muc') });
+    });
+    drawCsccn();
+  }
+  const TT = { mot_vung: '1 vùng', giap_ranh: 'Giáp ranh', ngoai_danh_muc: 'Ngoài danh mục' };
+  function drawCsccn() {
+    const n = (k) => cs.filter((x) => x.trang_thai === k).length;
+    const opts = (cur) => '<option value="">— chọn đơn vị —</option>' + ctx.units.map((u) => `<option value="${esc(u.unit_code)}"${u.unit_code === cur ? ' selected' : ''}>${esc(u.ten_don_vi)}</option>`).join('');
+    $('plan-csccn').innerHTML = `<div class="plan-hint">${cs.length} cơ sở: ${n('mot_vung')} khớp 1 vùng, ${n('giap_ranh')} giáp ranh, ${n('ngoai_danh_muc')} ngoài danh mục (bỏ chọn sẵn; chọn đơn vị hoặc bỏ qua). Đã chọn <b>${cs.filter((x) => x.sel).length}</b>.</div>` +
+      '<div style="margin:4px 0">Bỏ chọn nhanh trạm dưới <input id="plan-csccn-min" type="number" min="0" value="1000" style="width:80px"> m³/ngày ' +
+      '<button class="btn-secondary" style="margin:0;padding:2px 10px" onclick="csccnDeselectSmall()">Bỏ chọn</button> ' +
+      '<button class="btn-secondary" style="margin:0 0 0 8px;padding:2px 10px" onclick="saveCsccnStations()">Lưu trạm đã chọn</button></div>' +
+      '<div style="max-height:260px;overflow:auto"><table><tr><th></th><th>Cơ sở</th><th>Công suất (m³/ngày)</th><th>Phường</th><th>Khớp</th><th>Đơn vị cấp nước</th></tr>' +
+      cs.map((x, i) => `<tr><td><input type="checkbox" ${x.sel ? 'checked' : ''} ${x.hop_le ? '' : 'disabled'} onchange="csccnSel(${i},this.checked)"></td><td>${esc(x.ten)}${x.da_nap ? ' <i>(đã nạp)</i>' : ''}${x.hop_le ? '' : ' <b>(tọa độ lỗi)</b>'}</td><td>${x.cong_suat === null ? '—' : esc(x.cong_suat)}</td><td>${esc(x.phuong)}</td><td>${TT[x.trang_thai]}</td><td><select onchange="csccnUnit(${i},this.value)">${opts(x.unit)}</select></td></tr>`).join('') + '</table></div>';
+  }
+  window.csccnSel = function (i, v) { if (cs[i]) cs[i].sel = !!v; };
+  window.csccnUnit = function (i, v) { if (cs[i]) cs[i].unit = v; };
+  window.csccnDeselectSmall = function () {
+    const m = num('plan-csccn-min', 1000);
+    cs.forEach((x) => { if (x.cong_suat === null || x.cong_suat < m) x.sel = false; });
+    drawCsccn();
+  };
+  window.saveCsccnStations = async function () {
+    try {
+      if (!ctx) throw new Error('Chưa tải dữ liệu.');
+      const known = new Set(ctx.units.map((u) => u.unit_code));
+      const pick = cs.filter((x) => x.sel && x.hop_le);
+      if (!pick.length) throw new Error('Chưa chọn cơ sở nào.');
+      const nul = pick.filter((x) => !known.has(x.unit));
+      if (nul.length) throw new Error('Còn ' + nul.length + ' cơ sở được chọn nhưng chưa chọn đơn vị (' + String(nul[0].ten).slice(0, 40) + '…).');
+      const out = pick.map((x) => ({ csccn_id: x.csccn_id, unit_code: x.unit, station_name: String(x.ten || 'Cơ sở').slice(0, 120), lat: x.lat, lng: x.lng, cong_suat_m3_ngay: x.cong_suat }));
+      const { error } = await supabaseClient.from('water_source_stations').upsert(out, { onConflict: 'csccn_id' });
+      if (error) throw error;
+      await loadContext(year(), true); renderQuotaKeep(); if (csRaw) buildCsccn();
+      showToast('success', 'Đã lưu ' + out.length + ' trạm nguồn từ v_csccn');
+    } catch (e) { showToast('error', hint(e)); }
+  };
+
   window.planInsertUnit = function (sel) {
     if (!sel.value) return;
     const t = $('plan-stations'); t.value += (t.value && !t.value.endsWith('\n') ? '\n' : '') + sel.value + ',';

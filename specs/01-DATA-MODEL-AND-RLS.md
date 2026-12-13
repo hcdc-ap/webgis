@@ -41,7 +41,8 @@ Cột chỉ nêu khóa và cột quan trọng. `RLS` = đã bật cho mọi bả
 | `water_units` | `unit_code` (PK), `ten_don_vi`, `nha_cung_cap` | 22 vùng cấp nước (sinh từ script) |
 | `ward_water_unit` | (`ma_xa` `^[0-9]{8}$`, `unit_code`); `la_chinh`; **duy nhất một dòng `la_chinh` cho mỗi `ma_xa`** | 168 phường chính + 24 liên kết phối hợp = 192 dòng |
 | `sampling_quota_config` | (`nam_ke_hoach`, `unit_code`); `tong_mau_dinh_muc`, `min_dau`, `min_giua`, `min_cuoi`, `cong_suat_m3_ngay`, `nguon_dieu_khoan`; `check` tổng tối thiểu ≤ tổng | Admin nhập; không có giá trị mặc định cứng |
-| `water_source_stations` | `id`, `unit_code`, `station_name`, `lat`, `lng` | Dùng tam phân tạm đầu/giữa/cuối |
+| `water_source_stations` | `id`, `unit_code`, `station_name`, `lat`, `lng`; từ SPEC-007 (`sql/station_source_20261214.sql`): `csccn_id uuid` (**duy nhất**, = `units.id` của `v_csccn`; NULL cho dòng nhập tay), `cong_suat_m3_ngay` (≥ 0) | Dùng tam phân tạm đầu/giữa/cuối; nạp từ `v_csccn` bằng upsert theo `csccn_id` |
+| `sampling_capacity_tiers` (SPEC-007) | (`nam_ke_hoach` 2026–2100, `cong_suat_tu` ≥ 0); `cong_suat_den` (null hoặc > từ), `so_mau_goi_y` ≥ 0, `nguon_dieu_khoan` | Bậc công suất → số mẫu gợi ý mỗi cơ sở; admin nhập, **không seed**; RLS chỉ admin |
 | `plan_points` | (`nam_ke_hoach`, `point_code`) | Cùng cột thuộc tính với `point_attributes` + cột kế hoạch (`nguon`, `unit_code`, `vi_tri_nguon`, `ke_thua_*`...). Hiện chưa dùng (0 dòng) |
 | `point_attribute_versions` | (`point_code`, `valid_year ≥ 2026`) | Cập nhật thuộc tính hạ tầng ổn định theo năm hiệu lực |
 | `sampling_plans` | `id uuid`, `nam_ke_hoach`, `che_do` (`A`/`B`), `tham_so`, `trong_so`, `norm_params`, `input_checksum`, `ket_qua`, `phien_ban`, `nguoi_tao` | Bằng chứng mỗi kế hoạch (bản chụp trọng số, chuẩn hóa) |
