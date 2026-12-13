@@ -1,8 +1,98 @@
-# Thiết kế: Đề xuất và đánh giá vị trí lấy mẫu theo bộ tiêu chí
+# SPEC-006 — Đề xuất và đánh giá vị trí lấy mẫu theo bộ tiêu chí (Module 6)
 
-Trạng thái: **bản thiết kế, chưa có mã**. Mục có dấu ⚠ là điểm cần chủ đề tài quyết định hoặc xác nhận trước khi viết mã.
+| Mục | Giá trị |
+|---|---|
+| Trạng thái | **Đã triển khai** (commit `a26a3d3`, ngày 2026-12-13); migration đã áp lên Supabase thật cùng ngày |
+| Ngày lập / cập nhật | 2026-12-13 |
+| Người duyệt | Chủ đề tài (các quyết định chốt ghi ở mục 2) |
+| Liên quan | `00-INVARIANTS.md` (INV-03, 05, 06, 07, 08, 09), `01-DATA-MODEL-AND-RLS.md` mục 2.3, `02-MODULES-BASELINE.md` mục 3 |
+| Cấu trúc tài liệu | Mục 1–8 là **đặc tả hiện hành** (thắng thế khi mâu thuẫn). **Phụ lục A** là thiết kế gốc trước khi viết mã, giữ để hiểu lý do; nhiều chi tiết trong đó (tên cột, nơi lưu bằng chứng) đã bị thay thế |
 
-## 0. Mục tiêu và phạm vi
+## 1. Mục tiêu và phạm vi
+
+Sau khi bộ tiêu chí và trọng số chính thức được chốt, WebGIS (admin) có hai chế độ cho một **năm kế hoạch Y ≥ 2026**:
+
+- **Chế độ A — Đề xuất:** từ tập ứng viên (điểm nền 2025 + điểm phát sinh năm Y−1), đề xuất **đúng N điểm** theo định mức từng đơn vị cấp nước và tối thiểu đầu/giữa/cuối.
+- **Chế độ B — Đánh giá và hoán đổi:** người dùng nhập danh sách `lat,lng[,Đầu|Giữa|Cuối]`; hệ thống chấm R, kiểm tra ràng buộc, đề xuất hoán đổi một–đổi–một **giữ nguyên tổng số mẫu**.
+
+Ngoài phạm vi: ghi điểm vào `point_attributes`/`monitoring_points`; thay thế chức năng "Tối ưu vị trí" cũ (legacy); chọn điểm cho đơn vị chưa có định mức; chọn địa chỉ mới từ ô mù IDW (chỉ gợi ý, không tự chọn).
+
+## 2. Quyết định đã chốt (hiện hành)
+
+| # | Quyết định |
+|---|---|
+| 1 | **Định mức** do admin nhập trong `sampling_quota_config` theo (năm, đơn vị): `tong_mau_dinh_muc`, `min_dau`, `min_giua`, `min_cuoi`, `cong_suat_m3_ngay`, `nguon_dieu_khoan`. Không có số mặc định trong mã. Điều khoản TT 52/2024 cụ thể (bậc công suất) **chưa được đối chiếu nguyên văn**; admin tự điền cột "điều khoản áp dụng". |
+| 2 | **Vị trí mạng** ưu tiên: `vi_tri_mang` khai báo → **kế thừa** từ điểm nền → **tam phân theo khoảng cách** tới trạm nguồn cùng đơn vị (nhãn "Tạm phân loại", chỉ cho điểm thiếu vị trí, đơn vị có trạm) → "Chưa xác định vị trí mạng" (chọn tay). **Không** dùng `water_age_gio`. Đơn vị dưới 6 điểm tham chiếu không tam phân. |
+| 3 | **Kế thừa thuộc tính** năm mới: điểm chỉ có lat/lng được khớp điểm nền trong **dung sai 30–50 m (mặc định 40 m)**; chỉ kế thừa trường ổn định `vi_tri_mang, ap_luc_yeu, qua_be_chua, nguon_gieng, diem_bat_loi, moi_dau_noi, vat_lieu_ong`. **Không** kế thừa `water_age_gio`, `co_khieu_nai`, `tuoi_ong_nam`, trường suy ra từ GIS. Giá trị người dùng nhập thắng; chọn điểm nền gần nhất, rồi bản có `valid_year` mới nhất ≤ Y, rồi `point_code` nhỏ nhất. Bỏ qua tọa độ `thap`/`khong_tim_thay`. Cập nhật hạ tầng sau 2025 ghi ở `point_attribute_versions(valid_year ≥ 2026)`. |
+| 4 | **Ngưỡng "đáp ứng"** (chế độ B): mặc định **Youden** của lần chạy Module 4 (`ket_qua_kiem_dinh.roc_auc.youden.threshold`); nếu chưa có (hoặc `null`/vô hạn) thì **lùi về Q2** và báo rõ. Người dùng chọn Youden / Q2 / Q3. **Q2/Q3 tính trên chính tập điểm đã làm giàu của năm Y** (ghi số điểm trên màn hình). Chọn Youden mà cao hơn Q3 của năm Y thì hiện **cảnh báo lệch phân bố**. |
+| 5 | **`DBP01` tính động theo năm Y** (không đóng băng theo 2025): "vùng mù" = chưa từng có mẫu trước 1/1/Y tại đúng `point_code`; `DBP02` = khoảng cách tới điểm có mẫu **năm Y−1** gần nhất (đã duyệt, khác mã). |
+| 6 | **Khoảng cách tối thiểu** `d_min` mặc định **500 m** (giao diện 200–2.000). Bỏ ràng buộc khoảng cách (chỉ cảnh báo) với điểm tọa độ ước lượng cấp phường/xã. |
+| 7 | **Số hoán đổi tối đa K** mặc định **20% × N làm tròn lên, tối thiểu 3, tối đa 10** (admin sửa được). |
+| 8 | **λ** (ưu tiên điểm không đạt năm trước) mặc định **0**, trượt [0, 1]; chỉ dùng xếp thứ tự, không đổi R. |
+| 9 | **Bằng chứng** lưu ở bảng riêng **`sampling_plans`** (bản chụp trọng số, tham số chuẩn hóa, ngưỡng, tham số, lựa chọn đổi vùng, checksum), **không** ghi `analysis_runs` để không ảnh hưởng Tab Kết quả và `module5_test.js`. |
+| 10 | **Phường giáp ranh:** mặc định vùng cấp nước **chính**; hiện nhãn "Giáp ranh"; cột "Đơn vị" là **danh sách chọn** giữa vùng chính và vùng phối hợp; đổi vùng tính lại ngay bảng tổng hợp đầu/giữa/cuối và cảnh báo định mức mà không gọi lại DB (điểm "tạm phân loại" được phân loại lại theo trạm vùng mới và chấm lại R). Lựa chọn chỉ trong phiên, ghi vào `sampling_plans.tham_so.doi_don_vi` khi lưu. |
+| 11 | Mã phường chuẩn hóa **8 chữ số**. R tính ở client bằng `ScoringCore` với `minCoverage` = 0,5 và trọng số từ `criteria_weights`. |
+| 12 | **7 điểm nền thiếu `ma_xa`** chỉ dùng `ma_xa` tạm tính trong phiên (RPC `plan_assign_wards`), có thông báo; **không** ghi đè `point_attributes`. |
+
+## 3. Dữ liệu và RLS
+
+Migration `sql/sampling_plan_20261213.sql` + seed sinh tự động `sql/water_units_seed_20261213.sql` (từ `tools/gen_water_zones.mjs`; **không sửa tay**). Chi tiết bảng và ma trận quyền: `01-DATA-MODEL-AND-RLS.md` mục 2.3 và 3. Tóm tắt:
+
+- 7 bảng mới, tất cả bật RLS, **chỉ admin đọc/ghi**: `water_units` (22), `ward_water_unit` (168 phường chính + 24 liên kết phối hợp), `sampling_quota_config`, `water_source_stations`, `plan_points` (hiện chưa dùng), `point_attribute_versions`, `sampling_plans`.
+- RPC (`security invoker`, tự kiểm admin, ≤ 1.000 điểm, thu hồi `public`/`anon`):
+  - `plan_assign_wards(in_lat[], in_lng[])` → (`idx`, `ma_xa`, `phuong_phap`): `ST_Contains` nếu `hcm_ward_stats.geom` là đa giác, ngược lại tâm gần nhất (hiện là POINT → tâm gần nhất, **gần đúng**).
+  - `plan_enrich_points(in_lat[], in_lng[], in_year)` → `mat_do_dan_cu` (HQ01), `gan_co_so_nhay_cam` (HQ02), `gan_o_nhiem` (KN08), `vung_mu` (DBP01), `khoang_cach_diem` (DBP02). Bán kính 300 m, tính trên **UTM 48N**, bỏ tọa độ rác (lat 8–24, lng 102–110), năm 2026–2100.
+
+## 4. Lõi `planner-core.js` (thuần JS, phụ thuộc `scoring-core.js`)
+
+`isEligible`, `scorePoints`, `assignUnit`, `classifyPositions`, `buildBaselineVersions`, `inheritAttributes`, `resolveThreshold`, `defaultMaxSwaps`, `checkPlan`, `proposePlanA`, `evaluatePlanB`, `proposeSwapsB`, `parsePlanInput`, `csvSafe`, `haversineM`, `keyOf`.
+
+- **Xác định:** sắp theo khóa giảm dần rồi `point_code` tăng dần; không `RANDOM`.
+- **Chế độ A:** kiểm khả thi (không nới lỏng lặng lẽ) → chọn chỗ bắt buộc theo (đơn vị, vị trí) → lấp đủ N_i bằng R cao nhất → thỏa `d_min` ở mỗi bước. Điểm R = `null` hoặc tọa độ `khong_tim_thay` không được chọn. Tham lam, **không đảm bảo tối ưu toàn cục** (test đo chênh lệch so với vét cạn: 100% khi không có ràng buộc khoảng cách).
+- **Chế độ B:** `checkPlan` trả `{hard, struct, shortage, dev, violations, warnings}`. `proposeSwapsB` chỉ đề xuất hoán đổi **không làm xấu** bất kỳ thiếu hụt (đơn vị, vị trí) hay độ lệch định mức đơn vị nào; khi không giảm được vi phạm cứng thì **bắt buộc R tăng thật sự**; không bỏ điểm đang giữ chỗ bắt buộc cuối cùng. Điểm có thể bỏ: liên quan vi phạm, dưới ngưỡng, hoặc chưa có đơn vị.
+- `parsePlanInput`: tiêu đề chỉ nhận khi cột 1 ∈ {lat, latitude, vido, y} và cột 2 ∈ {lng, lon, long, longitude, kinhdo, x}; tối đa 1.000 dòng dữ liệu; khung lat 8–24, lng 102–110; loại trùng `point_code`.
+
+## 5. Giao diện (`plan-ui.js`, modal trong `index.html`, nút `admin-only`)
+
+- Tham số: năm, chế độ, `d_min`, dung sai kế thừa, ngưỡng, λ, K; bảng định mức (lưu theo năm của bảng — đổi năm thì phải tải lại); nhập trạm nguồn (`unit_code,tên,lat,lng`, kiểm tọa độ không rỗng).
+- Kết quả: bảng điểm kèm nhãn (Giáp ranh, Tạm phân loại, Kế thừa vị trí, R từng phần, Chưa xác định vị trí mạng...), **bảng tổng hợp có/định mức theo đơn vị** (ô thiếu tô đỏ), cảnh báo, hoán đổi (Bỏ / Thêm / ΔR / số vi phạm giảm / khác đơn vị), bản đồ Leaflet, xuất Excel (`csvSafe`), lưu `sampling_plans`.
+- **Hiệu năng:** RPC theo lô 450 điểm, tối đa 2 lô song song; đệm `localStorage` theo năm (`hcdcPlanCache2:<Y>`, hết hạn 6 giờ, nút "Xóa bộ nhớ đệm"). Đo trên DB thật (2.729 điểm): lần đầu ~44 giây, có đệm ~6 giây.
+- Chống lỗi bất đồng bộ: lượt tải ngữ cảnh mới nhất thắng; đầu vào chụp lúc bấm chạy; lưu kế hoạch dùng bản chụp kết quả, trọng số, `normParams` và lựa chọn đổi vùng tại thời điểm chạy.
+- Thiếu migration thì hiện hướng dẫn chạy `sql/sampling_plan_20261213.sql` thay vì treo.
+
+## 6. Bảo mật
+
+RLS admin-only; RPC tự kiểm admin; mọi chuỗi đưa vào HTML qua `escapeHtml`; xuất Excel qua `csvSafe`; kế hoạch không ghi vào bảng nghiên cứu nền. Địa chỉ giám sát công khai theo TT 52/2024 là chủ đích (INV-05); module này không đưa dữ liệu cá nhân vào.
+
+## 7. Kiểm thử (đã chạy)
+
+| Tầng | Tệp | Kết quả |
+|---|---|---|
+| Lõi JS | `test/planner_core_test.js` (dữ liệu tổng hợp + `test/fixtures/ward_zone.json`) | 54/54 |
+| Giao diện (DOM + Supabase giả) | `test/plan_ui_smoke_test.js` | 19/19 |
+| SQL + RLS (giao dịch `ROLLBACK` trên Supabase thật) | `test/sql/sampling_plan_test.sql` qua `test/sql/run_sampling_plan_test.sh` | 21/21 (gồm: tâm 168 phường gán đúng phường; người dùng thường và `anon` bị chặn; giới hạn đầu vào; `check`) |
+| Giao diện thật (admin) | thử tay | Chế độ A, B, xuất Excel, lưu kế hoạch, đổi vùng; dữ liệu test đã dọn (3 bảng về 0 dòng) |
+
+## 8. Trạng thái triển khai và việc còn mở
+
+- **Đã làm:** migration + seed áp thật (22 vùng, 192 liên kết); lõi, giao diện, test; hiệu năng `plan_enrich_points` viết lại trên UTM 48N (400 điểm: 2,8 giây so với 18,8 giây; lệch ≤ 2,5 m so với `geography`); review chéo Codex/agy 2 vòng, đã kiểm chứng từng phát hiện (vòng sửa cuối chưa qua reviewer thứ ba, chỉ qua test).
+- **Thứ tự chạy khi dựng môi trường mới:** `sql/sampling_plan_20261213.sql` → `node tools/gen_water_zones.mjs` → `sql/water_units_seed_20261213.sql` → admin nhập định mức và trạm nguồn.
+- **Chưa làm / còn mở:**
+  - Điều khoản TT 52/2024 (bậc công suất → N_i, đầu/giữa/cuối tính theo đơn vị hay hệ thống) chưa đối chiếu nguyên văn.
+  - Chưa có lần chạy Module 3/4 trong `analysis_runs` → chuẩn hóa tính lại tại chỗ, ngưỡng Youden chưa dùng được.
+  - Chưa thử bằng tài khoản không phải admin trên giao diện (mới kiểm ở mức SQL).
+  - Đổi vùng ở phường giáp ranh chưa tính lại tập tham chiếu tam phân của vùng mới (chỉ phân loại lại theo trạm).
+  - Truy vấn `water_reports` theo trang phụ thuộc thứ tự `id`; chưa có giao diện nhập điểm 2026 vào `plan_points` (điểm phát sinh năm trước được suy ra từ `water_reports`).
+  - Dữ liệu gốc bẩn (14 dòng `water_reports`, 5 dòng `risk_locations`): hàm đã bỏ qua nhưng nên dọn.
+  - Chức năng "Tối ưu vị trí" cũ vẫn tồn tại (legacy).
+
+---
+
+## Phụ lục A. Thiết kế gốc (lịch sử, trước khi viết mã)
+
+> **Chỉ để tham khảo lý do thiết kế.** Khi mâu thuẫn với mục 1–8 ở trên thì mục 1–8 thắng. Các chỗ đã thay đổi: `unit_id` → `unit_code`; `n_mau` → `tong_mau_dinh_muc`; bảng nguồn nước thành `water_source_stations` (không phải `water_sources`); bằng chứng lưu ở `sampling_plans` (không phải `analysis_runs`); thêm `point_attribute_versions` và kế thừa thuộc tính; kiểm thử SQL chạy trên Supabase thật trong giao dịch `ROLLBACK` (không phải DB cục bộ); các mục ⚠ đã được chủ đề tài quyết định (mục 2).
+
+### 0. Mục tiêu và phạm vi
 
 Sau khi bộ tiêu chí và trọng số chính thức được chốt, WebGIS có hai chế độ:
 
@@ -17,7 +107,7 @@ Nguyên tắc:
 3. **Kết quả tái lập được:** không dùng `RANDOM()`, mọi lần chạy lưu bằng chứng.
 4. **Quyền:** chỉ admin dùng (các bảng nghiên cứu hiện chỉ admin đọc và ghi).
 
-## 1. Đối chiếu hiện trạng (đã đọc mã)
+### 1. Đối chiếu hiện trạng (đã đọc mã)
 
 | Nội dung | Thực tế trong repo | Ảnh hưởng thiết kế |
 |---|---|---|
@@ -32,11 +122,11 @@ Nguyên tắc:
 | `water_age_gio` | Script nạp ghi "chỉ giá trị thật (EPANET)", ngược với ghi chú 62% gán mặc định 24 giờ | ⚠ Cần kiểm tra DB thực; KN03 không dùng để phân loại đầu, giữa, cuối |
 | Chức năng "Tối ưu vị trí" cũ | `get_optimized_sampling_points_v5` (app) và `rpc_v6.sql` (repo): điểm ngẫu nhiên, không dùng R | Giữ tạm, đánh dấu legacy, thay khi chế độ mới ổn định |
 
-## 2. Lược đồ cơ sở dữ liệu (bảng mới, không sửa bảng nghiên cứu)
+### 2. Lược đồ cơ sở dữ liệu (bảng mới, không sửa bảng nghiên cứu)
 
 Tất cả bảng mới bật RLS, chỉ admin đọc và ghi (cùng mẫu với `monitoring_points`).
 
-### 2.1 `water_units` và `ward_water_unit` (ánh xạ vùng cấp nước)
+#### 2.1 `water_units` và `ward_water_unit` (ánh xạ vùng cấp nước)
 
 Sinh bằng script từ `hcdc-public-health/src/data/water-supply-zones.ts` (không gõ tay):
 
@@ -58,7 +148,7 @@ create unique index on ward_water_unit (ma_xa) where la_chinh;
 
 Kiểm tra bắt buộc trước khi nạp: tập `ma_xa` của file zone (168 phường) so với `hcm_ward_stats."maXa"` và `point_attributes.ma_xa`; báo cáo mã lệch, thừa, thiếu.
 
-### 2.2 `sampling_quota_config` (định mức, admin chỉnh)
+#### 2.2 `sampling_quota_config` (định mức, admin chỉnh)
 
 ```sql
 create table sampling_quota_config (
@@ -76,7 +166,7 @@ create table sampling_quota_config (
 
 ⚠ Con số N_i và các số tối thiểu do admin nhập theo bậc công suất của TT 52/2024. Tôi **chưa đối chiếu nguyên văn Thông tư**, chỉ ghi nhận mô tả của chủ đề tài: lấy mẫu đại diện theo từng hệ thống hoặc đơn vị cấp nước tại ba vị trí (sau xử lý, trên mạng phân phối, cuối mạng hoặc nơi sử dụng). Cần xác nhận "theo từng đơn vị" hay "theo từng hệ thống".
 
-### 2.3 `plan_points` (ứng viên và điểm kế hoạch)
+#### 2.3 `plan_points` (ứng viên và điểm kế hoạch)
 
 Cùng tên cột thuộc tính với `point_attributes` để `ScoringCore.CRITERIA_MAP` đọc trực tiếp, cộng các cột kế hoạch:
 
@@ -106,7 +196,7 @@ create table plan_points (
 
 Thiếu dữ liệu giữ `null`, **không gán 0** (đúng quy ước `getRawValue`).
 
-### 2.4 Lưu bằng chứng mỗi lần chạy
+#### 2.4 Lưu bằng chứng mỗi lần chạy
 
 Dùng lại `analysis_runs` (không thêm bảng): `mo_ta` = "Module 6 – Đề xuất vị trí lấy mẫu (chế độ A|B)", `ket_qua_kiem_dinh` (jsonb) chứa:
 
@@ -116,7 +206,7 @@ Dùng lại `analysis_runs` (không thêm bảng): `mo_ta` = "Module 6 – Đề
 
 ⚠ Cần xem các cột `analysis_runs` có cho phép `n_khong_dat` null không (chưa có file `CREATE TABLE`). Nếu không, ghi 0 hoặc tạo bảng `plan_runs` riêng.
 
-## 3. Gán điểm vào đơn vị cấp nước
+### 3. Gán điểm vào đơn vị cấp nước
 
 1. Chuẩn hóa tọa độ: `roundTo5`, `point_code`, loại trùng.
 2. Phường: tìm tâm phường gần nhất (cùng cách của `ma_xa` hiện có). **Gắn nhãn là gần đúng.**
@@ -125,7 +215,7 @@ Dùng lại `analysis_runs` (không thêm bảng): `mo_ta` = "Module 6 – Đề
 5. UI cho phép chuyển điểm sang vùng phối hợp (`unit_nguon = 'phoi_hop'`) hoặc đổi tay (`chinh_tay`); mọi lần đổi tay ghi vào bằng chứng của lần chạy.
 6. Điểm có `do_tin_cay_toa_do = 'khong_tim_thay'` không tham gia đề xuất tự động (chỉ hiển thị cảnh báo).
 
-## 4. Phân loại đầu, giữa, cuối
+### 4. Phân loại đầu, giữa, cuối
 
 Thứ tự ưu tiên:
 1. **`vi_tri_mang` khai báo** (`vi_tri_nguon = 'khai_bao'`). Điểm mới ở chế độ B có cột này trong file nhập.
@@ -137,16 +227,16 @@ Thứ tự ưu tiên:
 
 Trong R: giá trị tạm của KN01 được dùng, nhưng lần chạy ghi rõ số điểm dùng giá trị tạm. Có tùy chọn "không dùng giá trị tạm trong R" (KN01 coi như thiếu, độ phủ tự giảm theo `ScoringCore`).
 
-## 5. Thuật toán
+### 5. Thuật toán
 
-### 5.1 Chuẩn bị chung
+#### 5.1 Chuẩn bị chung
 
 - Nạp `criteria_weights`, `normParams` tham chiếu (từ lần chạy 2025 đã lưu), bảng định mức.
 - **Tập tham chiếu cho DBP01, DBP02:** tập điểm giám sát của năm trước năm kế hoạch (2026). Cố định trước khi chọn; không tính lại sau mỗi điểm được chọn, để tránh vòng lặp (chọn điểm làm vùng mù biến mất rồi R đổi).
 - Tính R cho mọi điểm bằng `computeRiskScoreForPoint` với `minCoverage`. Điểm có R = null ("không đủ dữ liệu") không được tự động chọn.
 - **Thành phần điều chỉnh từ kết quả 2026** (tùy chọn): R_xep_hang = R + λ·h, với h = 1 nếu điểm không đạt năm trước. **λ mặc định 0** để R giữ nguyên là điểm của bộ tiêu chí; nếu bật phải ghi λ vào bằng chứng.
 
-### 5.2 Chế độ A – Đề xuất N điểm
+#### 5.2 Chế độ A – Đề xuất N điểm
 
 1. **Kiểm tra khả thi** (không lặng lẽ nới lỏng):
    - Σ N_i bằng tổng N yêu cầu (hoặc N tổng do người dùng nhập được chia theo N_i);
@@ -160,7 +250,7 @@ Trong R: giá trị tạm của KN01 được dùng, nhưng lần chạy ghi rõ
 
 Greedy không đảm bảo tối ưu toàn cục. Kiểm thử so với vét cạn trên bài toán nhỏ (mục 8) để biết mức chênh.
 
-### 5.3 Chế độ B – Đánh giá và hoán đổi
+#### 5.3 Chế độ B – Đánh giá và hoán đổi
 
 1. **Nhập:** CSV hoặc dán danh sách `lat, lng[, vi_tri_mang]`. Giới hạn kích thước (ví dụ 1.000 dòng), kiểm tra tọa độ nằm trong vùng phục vụ.
 2. **Làm giàu thuộc tính:**
@@ -176,23 +266,23 @@ Greedy không đảm bảo tối ưu toàn cục. Kiểm thử so với vét c�
    - Mỗi đề xuất hiển thị: bỏ điểm nào, thêm điểm nào, ΔR, lý do, các cờ cảnh báo. Người dùng chấp nhận hoặc từ chối từng cặp.
 7. **Không khả thi:** nếu không có hoán đổi nào đạt ràng buộc (ví dụ đơn vị thiếu ứng viên Cuối), báo nguyên nhân cụ thể thay vì trả danh sách vi phạm.
 
-## 6. Giao diện (mức phác thảo)
+### 6. Giao diện (mức phác thảo)
 
 - Mục mới "Đề xuất kế hoạch lấy mẫu", chỉ hiện với admin. Bên trái: năm kế hoạch, chế độ A hoặc B, bảng định mức (sửa được), `d_min`, ngưỡng, λ. Bên phải: bản đồ ba lớp (kế hoạch hiện tại, đề xuất thêm, đề xuất bỏ) và bảng kết quả.
 - Các cờ cảnh báo hiện bằng chữ kèm màu, không chỉ màu.
 - Xuất Excel dùng lại hàm xuất có sẵn; **chống CSV/công thức injection** (ô bắt đầu bằng `=`, `+`, `-`, `@`).
 - Escape mọi chuỗi đưa vào HTML (đã có `escapeHtml`).
 
-## 7. Bảo mật và quyền
+### 7. Bảo mật và quyền
 
 - Bảng mới: RLS bật, chỉ admin đọc, ghi; kiểm tra bằng test.
 - Hàm SQL chỉ đọc, `security invoker`, kiểm tra kích thước đầu vào.
 - Ứng dụng là file tĩnh trên GitHub Pages: toàn bộ logic chọn điểm chạy ở client, dữ liệu lấy qua Supabase theo quyền người dùng; không đưa khóa hay dữ liệu thật vào mã nguồn hoặc fixture.
 - Điểm 2025 và 2026 là dữ liệu nghiên cứu; không đưa vào fixture kiểm thử.
 
-## 8. Kế hoạch kiểm thử (không đụng DB thật)
+### 8. Kế hoạch kiểm thử (không đụng DB thật)
 
-### 8.1 Module thuần JS: `planner-core.js` (UMD như `scoring-core.js`) và `test/planner_core_test.js`
+#### 8.1 Module thuần JS: `planner-core.js` (UMD như `scoring-core.js`) và `test/planner_core_test.js`
 
 Chạy bằng Node, dữ liệu **tổng hợp** trong `test/fixtures/`, không gọi Supabase.
 
@@ -206,7 +296,7 @@ Chạy bằng Node, dữ liệu **tổng hợp** trong `test/fixtures/`, không 
 - **So với vét cạn:** trên bài toán nhỏ (≈ 12 ứng viên, N = 4), đo chênh lệch ΣR của greedy so với tối ưu; ghi mức chênh vào kết quả kiểm thử.
 - **Đầu vào xấu:** tọa độ ngoài vùng, trùng, thiếu cột, dòng vượt giới hạn, ô CSV bắt đầu bằng `=`.
 
-### 8.2 SQL (nếu có): chạy trên **Postgres/PostGIS cục bộ dùng một lần** (ví dụ container), không phải Supabase thật
+#### 8.2 SQL (nếu có): chạy trên **Postgres/PostGIS cục bộ dùng một lần** (ví dụ container), không phải Supabase thật
 
 Mẫu `test/sql/` hiện có chạy trong giao dịch rồi `ROLLBACK`, nhưng vẫn kết nối tới DB đang trỏ tới; với tính năng này kiểm thử SQL chỉ chạy trên DB cục bộ dựng từ các file `sql/*.sql`.
 
@@ -214,7 +304,7 @@ Mẫu `test/sql/` hiện có chạy trong giao dịch rồi `ROLLBACK`, nhưng v
 - Ràng buộc: `check` của `sampling_quota_config`, chỉ mục duy nhất vùng chính cho `ward_water_unit`.
 - Hàm làm giàu thuộc tính: kết quả khớp `point_attributes_hq_dbp_20261211.sql` trên bộ điểm tổng hợp.
 
-## 9. Lộ trình
+### 9. Lộ trình
 
 1. Bạn chốt các mục ⚠ ở mục 10.
 2. Script sinh `water_units` và `ward_water_unit`, rồi báo cáo đối chiếu mã phường.
@@ -224,7 +314,7 @@ Mẫu `test/sql/` hiện có chạy trong giao dịch rồi `ROLLBACK`, nhưng v
 6. Rà soát và review chéo, vì có liên quan truy vấn CSDL, phân quyền và tính điểm.
 7. Chạy thử với dữ liệu 2026 (không ghi vào bảng nghiên cứu), so với kết quả 2026 như kiểm chứng tiến cứu.
 
-## 10. Điểm cần quyết định hoặc xác nhận (⚠)
+### 10. Điểm cần quyết định hoặc xác nhận (⚠)
 
 1. Điều khoản TT 52/2024 về số mẫu và ba vị trí: tính theo đơn vị cấp nước hay theo hệ thống; bảng bậc công suất.
 2. Có bảng tọa độ nhà máy hoặc trạm nguồn không, hay phải bổ sung (cần cho tam phân tạm).
@@ -235,46 +325,3 @@ Mẫu `test/sql/` hiện có chạy trong giao dịch rồi `ROLLBACK`, nhưng v
 7. Kiểm tra `rpc_v6.sql` và `hcm_ward_stats.geom` (tâm hay đa giác) vì ảnh hưởng độ chính xác của phường gán.
 8. `water_age_gio`: dữ liệu thật trong DB có đúng như script nạp (chỉ giá trị EPANET) hay còn giá trị mặc định 24 giờ.
 
----
-
-## 11. Trạng thái triển khai (2026-12-13) và khác biệt so với thiết kế
-
-Đã viết: `sql/sampling_plan_20261213.sql`, `tools/gen_water_zones.mjs` (sinh `sql/water_units_seed_20261213.sql` và `test/fixtures/ward_zone.json`), `planner-core.js`, `plan-ui.js`, modal "Đề xuất kế hoạch lấy mẫu" trong `index.html` (nút admin), `server.js` (thêm 2 tệp tĩnh).
-
-Khác biệt so với bản thiết kế ban đầu (theo quyết định của chủ đề tài):
-- Cột đặt tên `unit_code`, `tong_mau_dinh_muc`; bảng `water_source_stations`; kế hoạch lưu ở bảng riêng **`sampling_plans`** (không ghi `analysis_runs`).
-- Thêm **`point_attribute_versions`**: cập nhật thuộc tính hạ tầng theo `valid_year`; điểm năm Y dùng bản có `valid_year` lớn nhất ≤ Y.
-- **Kế thừa thuộc tính từ bộ nền 2025**: điểm mới chỉ có lat/lng khớp điểm nền trong dung sai 30–50 m (mặc định 40 m). Chỉ kế thừa trường ổn định (`vi_tri_mang`, `ap_luc_yeu`, `qua_be_chua`, `nguon_gieng`, `diem_bat_loi`, `moi_dau_noi`, `vat_lieu_ong`); không kế thừa `water_age_gio`, khiếu nại, `tuoi_ong_nam`.
-- Ngưỡng đáp ứng: Youden (từ lần chạy Module 4) → lùi về Q2 nếu chưa có; người dùng chọn Youden/Q2/Q3. Q2/Q3 tính trên phân bố R của bộ nền tham chiếu.
-- Mặc định: khoảng cách tối thiểu 500 m (200–2000); số hoán đổi tối đa 20% N làm tròn lên, tối thiểu 3, tối đa 10; λ = 0.
-- Hàm SQL `plan_assign_wards` dùng `ST_Contains` khi `hcm_ward_stats.geom` là đa giác, ngược lại dùng tâm gần nhất; mã phường chuẩn hóa 8 chữ số.
-- Hoán đổi ở chế độ B không bao giờ làm xấu định mức đơn vị hoặc số điểm đầu/giữa/cuối của bất kỳ đơn vị nào; khi không có vi phạm cứng thì chỉ đổi nếu R tăng thật sự.
-
-### Thứ tự chạy khi triển khai
-1. `sql/sampling_plan_20261213.sql`
-2. `node tools/gen_water_zones.mjs` rồi chạy `sql/water_units_seed_20261213.sql`
-3. Admin nhập định mức và tọa độ trạm nguồn trên giao diện.
-4. Kiểm tra mã phường: `point_attributes.ma_xa`, `hcm_ward_stats."maXa"` và `ward_water_unit.ma_xa` (8 chữ số) có khớp nhau không.
-
-### Kiểm thử đã chạy (không dùng DB thật)
-- `node test/planner_core_test.js` (54 test), `node test/plan_ui_smoke_test.js` (13 test, DOM và Supabase giả).
-- **Chưa chạy**: hai hàm SQL (`plan_assign_wards`, `plan_enrich_points`) và các RLS mới chưa được thử trên Postgres/PostGIS; cần chạy thử trên DB cục bộ hoặc môi trường thử trước khi dùng thật.
-
-### Tồn đọng đã biết
-- Truy vấn `water_reports` theo trang chưa có khóa sắp xếp duy nhất (cùng kiểu với mã hiện có); nếu một năm có hơn 1.000 mẫu có thể lệch giữa các trang.
-- Chưa có giao diện nhập điểm 2026 vào `plan_points`; điểm phát sinh năm trước được suy ra trực tiếp từ `water_reports`.
-- Ràng buộc đầu/giữa/cuối chỉ chính xác khi vị trí mạng được khai báo, kế thừa hoặc admin chọn; phân loại tạm theo khoảng cách đường chim bay là gần đúng.
-
-### 11.1 Quyết định bổ sung sau khi chạy thử trên giao diện thật (2026-12-13)
-- **`DBP01` tính động theo năm kế hoạch Y** (không đóng băng theo 2025). Ngưỡng Q2/Q3 tính **trên chính tập điểm đã làm giàu của năm Y** (ghi số điểm dùng để tính ngay trên màn hình). Nếu chọn Youden cố định mà vượt Q3 của năm Y thì hiện cảnh báo lệch phân bố.
-- **Đổi vùng ở phường giáp ranh:** cột "Đơn vị" của điểm có nhãn "Giáp ranh" là danh sách chọn giữa vùng chính và vùng phối hợp. Đổi vùng thì tính lại bảng tổng hợp Đầu/Giữa/Cuối và cảnh báo định mức, không gọi lại DB; điểm đang ở vị trí "tạm phân loại" được phân loại lại theo trạm của vùng mới và chấm lại R. Lựa chọn chỉ nằm trong phiên và được ghi vào `sampling_plans.tham_so.doi_don_vi` khi lưu.
-- **Hiệu năng:** `plan_enrich_points` viết lại trên hệ phẳng UTM 48N (EPSG:32648), bỏ qua tọa độ rác (khung lat 8–24, lng 102–110). Gọi theo lô 450 điểm, tối đa 2 lô song song. Kết quả gán phường/làm giàu được đệm trong `localStorage` theo năm (hết hạn sau 6 giờ, có nút "Xóa bộ nhớ đệm"). Đo trên DB thật: lần đầu ~44 s (trước đó ~59 s), lần có đệm ~6 s.
-- **Điểm nền thiếu `ma_xa` (7 điểm):** chỉ dùng `ma_xa` tạm tính trong phiên và hiển thị thông báo; không ghi đè `point_attributes`.
-
-### 11.2 Kiểm thử trên DB thật (đã dọn sạch dữ liệu test)
-`test/sql/run_sampling_plan_test.sh` áp migration + seed + 21 kiểm tra trong một giao dịch rồi ROLLBACK. Đã chạy migration thật lên Supabase ngày 2026-12-13.
-
-### 11.3 Việc còn mở
-- Dữ liệu gốc có 14 dòng `water_reports` tọa độ vô lý và 5 dòng `risk_locations` thiếu/lệch tọa độ (hàm bỏ qua, nhưng nên dọn).
-- Chưa có lần chạy Module 3 và Module 4 trong `analysis_runs`, nên chuẩn hóa tính lại tại chỗ và ngưỡng Youden chưa dùng được (đang lùi về Q2).
-- Chưa thử bằng tài khoản không phải admin trên giao diện (RLS và RPC đã được kiểm tra ở mức SQL).

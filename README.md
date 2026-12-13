@@ -11,13 +11,23 @@ Trang chạy: https://hcdc-ap.github.io/webgis/
 | [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) | Cán bộ giám sát: đăng nhập, bộ lọc, bản đồ, nhập Excel, chatbot, xử lý sự cố |
 | [HUONG_DAN_NGHIEN_CUU.md](HUONG_DAN_NGHIEN_CUU.md) | Nghiên cứu viên (admin): quy trình KAMET → AHP → chấm điểm → kiểm chứng thống kê → báo cáo |
 | [stats_service/VERIFICATION.md](stats_service/VERIFICATION.md) | Bằng chứng kiểm định công cụ thống kê |
+| [CLAUDE.md](CLAUDE.md) | AI Agent và người phát triển: quy tắc vận hành bắt buộc (spec trước, mã sau; tách lõi/giao diện; RLS có test `ROLLBACK`; `?v=` và whitelist) |
+| [specs/00-INVARIANTS.md](specs/00-INVARIANTS.md) | Các nguyên tắc bất biến của hệ thống (đọc **trước** khi nâng cấp) |
+| [specs/01-DATA-MODEL-AND-RLS.md](specs/01-DATA-MODEL-AND-RLS.md) | Lược đồ bảng, quan hệ khóa, ma trận quyền RLS (anon / thường / admin), hàm RPC |
+| [specs/02-MODULES-BASELINE.md](specs/02-MODULES-BASELINE.md) | Đặc tả hiện trạng Module 1–5 và số liệu nền làm chuẩn chống hồi quy |
+| [specs/SPEC-006-de-xuat-lay-mau.md](specs/SPEC-006-de-xuat-lay-mau.md) | Module 6: đề xuất và đánh giá kế hoạch lấy mẫu (đã triển khai) |
+| [specs/TEMPLATE.md](specs/TEMPLATE.md) | Mẫu spec cho các nâng cấp từ `SPEC-007` trở đi |
 
 ## Kiến trúc
 
 ```
 Trình duyệt (GitHub Pages, file tĩnh, chi phí 0đ)
  ├─ index.html + app.js        giao diện bản đồ, nhập liệu, nghiên cứu
- ├─ ahp.html + ahp.js          trang chuyên gia nộp ma trận AHP (link riêng, không cần đăng nhập)
+ ├─ ahp.html + ahp.js          trang chuyên gia nộp ma trận AHP (link riêng + mã bí mật, qua RPC ahp_context/ahp_submit)
+ ├─ delphi.html + delphi.js    trang chuyên gia chấm điểm Delphi vòng 2 (link riêng + mã bí mật)
+ ├─ pipeline.js + pipeline-core.js   bảng "QUY TRÌNH TỰ ĐỘNG" (admin): điều phối nhập Delphi → KAMET → AHP → trọng số → gộp mẫu/chấm R → kiểm chứng; dừng chờ admin ở các cổng duyệt
+ ├─ delphi-import-core.js      nhập CSV Google Form vòng 1
+ ├─ idw-core.js, kriging-core.js, idw-blind.js   dò vùng mù giám sát bằng IDW / Kriging thường (phụ trợ, chỉ đọc; vẽ trên bản đồ ưu tiên, không đụng nội suy của bản đồ chính)
  ├─ ahp-core.js        lõi AHP (trung bình nhân, trọng số, CR) và quy tắc KAMET (Bảng 1.3 đề cương)
  ├─ scoring-core.js    lõi gộp mẫu → điểm, chuẩn hóa, điểm R, tứ phân vị (độ phủ tiêu chí tối thiểu 50%)
  ├─ stats-worker.js + stats_core.py   kiểm chứng thống kê + phân tích độ nhạy, chạy NGAY TRONG TRÌNH DUYỆT (Pyodide)
@@ -35,6 +45,18 @@ GitHub Actions (repo hcdc-ap/EBS, workflow daily_ai_analysis.yml)
 - **Khi chạy ở `localhost`**, ứng dụng đi qua `server.js` (Express) để khóa thật nằm trong `.env`, không lộ ra trình duyệt. `server.js` chỉ phục vụ danh sách file được phép (kể cả `stats-worker.js`, `stats_core.py`, `huong-dan.html`) và hai thư mục `icons/`, `vendor/`; `.env`, `server.js`, `package.json` trả 404. `server.js` nằm trong `.gitignore` (chỉ dùng chạy local).
 - **Gemini AI** đi qua Edge Function `gemini-proxy`: chỉ người **đã đăng nhập** mới gọi được; khóa `GEMINI_API_KEY` nằm trong secret của Supabase.
 - **Kiểm chứng thống kê** dùng Pyodide (Python/WASM) trong trình duyệt nên không cần server Python; `stats_service/` (FastAPI) vẫn giữ để chạy kiểm định công cụ (`stats_service/stats_core.py` là bản sao của `stats_core.py` ở gốc, phải giữ giống nhau). Chính sách CSP trong `index.html` phải cho phép worker tải Pyodide từ `cdn.jsdelivr.net` (`worker-src`).
+
+## Quy trình phát triển (Spec-Driven Development)
+
+Mọi nâng cấp đi theo thứ tự **spec → duyệt → mã → kiểm thử → cập nhật spec nền**:
+
+1. Đọc `specs/00-INVARIANTS.md` (và `01`, `02` nếu chạm dữ liệu/phân quyền/Module 1–5).
+2. Sao chép `specs/TEMPLATE.md` thành `specs/SPEC-007-<ten>.md` (số tiếp theo), điền đủ và **chờ duyệt** trước khi viết mã.
+3. Tách logic thuần (`*-core.js`, có test Node) khỏi giao diện (`*-ui.js`/`app.js`); bảng mới bật RLS và có test SQL chạy trong giao dịch `ROLLBACK`.
+4. Tăng `?v=` trong `index.html`; thêm tệp mới vào mục "Triển khai" và whitelist `server.js`.
+5. Chạy kiểm thử, ghi "Trạng thái triển khai" vào spec; cập nhật `specs/00`–`02` nếu bất biến, lược đồ hoặc đặc tả nền đổi.
+
+Quy tắc đầy đủ cho AI Agent: [`CLAUDE.md`](CLAUDE.md).
 
 ## Chạy cục bộ
 
@@ -56,7 +78,9 @@ node test/sim/simulation_e2e.js       # giả lập end-to-end: KAMET → AHP �
 cd stats_service && python verify.py && python independent_check.py
 ```
 
-`module5_test.js` đang kỳ vọng 2.515 mẫu, 1.330 điểm, 296 điểm không đạt (cập nhật khi dữ liệu đổi). Các test `scoring_test.js`, `validation_test.js`, `kamet_test.js` cần nạp dữ liệu giả (`sql/*_seed_test.sql`): **không chạy trên cơ sở dữ liệu thật**; giả lập end-to-end ở trên bao phủ cùng logic mà không động vào DB.
+Các test không cần DB: `node test/idw_core_test.js`, `kriging_core_test.js`, `appscript_convert_test.js`, `pipeline_core_test.js`, `delphi_import_core_test.js`, `ahp_test.js`, `kamet_rules_test.js`, `review_fixes_test.js`, `tab1_fail_count_test.js`, `test/sim/simulation_e2e.js`; Python: `test/delphi_csv_test.py`.
+
+`module5_test.js` (đọc DB thật, cần DB ở trạng thái gốc: chưa có `analysis_runs`/phiếu AHP) đang kỳ vọng 2.515 mẫu, 1.330 điểm, 296 điểm không đạt (cập nhật khi dữ liệu đổi). Các test `scoring_test.js`, `validation_test.js`, `kamet_test.js` cần nạp dữ liệu giả (`sql/*_seed_test.sql`): **không chạy trên cơ sở dữ liệu thật**; giả lập end-to-end ở trên bao phủ cùng logic mà không động vào DB.
 
 ## Dữ liệu nghiên cứu 2025 (trạng thái 12/12/2026)
 
@@ -65,13 +89,16 @@ cd stats_service && python verify.py && python independent_check.py
 - `point_attributes` (1.330 dòng): thuộc tính do đơn vị cấp nước cung cấp đang được **rà soát, xác nhận**; HQ01, HQ02, KN08, DBP01, DBP02 do hệ thống tính bằng PostGIS (bán kính 300 m). Chạy chính thức sau khi các đơn vị xác nhận xong.
 - **Thứ tự chạy khi nạp lại thuộc tính:** `sync_point_attributes_20261211.sql` (**xóa toàn bộ rồi nạp lại** `point_attributes`) → `point_attributes_toa_do_tin_cay_20261211.sql` → `point_attributes_hq_dbp_20261211.sql`. Bỏ sót hai bước sau thì cờ tin cậy và HQ/DBP/KN08 sẽ trống.
 - Các script SQL liên quan (chạy bằng `supabase db query --linked -f <file>`): `sync_toado_water_reports_20261211.sql`, `sync_point_attributes_20261211.sql`, `point_attributes_unknown_flags_20261211.sql`, `point_attributes_toa_do_tin_cay_20261211.sql`, `point_attributes_hq_dbp_20261211.sql`, `ahp_server_validation_20261211.sql`.
+- **Đẩy thuộc tính từ Google Sheet:** `tools/appscript_point_attributes.gs` (Apps Script, cấu hình `SHEET_ID`/`SUPABASE_URL`/`SUPABASE_KEY` trong Script Properties) upsert theo `point_code`, bỏ qua ô trống để không ghi đè cột hệ thống tự tính (`gan_o_nhiem`/KN08 do PostGIS, `ma_xa`, độ tin cậy, HQ/DBP). Sau khi có điểm mới, chạy lại các SQL tính HQ/DBP.
 - Thư mục `docs/` (file Excel gốc có tên hộ dân, đề cương, phiếu Delphi) **không đưa lên git**.
 
 ## Triển khai
 
 Chỉ các file giao diện được đẩy lên GitHub Pages (nhánh `main`):
 
-`index.html`, `app.js`, `ahp.html`, `ahp.js`, `ahp-core.js`, `scoring-core.js`, `style.css`, `stats-worker.js`, `stats_core.py`, `sw.js`, `manifest.json`, thư mục `vendor/` và `icons/`, `README.md` và các file hướng dẫn.
+`index.html`, `app.js`, `style.css`, `sw.js`, `manifest.json`, `huong-dan.html`; Module 1–2: `ahp.html`, `ahp.js`, `ahp-core.js`, `delphi.html`, `delphi.js`, `delphi-import-core.js`, `pipeline.js`, `pipeline-core.js`; Module 3: `scoring-core.js`, `idw-core.js`, `kriging-core.js`, `idw-blind.js`; Module 4: `stats-worker.js`, `stats_core.py`; **Module 6: `planner-core.js`, `plan-ui.js`**; thư mục `vendor/` và `icons/`, `README.md` và các file hướng dẫn, `CLAUDE.md`, thư mục `specs/`.
+
+> **Quy tắc khi thêm tệp tĩnh mới:** (1) thêm thẻ `<script>`/`<link>` kèm `?v=` trong `index.html`; (2) thêm vào danh sách trên; (3) thêm vào bảng **`STATIC_FILES` của `server.js`** nếu chạy local. `server.js` nằm trong `.gitignore` (không vào git), nên bước (3) **phải làm tay trên từng máy chạy local**: quên bước này thì trang chạy được trên GitHub Pages nhưng lỗi 404 khi chạy `npm start`. Hiện `server.js` cần có `/planner-core.js` và `/plan-ui.js` cho Module 6.
 
 **Không đẩy lên GitHub:** `.env`, mọi file chứa token/khóa (ví dụ `FIX.txt`), `server.js`, `node_modules`.
 
@@ -95,6 +122,11 @@ supabase functions deploy gemini-proxy --project-ref <ref> --use-api
 - Không bao giờ đặt token quản trị Supabase (`sbp_...`), `service_role` hay khóa Gemini vào mã nguồn hoặc repo public.
 
 ## Lịch sử thay đổi gần đây
+
+### 12/12/2026
+- Quy trình tự động Delphi → AHP → chấm điểm (bảng điều phối, trang Delphi vòng 2, AHP qua RPC có mã bí mật, nhập CSV vòng 1); tự thử lại 1 lần khi lỗi mạng tạm thời ở các bước ghi.
+- Thêm dò vùng mù giám sát bằng IDW và Kriging thường (kiểm chứng chéo, ô mù ưu tiên, xuất CSV, lưu bằng chứng vào `analysis_runs` với mô tả "Phụ trợ - …"); Tab Kết quả chỉ lấy run Module 3/4.
+- Script Apps Script đẩy thuộc tính điểm theo upsert.
 
 ### 11–12/12/2026
 - KAMET theo đúng Bảng 1.3 đề cương (loại chỉ khi Qqi ≤ 0,5 và Vqi ≤ 15%; vòng 1 bỏ điều kiện Vqi; vòng 2 không ghép được chuyên gia thì chuyển vòng sau).
