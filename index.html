@@ -982,8 +982,8 @@
       <script defer src="idw-core.js?v=20261212k"></script>
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
-      <script defer src="planner-core.js?v=20261214a"></script>
-      <script defer src="plan-ui.js?v=20261214a"></script>
+      <script defer src="planner-core.js?v=20261214b"></script>
+      <script defer src="plan-ui.js?v=20261214c"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">
@@ -1867,16 +1867,16 @@
             <textarea id="plan-input" rows="5" placeholder="10.77690,106.70090,Giữa"></textarea>
           </div>
           <details>
-            <summary>Số mẫu cần lấy của từng đơn vị cấp nước (nhập một lần cho mỗi năm)</summary>
-            <p class="plan-hint">Mỗi dòng là một đơn vị cấp nước. Nhập <b>tổng số mẫu</b> đơn vị phải lấy trong năm, và <b>số mẫu tối thiểu</b> ở đầu, giữa, cuối mạng. Đơn vị để trống tổng mẫu sẽ <b>không được chọn điểm</b>. Cột công suất và điều khoản chỉ để ghi nguồn tham chiếu (TT 52/2024/TT-BYT), không ảnh hưởng kết quả.</p>
+            <summary>Số mẫu cần lấy của từng khu vực cấp nước (tự đề xuất theo Phụ lục II TT 52/2024, sửa được)</summary>
+            <p class="plan-hint">Mỗi dòng là một khu vực cấp nước. Hệ thống tự đọc danh sách cơ sở cấp nước (v_csccn), áp bậc công suất cho từng cơ sở rồi cộng về khu vực: mẫu tại bể tính vào “Đầu”, mẫu hộ dân trên mạng chọn theo điểm R. Ô tô vàng là đề xuất chưa lưu; sửa tự do rồi bấm “Lưu định mức”. Khu vực không có cơ sở nào (vùng phân phối) cần bạn tự nhập số mẫu. Khu vực để trống tổng mẫu sẽ <b>không được chọn điểm</b>. Nếu chưa lưu định mức nào cho năm này, kế hoạch vẫn chạy bằng đề xuất kèm cảnh báo.</p>
             <div id="plan-quota-status" class="plan-hint"></div>
-            <button class="btn-secondary" style="margin: 0 0 6px; padding: 4px 12px" title="Điền công suất và số mẫu gợi ý vào các ô còn trống (chưa lưu)" onclick="planFillQuotaFromStations()">Điền sẵn từ trạm đã nạp và bảng bậc</button>
             <div id="plan-quota" style="max-height: 240px; overflow: auto; margin: 6px 0"></div>
+            <div id="plan-unmatched" class="plan-hint"></div>
             <button class="btn-secondary" style="margin: 0; padding: 4px 12px" onclick="savePlanQuota()">Lưu định mức</button>
           </details>
           <details>
-            <summary>Bậc công suất → số mẫu gợi ý (nhập theo Điều 5 TT 52/2024/TT-BYT, mỗi năm một bảng)</summary>
-            <p class="plan-hint">Mỗi cơ sở cấp nước rơi vào một bậc theo công suất thiết kế; số mẫu gợi ý của đơn vị là tổng số mẫu của các cơ sở thuộc đơn vị đó. Con số do admin nhập theo văn bản gốc, hệ thống không có sẵn. Chỉ để tham khảo khi nhập định mức, không tự lưu định mức.</p>
+            <summary>Bậc công suất → số mẫu (đã nạp sẵn theo Phụ lục II TT 52/2024/TT-BYT, sửa được)</summary>
+            <p class="plan-hint">Mỗi cơ sở cấp nước rơi vào một bậc theo công suất thiết kế; số mẫu của khu vực là tổng số mẫu các cơ sở thuộc khu vực. Bậc cao nhất có thể thêm mẫu mạng cho mỗi bước công suất tăng thêm (làm tròn xuống). Bảng này có hiệu lực từ năm lưu cho đến khi có bộ mới.</p>
             <div id="plan-tiers" style="margin: 6px 0"></div>
             <button class="btn-secondary" style="margin: 0; padding: 4px 12px" onclick="planTierAdd()">Thêm bậc</button>
             <button class="btn-secondary" style="margin: 0 0 0 8px; padding: 4px 12px" onclick="savePlanTiers()">Lưu bảng bậc</button>

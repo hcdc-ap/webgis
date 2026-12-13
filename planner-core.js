@@ -139,13 +139,34 @@
     });
   }
 
-  /** Kiểm tra bảng bậc: trả mảng lỗi (rỗng = hợp lệ). Bậc là [tu, den) ; den null = không giới hạn. */
+  function tierDen(x) { return x.cong_suat_den === null || x.cong_suat_den === undefined || x.cong_suat_den === '' ? Infinity : Number(x.cong_suat_den); }
+  var isInt = function (v) { return isFinite(v) && Math.floor(v) === v; };
+
+  /**
+   * Bộ bậc có hiệu lực cho năm Y (SPEC-008): nam_ke_hoach là NĂM BẮT ĐẦU HIỆU LỰC, lấy năm lớn nhất <= Y. Không có thì [].
+   */
+  function selectTiersForYear(rows, Y) {
+    var best = null;
+    (rows || []).forEach(function (r) { var n = Number(r.nam_ke_hoach); if (isFinite(n) && n <= Y && (best === null || n > best)) best = n; });
+    return best === null ? [] : rows.filter(function (r) { return Number(r.nam_ke_hoach) === best; });
+  }
+
+  /** Kiểm tra bảng bậc: trả mảng lỗi (rỗng = hợp lệ). Bậc là [tu, den) ; den null = không giới hạn. Cột mới thiếu = mặc định (bể 1, không bước, làm tròn xuống). */
   function validateTiers(tiers) {
-    var errs = [], t = (tiers || []).map(function (x) { return { tu: Number(x.cong_suat_tu), den: x.cong_suat_den === null || x.cong_suat_den === undefined || x.cong_suat_den === '' ? Infinity : Number(x.cong_suat_den), n: Number(x.so_mau_goi_y) }; });
-    t.forEach(function (x, i) {
-      if (!isFinite(x.tu) || x.tu < 0) errs.push('Bậc ' + (i + 1) + ': "từ" phải là số không âm');
-      else if (!(x.den > x.tu)) errs.push('Bậc ' + (i + 1) + ': "đến" phải lớn hơn "từ"');
-      if (!isFinite(x.n) || x.n < 0 || Math.floor(x.n) !== x.n) errs.push('Bậc ' + (i + 1) + ': số mẫu phải là số nguyên không âm');
+    var errs = [], t = (tiers || []).map(function (x) { return { tu: Number(x.cong_suat_tu), den: tierDen(x), n: Number(x.so_mau_goi_y), x: x }; });
+    t.forEach(function (o, i) {
+      var k = 'Bậc ' + (i + 1) + ': ', x = o.x;
+      if (!isFinite(o.tu) || o.tu < 0) errs.push(k + '"từ" phải là số không âm');
+      else if (!(o.den > o.tu)) errs.push(k + '"đến" phải lớn hơn "từ"');
+      if (!isInt(o.n) || o.n < 0) errs.push(k + 'số mẫu phải là số nguyên không âm');
+      var be = x.so_mau_be === undefined || x.so_mau_be === null || x.so_mau_be === '' ? Math.min(1, o.n) : Number(x.so_mau_be);
+      if (!isInt(be) || be < 0 || be > o.n) errs.push(k + 'số mẫu bể phải là số nguyên từ 0 đến tổng số mẫu');
+      var them = x.them_moi_buoc === undefined || x.them_moi_buoc === null || x.them_moi_buoc === '' ? 0 : Number(x.them_moi_buoc);
+      var buoc = x.moi_buoc_m3 === undefined || x.moi_buoc_m3 === null || x.moi_buoc_m3 === '' ? null : Number(x.moi_buoc_m3);
+      if (!isInt(them) || them < 0) errs.push(k + 'số mẫu thêm mỗi bước phải là số nguyên không âm');
+      if (buoc !== null && !(isFinite(buoc) && buoc > 0)) errs.push(k + 'bước công suất phải lớn hơn 0');
+      if (isInt(them) && them > 0 && buoc === null) errs.push(k + 'có thêm mẫu mỗi bước thì phải nhập bước công suất');
+      if (x.lam_tron !== undefined && x.lam_tron !== null && x.lam_tron !== '' && x.lam_tron !== 'xuong' && x.lam_tron !== 'len') errs.push(k + 'làm tròn phải là "xuong" hoặc "len"');
     });
     if (errs.length) return errs;
     t.sort(function (a, b) { return a.tu - b.tu; });
@@ -153,34 +174,64 @@
     return errs;
   }
 
-  /** Số mẫu gợi ý cho MỘT cơ sở theo bậc; null nếu công suất không hợp lệ, bảng bậc rỗng/lỗi, hoặc không rơi vào bậc nào. */
-  function suggestQuotaFromTiers(capacity, tiers) {
+  /**
+   * Số mẫu của MỘT cơ sở theo bậc: {tong, be, mang, cuoi}; null nếu công suất không hợp lệ, bảng bậc rỗng/lỗi, hoặc không rơi vào bậc nào.
+   * Bậc có moi_buoc_m3/them_moi_buoc: cộng them_moi_buoc x floor((c - tu) / moi_buoc_m3) (hoặc ceil nếu lam_tron = 'len').
+   * cuoi = số mẫu mạng của cơ sở thuộc bậc đánh dấu mang_vao_cuoi (gợi ý tối thiểu "Cuối"), còn lại 0.
+   */
+  function facilityQuota(capacity, tiers) {
     var c = Number(capacity);
     if (capacity === null || capacity === undefined || capacity === '' || !isFinite(c) || c <= 0) return null;
     if (!tiers || !tiers.length || validateTiers(tiers).length) return null;
     for (var i = 0; i < tiers.length; i++) {
-      var tu = Number(tiers[i].cong_suat_tu), den = tiers[i].cong_suat_den === null || tiers[i].cong_suat_den === undefined || tiers[i].cong_suat_den === '' ? Infinity : Number(tiers[i].cong_suat_den);
-      if (c >= tu && c < den) return Number(tiers[i].so_mau_goi_y);
+      var t = tiers[i], tu = Number(t.cong_suat_tu), den = tierDen(t);
+      if (!(c >= tu && c < den)) continue;
+      var them = Number(t.them_moi_buoc || 0), buoc = Number(t.moi_buoc_m3 || 0), steps = 0;
+      if (them > 0 && buoc > 0) steps = t.lam_tron === 'len' ? Math.ceil((c - tu) / buoc) : Math.floor((c - tu) / buoc);
+      var tong = Number(t.so_mau_goi_y) + them * steps;
+      var be = t.so_mau_be === undefined || t.so_mau_be === null || t.so_mau_be === '' ? Math.min(1, Number(t.so_mau_goi_y)) : Number(t.so_mau_be);
+      return { tong: tong, be: be, mang: tong - be, cuoi: t.mang_vao_cuoi ? tong - be : 0 };
     }
     return null;
   }
 
+  /** Tổng số mẫu một cơ sở (tương thích SPEC-007). */
+  function suggestQuotaFromTiers(capacity, tiers) { var q = facilityQuota(capacity, tiers); return q ? q.tong : null; }
+
   /**
-   * Gộp theo đơn vị: tổng công suất, số cơ sở, và (nếu có bảng bậc) tổng mẫu gợi ý = tổng số mẫu từng cơ sở (SPEC-007 quyết định 2).
-   * stations: [{unit_code, cong_suat}]. Dòng chưa gán đơn vị bị bỏ qua. goi_y = null khi chưa có bảng bậc hợp lệ;
-   * thieu_bac = số cơ sở không rơi vào bậc nào (goi_y chỉ cộng các cơ sở có bậc).
+   * Gộp theo đơn vị (SPEC-007 quyết định 2): tổng công suất, số cơ sở, và nếu có bảng bậc hợp lệ thì tổng mẫu gợi ý = tổng số mẫu từng cơ sở,
+   * tách be (mẫu bể = Đầu), mang (mẫu hộ dân), cuoi (mạng của cơ sở bậc nhỏ). stations: [{unit_code, cong_suat}]; dòng chưa gán đơn vị bị bỏ qua.
+   * goi_y/be/mang/cuoi = null khi chưa có bảng bậc hợp lệ; thieu_bac = số cơ sở không rơi vào bậc nào (không được cộng).
    */
   function aggregateByUnit(stations, tiers) {
     var out = {}, haveTiers = !!(tiers && tiers.length) && validateTiers(tiers).length === 0;
     (stations || []).forEach(function (s) {
       if (!s || !s.unit_code) return;
-      var u = out[s.unit_code] = out[s.unit_code] || { so_co_so: 0, tong_cong_suat: 0, goi_y: haveTiers ? 0 : null, thieu_bac: 0 };
+      var u = out[s.unit_code] = out[s.unit_code] || { so_co_so: 0, tong_cong_suat: 0, goi_y: haveTiers ? 0 : null, be: haveTiers ? 0 : null, mang: haveTiers ? 0 : null, cuoi: haveTiers ? 0 : null, thieu_bac: 0 };
       u.so_co_so++;
       var c = Number(s.cong_suat);
       if (isFinite(c) && c > 0) u.tong_cong_suat += c;
-      if (haveTiers) { var g = suggestQuotaFromTiers(s.cong_suat, tiers); if (g === null) u.thieu_bac++; else u.goi_y += g; }
+      if (haveTiers) { var g = facilityQuota(s.cong_suat, tiers); if (g === null) u.thieu_bac++; else { u.goi_y += g.tong; u.be += g.be; u.mang += g.mang; u.cuoi += g.cuoi; } }
     });
     return out;
+  }
+
+  /**
+   * Định mức đề xuất tự động (SPEC-008): dòng giống sampling_quota_config cho đơn vị có cơ sở và có gợi ý > 0.
+   * min_dau = số mẫu bể, min_cuoi = mẫu mạng bậc nhỏ, min_giua = 0 (phần mạng còn lại chọn theo R). Trả thêm:
+   * zero = đơn vị không có cơ sở nào (vùng phân phối, admin tự nhập), thieu_bac = đơn vị có cơ sở không rơi vào bậc nào (không sinh dòng).
+   */
+  function buildSuggestedQuota(units, agg, nguon) {
+    var rows = [], zero = [], thieu = [];
+    (units || []).forEach(function (u) {
+      var g = agg && agg[u.unit_code];
+      if (!g || !g.so_co_so) { zero.push(u.unit_code); return; }
+      if (g.thieu_bac) { thieu.push(u.unit_code); return; } // tổng mẫu thiếu thì KHÔNG điền sẵn: admin phải tự nhập định mức khu vực
+      if (g.goi_y === null || !(g.goi_y > 0)) return;
+      rows.push({ unit_code: u.unit_code, tong_mau_dinh_muc: g.goi_y, min_dau: g.be, min_giua: 0, min_cuoi: g.cuoi,
+        cong_suat_m3_ngay: g.tong_cong_suat, nguon_dieu_khoan: nguon || null });
+    });
+    return { rows: rows, zero: zero, thieu_bac: thieu };
   }
 
   // ---------------- phân loại đầu / giữa / cuối ----------------
@@ -612,5 +663,8 @@
     validateTiers: validateTiers,
     suggestQuotaFromTiers: suggestQuotaFromTiers,
     aggregateByUnit: aggregateByUnit,
+    selectTiersForYear: selectTiersForYear,
+    facilityQuota: facilityQuota,
+    buildSuggestedQuota: buildSuggestedQuota,
   };
 });

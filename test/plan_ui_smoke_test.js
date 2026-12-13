@@ -58,7 +58,7 @@ const supabaseClient = {
 };
 const noop = () => ({ addTo: () => noop(), bindPopup: () => noop(), setView: () => noop(), removeLayer() {}, invalidateSize() {}, fitBounds() {}, getLayers: () => [], getBounds: () => ({ isValid: () => false }) });
 const L = { map: noop, tileLayer: noop, layerGroup: noop, circleMarker: noop, featureGroup: noop };
-async function fetchAllRows(t, s, f) { const q = query(t); if (typeof f === 'function') f(q); const { data } = await new Promise((r) => q.range(0, 999).then(r)); return data; }
+async function fetchAllRows(t, s, f) { if (failTables[t]) throw new Error(failTables[t]); const q = query(t); if (typeof f === 'function') f(q); const { data } = await new Promise((r) => q.range(0, 999).then(r)); return data; }
 
 const sandbox = {
   document, supabaseClient, L, ScoringCore, PlannerCore, fetchAllRows, console,
@@ -284,22 +284,6 @@ async function t(name, fn) { try { await fn(); pass++; console.log('  ✓ ' + na
     assert.strictEqual(up[2][1].cong_suat_den, null); assert.strictEqual(up[2][0].nam_ke_hoach, 2027);
     assert.ok(calls.some((c) => c[0] === 'delete' && c[1] === 'sampling_capacity_tiers'));
   });
-  await t('SPEC-007: bảng định mức hiện tổng công suất, số cơ sở, gợi ý; nút điền chỉ điền ô trống và không ghi DB', async () => {
-    tables.sampling_capacity_tiers = [{ nam_ke_hoach: 2027, cong_suat_tu: 0, cong_suat_den: 1000, so_mau_goi_y: 2 }, { nam_ke_hoach: 2027, cong_suat_tu: 1000, cong_suat_den: null, so_mau_goi_y: 5 }];
-    await W.openPlanModal(); calls.length = 0;
-    const h = el('plan-quota').innerHTML;
-    assert.ok(h.includes('Gợi ý tổng mẫu') && h.includes('Số cơ sở đã nạp'));
-    // u1: c3 (3000) => 5 mẫu; u2: c2 (20000) => 5 mẫu
-    const mk = (u, k, v) => ({ dataset: { u, k }, value: v || '', classList: { add() { this.on = true; }, on: false } });
-    const ins = [mk('u1', 'tong_mau_dinh_muc'), mk('u1', 'cong_suat_m3_ngay'), mk('u2', 'tong_mau_dinh_muc', '9'), mk('u2', 'cong_suat_m3_ngay')];
-    el('plan-quota').querySelectorAll = () => ins;
-    W.planFillQuotaFromStations();
-    assert.strictEqual(ins[0].value, 5); assert.strictEqual(ins[1].value, 3000); assert.strictEqual(ins[2].value, '9', 'không ghi đè ô đã nhập'); assert.strictEqual(ins[3].value, 20000);
-    assert.ok(ins[0].classList.on);
-    assert.ok(!calls.some((c) => c[0] === 'upsert' || c[0] === 'insert'), 'chỉ điền sẵn, không ghi DB');
-    el('plan-quota').querySelectorAll = () => [];
-  });
-
   // ---------- SPEC-007: các lỗi do review chéo ----------
   await t('SPEC-007 review: lưu trạm không làm mất ô định mức đang nhập dở và bản nháp bảng bậc', async () => {
     await W.openPlanModal(); await W.loadCsccnPreview();
@@ -311,18 +295,6 @@ async function t(name, fn) { try { await fn(); pass++; console.log('  ✓ ' + na
     assert.strictEqual(fresh.value, '123', 'ô đang nhập phải được giữ lại sau khi dựng lại bảng');
     W.planTierAdd(); // vẽ lại từ bản nháp hiện có
     assert.ok(el('plan-tiers').innerHTML.includes('value="7"'), 'bản nháp bảng bậc (từ=7) không được bị thay bằng dữ liệu đã lưu');
-    el('plan-quota').querySelectorAll = () => [];
-  });
-  await t('SPEC-007 review: đơn vị có cơ sở không rơi vào bậc nào thì KHÔNG điền gợi ý tổng mẫu (công suất vẫn điền)', async () => {
-    tables.sampling_capacity_tiers = [{ nam_ke_hoach: 2027, cong_suat_tu: 1000, cong_suat_den: null, so_mau_goi_y: 5 }];
-    tables.water_source_stations = [{ id: 1, csccn_id: 'c3', unit_code: 'u1', cong_suat_m3_ngay: 3000 }, { id: 2, csccn_id: 'c1', unit_code: 'u1', cong_suat_m3_ngay: 500 }];
-    await W.openPlanModal(); calls.length = 0;
-    const mk = (u, k) => ({ dataset: { u, k }, value: '', classList: { add() {} } });
-    const ins = [mk('u1', 'tong_mau_dinh_muc'), mk('u1', 'cong_suat_m3_ngay')];
-    el('plan-quota').querySelectorAll = () => ins;
-    W.planFillQuotaFromStations();
-    assert.strictEqual(ins[0].value, '', 'thiếu bậc cho 1 cơ sở => không điền tổng mẫu thiếu'); assert.strictEqual(ins[1].value, 3500);
-    assert.ok(el('plan-quota').innerHTML.includes('thiếu bậc cho 1 cơ sở'));
     el('plan-quota').querySelectorAll = () => [];
   });
   await t('SPEC-007 review: chưa áp migration mới thì vẫn mở được Module 6 và hiện hướng dẫn đúng migration', async () => {
@@ -349,6 +321,126 @@ async function t(name, fn) { try { await fn(); pass++; console.log('  ✓ ' + na
     await W.openPlanModal();
     assert.ok(el('plan-status').innerHTML.includes('Failed to fetch'), el('plan-status').innerHTML);
     delete failTables.sampling_capacity_tiers;
+  });
+const PL2 = [
+  { nam_ke_hoach: 2026, cong_suat_tu: 0, cong_suat_den: 1000, so_mau_goi_y: 2, so_mau_be: 1, moi_buoc_m3: null, them_moi_buoc: 0, lam_tron: 'xuong', mang_vao_cuoi: true },
+  { nam_ke_hoach: 2026, cong_suat_tu: 1000, cong_suat_den: 15000, so_mau_goi_y: 3, so_mau_be: 1, moi_buoc_m3: null, them_moi_buoc: 0, lam_tron: 'xuong', mang_vao_cuoi: false },
+  { nam_ke_hoach: 2026, cong_suat_tu: 15000, cong_suat_den: 30000, so_mau_goi_y: 4, so_mau_be: 1, moi_buoc_m3: null, them_moi_buoc: 0, lam_tron: 'xuong', mang_vao_cuoi: false },
+  { nam_ke_hoach: 2026, cong_suat_tu: 30000, cong_suat_den: null, so_mau_goi_y: 4, so_mau_be: 1, moi_buoc_m3: 15000, them_moi_buoc: 1, lam_tron: 'xuong', mang_vao_cuoi: false },
+];
+
+  // ---------- SPEC-008 ----------
+  const savedQuota = tables.sampling_quota_config;
+  await t('SPEC-008: mở Module 6 tự đề xuất định mức từ v_csccn, tô màu, tách bể/mạng, nêu khu vực 0 cơ sở và cơ sở chưa tính', async () => {
+    tables.sampling_quota_config = []; tables.sampling_capacity_tiers = PL2; tables.water_source_stations = [];
+    tables.water_units.push({ unit_code: 'u3', ten_don_vi: 'Khu 3 phân phối' });
+    calls.length = 0; toasts.length = 0;
+    await W.openPlanModal();
+    const h = el('plan-quota').innerHTML, st = el('plan-quota-status').innerHTML;
+    assert.ok(h.includes('plan-suggested'), 'ô đề xuất phải tô màu');
+    assert.ok(h.includes('Khu vực cấp nước'), 'nhãn đổi thành Khu vực cấp nước');
+    assert.ok(h.includes('0 trạm nguồn (vùng phân phối)'), 'khu vực không có cơ sở phải được nêu');
+    assert.ok(h.includes('Bể (Đầu) 1 + hộ dân (mạng) 1 = <b>2</b>'), h.slice(0, 600)); // u1: 1 cơ sở 500 m3
+    assert.ok(h.includes('Bể (Đầu) 2 + hộ dân (mạng) 4 = <b>6</b>') && h.includes('thiếu bậc cho 1 cơ sở'), 'u2: 20000 (4) + 800 (2) + 1 cơ sở không có công suất');
+    assert.ok(st.includes('Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024 (chưa lưu cấu hình riêng)'), st);
+    assert.ok(st.includes('2 cơ sở chưa tính'), 'c3 (ngoài danh mục) + c5 (tọa độ lỗi): ' + st);
+    assert.ok(!calls.some((c) => c[0] === 'upsert' || c[0] === 'insert'), 'đề xuất tự động không được ghi DB');
+  });
+  await t('SPEC-008: cơ sở đã lưu với đơn vị admin chọn thì đề xuất theo đơn vị đã lưu, không theo ghép tự động', async () => {
+    tables.sampling_quota_config = []; tables.water_source_stations = [{ id: 1, csccn_id: 'c2', unit_code: 'u1', station_name: 'x', lat: 10.9, lng: 106.8, cong_suat_m3_ngay: 20000 }];
+    await W.openPlanModal();
+    const h = el('plan-quota').innerHTML;
+    assert.ok(h.indexOf('= <b>6</b>') > -1 && h.indexOf('= <b>6</b>') < h.indexOf('= <b>2</b>'), 'u1 (hàng trước) phải nhận cả c2: ' + h.replace(/<[^>]+>/g, ' ').slice(0, 300));
+    tables.water_source_stations = []; tables.sampling_quota_config = savedQuota;
+  });
+  await t('SPEC-008: chưa lưu định mức thì kế hoạch chạy bằng đề xuất, có biểu ngữ và ghi nguồn + bộ bậc vào bằng chứng', async () => {
+    tables.sampling_quota_config = []; el('plan-mode').value = 'A'; await W.openPlanModal(); calls.length = 0;
+    await W.runPlan();
+    const r = el('plan-result').innerHTML;
+    assert.ok(r.includes('Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024 (chưa lưu cấu hình riêng)'), el('plan-status').innerHTML + ' | ' + r.slice(0, 300));
+    assert.ok(r.includes('u3'), 'cảnh báo khu vực không có cơ sở phải nêu mã u3');
+    await W.savePlanRun();
+    const ins = calls.find((c) => c[0] === 'insert' && c[1] === 'sampling_plans');
+    assert.strictEqual(ins[2].tham_so.dinh_muc_nguon, 'de_xuat_tu_dong');
+    assert.strictEqual(ins[2].tham_so.bac_cong_suat.length, 4);
+    assert.deepStrictEqual(ins[2].tham_so.dinh_muc.map((q) => q.unit_code).sort(), ['u1'], 'u2 có cơ sở thiếu công suất => không tự điền, phải nhập tay');
+    assert.ok(r.includes('không rơi vào bậc công suất nào') && r.includes('u2'));
+    assert.ok(ins[2].tham_so.bac_cong_suat.every((b) => 'mang_vao_cuoi' in b && b.hieu_luc_tu === 2026), 'bằng chứng phải ghi cờ mang_vao_cuoi và năm hiệu lực');
+  });
+  await t('SPEC-008: đã có định mức lưu thì dùng định mức lưu, không biểu ngữ', async () => {
+    tables.sampling_quota_config = savedQuota; el('plan-mode').value = 'A'; await W.openPlanModal(); calls.length = 0;
+    await W.runPlan(); await W.savePlanRun();
+    assert.ok(!el('plan-result').innerHTML.includes('Đang dùng định mức đề xuất tự động'));
+    const ins = calls.find((c) => c[0] === 'insert' && c[1] === 'sampling_plans');
+    assert.strictEqual(ins[2].tham_so.dinh_muc_nguon, 'da_luu');
+    assert.ok(!el('plan-quota').innerHTML.includes('plan-suggested'), 'định mức đã lưu thắng đề xuất: không tô màu');
+    assert.ok(!el('plan-quota-status').innerHTML.includes('Đang dùng định mức đề xuất tự động'));
+  });
+  await t('SPEC-008: tải v_csccn lỗi và chưa có định mức lưu thì KHÔNG chạy bằng đề xuất rỗng', async () => {
+    tables.sampling_quota_config = []; failTables.v_csccn = 'Failed to fetch';
+    await W.openPlanModal(); calls.length = 0; toasts.length = 0; el('plan-status').innerHTML = '';
+    await W.runPlan();
+    assert.ok(el('plan-status').innerHTML.includes('không đọc được v_csccn') || toasts.some((m) => m.includes('không đọc được v_csccn')), el('plan-status').innerHTML + JSON.stringify(toasts));
+    assert.ok(!calls.some((c) => c[0] === 'rpc'), 'không được làm giàu thuộc tính khi đã biết không chạy được');
+    assert.ok(el('plan-quota-status').innerHTML.includes('Không đọc được v_csccn'));
+    delete failTables.v_csccn; tables.sampling_quota_config = savedQuota;
+  });
+  await t('SPEC-008 review: khu vực thiếu bậc không tô sẵn; có định mức lưu một phần thì không tô đề xuất cho khu vực chưa lưu; liệt kê cơ sở chưa tính', async () => {
+    tables.sampling_quota_config = []; await W.openPlanModal();
+    let h = el('plan-quota').innerHTML;
+    const u2row = h.slice(h.indexOf('Đơn vị 2'), h.indexOf('Khu 3 phân phối'));
+    assert.ok(!u2row.includes('plan-suggested') && u2row.includes('thiếu bậc cho 1 cơ sở'), 'u2 thiếu bậc: hiện cảnh báo, không điền sẵn');
+    const um = el('plan-unmatched').innerHTML;
+    assert.ok(um.includes('Cơ sở Bình Dương') && um.includes('Xã Bình Cơ') && um.includes('Tọa độ lỗi') && um.includes('tọa độ lỗi'), um);
+    const c6 = tables.v_csccn[5].capacity; tables.v_csccn[5].capacity = 100; // u2 không còn thiếu bậc => u2 có đề xuất
+    tables.sampling_quota_config = []; await W.openPlanModal();
+    assert.ok(el('plan-quota').innerHTML.includes('plan-suggested'), 'đối chứng: chưa lưu gì thì u1, u2 được tô đề xuất');
+    tables.sampling_quota_config = [savedQuota[0]]; await W.openPlanModal(); // chỉ u1 đã lưu
+    h = el('plan-quota').innerHTML;
+    assert.ok(!h.includes('plan-suggested'), 'đã lưu một phần thì kế hoạch chỉ dùng định mức lưu: không tô đề xuất cho khu vực chưa lưu');
+    tables.v_csccn[5].capacity = c6; tables.sampling_quota_config = [];
+  });
+  await t('SPEC-008 review: sau khi đổi bảng bậc, ô còn nguyên màu đề xuất KHÔNG được chép lại giá trị cũ', async () => {
+    tables.sampling_quota_config = []; await W.openPlanModal(); await W.loadCsccnPreview();
+    let n = 0; const stale = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '2', classList: { contains: () => true } }, edited = { dataset: { u: 'u1', k: 'min_dau' }, value: '9', classList: { contains: () => false } };
+    const fresh = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '' }, fresh2 = { dataset: { u: 'u1', k: 'min_dau' }, value: '' };
+    el('plan-quota').querySelectorAll = () => (++n % 2 === 1 ? [stale, edited] : [fresh, fresh2]);
+    await W.saveCsccnStations();
+    assert.strictEqual(fresh.value, '', 'ô đề xuất chưa sửa phải lấy lại từ đề xuất mới'); assert.strictEqual(fresh2.value, '9', 'ô admin đã sửa phải được giữ');
+    el('plan-quota').querySelectorAll = () => [];
+  });
+  await t('SPEC-008 review: bảng bậc chưa có cột SPEC-008 (chưa áp migration) thì KHÔNG tính/chạy đề xuất bằng cấu hình cũ', async () => {
+    tables.sampling_quota_config = []; tables.sampling_capacity_tiers = [{ nam_ke_hoach: 2026, cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: 2 }];
+    await W.openPlanModal(); calls.length = 0; toasts.length = 0; el('plan-status').innerHTML = '';
+    assert.ok(el('plan-quota-status').innerHTML.includes('capacity_tiers_seed_20261214.sql'), el('plan-quota-status').innerHTML);
+    await W.runPlan();
+    assert.ok(!calls.some((c) => c[0] === 'rpc'));
+    assert.ok((el('plan-status').innerHTML + JSON.stringify(toasts)).includes('capacity_tiers_seed_20261214.sql'), el('plan-status').innerHTML);
+    tables.sampling_capacity_tiers = PL2; tables.sampling_quota_config = savedQuota;
+  });
+  await t('SPEC-008 review: ô trống cũ không ghi đè đề xuất mới; nguồn điều khoản lấy từ bộ bậc đang áp dụng, không ghi cứng Phụ lục II', async () => {
+    tables.sampling_quota_config = []; tables.sampling_capacity_tiers = PL2.map((r) => Object.assign({}, r, { nguon_dieu_khoan: 'Quy định nội bộ X' }));
+    await W.openPlanModal(); await W.loadCsccnPreview();
+    let n = 0; const blank = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '', classList: { contains: () => false } }, fresh = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '3' };
+    el('plan-quota').querySelectorAll = () => (++n % 2 === 1 ? [blank] : [fresh]);
+    await W.saveCsccnStations();
+    assert.strictEqual(fresh.value, '3', 'ô trống cũ không được ghi đè đề xuất mới');
+    el('plan-quota').querySelectorAll = () => [];
+    const h = el('plan-quota').innerHTML;
+    assert.ok(h.includes('Quy định nội bộ X') && !h.includes('Phụ lục II – Tiêu chí'), 'nguồn lấy từ bộ bậc: ' + h.slice(h.indexOf('nguon_dieu_khoan') - 40, h.indexOf('nguon_dieu_khoan') + 200));
+    tables.sampling_capacity_tiers = PL2; tables.sampling_quota_config = savedQuota;
+  });
+  await t('SPEC-008: bảng bậc hiện cột bể/bước/làm tròn, nêu năm hiệu lực và lưu đủ cột mới', async () => {
+    tables.sampling_capacity_tiers = PL2; await W.openPlanModal(); calls.length = 0; toasts.length = 0;
+    const h = el('plan-tiers').innerHTML;
+    assert.ok(h.includes('hiệu lực từ năm <b>2026</b>') && h.includes('tạo/ghi đè bộ bậc hiệu lực từ năm <b>2027</b>'), h.slice(0, 300));
+    assert.ok(h.includes('Trong đó mẫu bể') && h.includes('Làm tròn bước'));
+    await W.savePlanTiers();
+    const up = calls.find((c) => c[0] === 'upsert' && c[1] === 'sampling_capacity_tiers');
+    assert.ok(up && up[2].length === 4 && up[2].every((r) => r.nam_ke_hoach === 2027), JSON.stringify(up && up[2]).slice(0, 200));
+    const top = up[2].find((r) => r.cong_suat_tu === 30000);
+    assert.strictEqual(top.moi_buoc_m3, 15000); assert.strictEqual(top.them_moi_buoc, 1); assert.strictEqual(top.lam_tron, 'xuong'); assert.strictEqual(top.so_mau_be, 1);
+    assert.strictEqual(up[2].find((r) => r.cong_suat_tu === 0).mang_vao_cuoi, true);
   });
   console.log('\n' + (fail === 0 ? '✅ TẤT CẢ ĐẠT' : '❌ CÓ LỖI') + ` — ${pass} đạt, ${fail} lỗi`);
   process.exit(fail === 0 ? 0 : 1);

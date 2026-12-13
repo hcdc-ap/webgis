@@ -502,14 +502,14 @@ t('validateTiers: bắt chồng lấn, đến<=từ, từ âm, số mẫu âm/th
   assert.ok(P.validateTiers([{ cong_suat_tu: 0, cong_suat_den: 1000, so_mau_goi_y: 1 }, { cong_suat_tu: 999, cong_suat_den: null, so_mau_goi_y: 1 }]).length === 1);
   assert.ok(P.validateTiers([{ cong_suat_tu: 5, cong_suat_den: 5, so_mau_goi_y: 1 }]).length === 1);
   assert.ok(P.validateTiers([{ cong_suat_tu: -1, cong_suat_den: null, so_mau_goi_y: 1 }]).length === 1);
-  assert.ok(P.validateTiers([{ cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: -1 }]).length === 1);
+  assert.ok(P.validateTiers([{ cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: -1 }]).length >= 1);
   assert.ok(P.validateTiers([{ cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: 1.5 }]).length === 1);
 });
 t('gộp theo đơn vị: áp bậc từng cơ sở rồi cộng (không áp trên tổng công suất)', () => {
   const st = [{ unit_code: 'u1', cong_suat: 500 }, { unit_code: 'u1', cong_suat: 500 }, { unit_code: 'u1', cong_suat: 20000 }, { unit_code: 'u2', cong_suat: 1000 }, { unit_code: null, cong_suat: 9 }];
   const g = P.aggregateByUnit(st, TIERS);
-  assert.deepStrictEqual(g.u1, { so_co_so: 3, tong_cong_suat: 21000, goi_y: 2 + 2 + 6, thieu_bac: 0 });
-  assert.deepStrictEqual(g.u2, { so_co_so: 1, tong_cong_suat: 1000, goi_y: 3, thieu_bac: 0 });
+  assert.deepStrictEqual(g.u1, { so_co_so: 3, tong_cong_suat: 21000, goi_y: 2 + 2 + 6, be: 3, mang: 7, cuoi: 0, thieu_bac: 0 });
+  assert.deepStrictEqual(g.u2, { so_co_so: 1, tong_cong_suat: 1000, goi_y: 3, be: 1, mang: 2, cuoi: 0, thieu_bac: 0 });
   assert.strictEqual(Object.keys(g).length, 2);
 });
 t('gộp theo đơn vị: chưa có bảng bậc => goi_y null; cơ sở công suất rác đếm thiếu bậc, không làm hỏng tổng', () => {
@@ -517,7 +517,76 @@ t('gộp theo đơn vị: chưa có bảng bậc => goi_y null; cơ sở công s
   assert.strictEqual(P.aggregateByUnit(st, []).u1.goi_y, null);
   assert.strictEqual(P.aggregateByUnit(st, [{ cong_suat_tu: 0, cong_suat_den: 100, so_mau_goi_y: 1 }, { cong_suat_tu: 50, cong_suat_den: null, so_mau_goi_y: 1 }]).u1.goi_y, null, 'bảng lỗi => không gợi ý');
   const g = P.aggregateByUnit(st, TIERS).u1;
-  assert.deepStrictEqual(g, { so_co_so: 2, tong_cong_suat: 500, goi_y: 2, thieu_bac: 1 });
+  assert.deepStrictEqual(g, { so_co_so: 2, tong_cong_suat: 500, goi_y: 2, be: 1, mang: 1, cuoi: 0, thieu_bac: 1 });
+});
+
+// ---------- SPEC-008: Phụ lục II TT 52/2024, bể/mạng/Cuối, định mức đề xuất ----------
+const PL2 = [
+  { nam_ke_hoach: 2026, cong_suat_tu: 0, cong_suat_den: 1000, so_mau_goi_y: 2, so_mau_be: 1, moi_buoc_m3: null, them_moi_buoc: 0, lam_tron: 'xuong', mang_vao_cuoi: true },
+  { nam_ke_hoach: 2026, cong_suat_tu: 1000, cong_suat_den: 15000, so_mau_goi_y: 3, so_mau_be: 1, moi_buoc_m3: null, them_moi_buoc: 0, lam_tron: 'xuong', mang_vao_cuoi: false },
+  { nam_ke_hoach: 2026, cong_suat_tu: 15000, cong_suat_den: 30000, so_mau_goi_y: 4, so_mau_be: 1, moi_buoc_m3: null, them_moi_buoc: 0, lam_tron: 'xuong', mang_vao_cuoi: false },
+  { nam_ke_hoach: 2026, cong_suat_tu: 30000, cong_suat_den: null, so_mau_goi_y: 4, so_mau_be: 1, moi_buoc_m3: 15000, them_moi_buoc: 1, lam_tron: 'xuong', mang_vao_cuoi: false },
+];
+t('Phụ lục II: tổng mẫu tại các mốc biên (đúng công thức 4 + floor((c-30000)/15000))', () => {
+  const exp = [[0.5, 2], [999.99, 2], [1000, 3], [14999, 3], [15000, 4], [29999, 4], [30000, 4], [44999, 4], [45000, 5], [59999, 5], [60000, 6], [300000, 22], [700000, 48]];
+  exp.forEach(([c, n]) => assert.strictEqual(P.suggestQuotaFromTiers(c, PL2), n, 'công suất ' + c));
+});
+t('Phụ lục II: làm tròn lên chỉ đổi khi không chia hết bước', () => {
+  const up = PL2.map((r) => Object.assign({}, r, { lam_tron: 'len' }));
+  assert.strictEqual(P.suggestQuotaFromTiers(30000, up), 4);
+  assert.strictEqual(P.suggestQuotaFromTiers(44999, up), 5);
+  assert.strictEqual(P.suggestQuotaFromTiers(45000, up), 5);
+  assert.strictEqual(P.suggestQuotaFromTiers(45001, up), 6);
+});
+t('tách bể / mạng / Cuối: bể mỗi cơ sở 1, mạng còn lại; chỉ bậc đánh dấu mang_vao_cuoi vào Cuối', () => {
+  assert.deepStrictEqual(P.facilityQuota(500, PL2), { tong: 2, be: 1, mang: 1, cuoi: 1 });
+  assert.deepStrictEqual(P.facilityQuota(5000, PL2), { tong: 3, be: 1, mang: 2, cuoi: 0 });
+  assert.deepStrictEqual(P.facilityQuota(60000, PL2), { tong: 6, be: 1, mang: 5, cuoi: 0 });
+  assert.strictEqual(P.facilityQuota(null, PL2), null);
+  assert.strictEqual(P.facilityQuota(500, []), null);
+});
+t('validateTiers: cột mới (bể > tổng, thêm mẫu thiếu bước, bước ≤ 0, làm tròn lạ) bị chặn; bộ Phụ lục II hợp lệ', () => {
+  assert.deepStrictEqual(P.validateTiers(PL2), []);
+  const bad = (o) => P.validateTiers([Object.assign({ cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: 4, so_mau_be: 1 }, o)]).length >= 1;
+  assert.ok(bad({ so_mau_be: 5 })); assert.ok(bad({ so_mau_be: -1 })); assert.ok(bad({ them_moi_buoc: 1 }));
+  assert.ok(bad({ them_moi_buoc: 1, moi_buoc_m3: 0 })); assert.ok(bad({ them_moi_buoc: 1.5, moi_buoc_m3: 100 })); assert.ok(bad({ lam_tron: 'xyz' }));
+});
+t('selectTiersForYear: năm hiệu lực lớn nhất <= năm kế hoạch; trước mọi bộ thì rỗng', () => {
+  const rows = [{ nam_ke_hoach: 2026, cong_suat_tu: 0 }, { nam_ke_hoach: 2026, cong_suat_tu: 1000 }, { nam_ke_hoach: 2029, cong_suat_tu: 0 }];
+  assert.strictEqual(P.selectTiersForYear(rows, 2027).length, 2);
+  assert.strictEqual(P.selectTiersForYear(rows, 2029).length, 1);
+  assert.strictEqual(P.selectTiersForYear(rows, 2035).length, 1);
+  assert.deepStrictEqual(P.selectTiersForYear(rows, 2025), []);
+  assert.deepStrictEqual(P.selectTiersForYear(null, 2027), []);
+});
+t('định mức đề xuất: dòng cho đơn vị có cơ sở (min_dau = số bể, min_cuoi = mạng bậc nhỏ), đơn vị 0 cơ sở nằm ở zero', () => {
+  const units = [{ unit_code: 'a' }, { unit_code: 'b' }, { unit_code: 'c' }];
+  const agg = P.aggregateByUnit([{ unit_code: 'a', cong_suat: 500 }, { unit_code: 'a', cong_suat: 5000 }, { unit_code: 'a', cong_suat: 700000 }, { unit_code: 'b', cong_suat: 'x' }], PL2);
+  const r = P.buildSuggestedQuota(units, agg, 'Phụ lục II');
+  assert.deepStrictEqual(r.zero, ['c']);
+  assert.deepStrictEqual(r.thieu_bac, ['b']);
+  assert.strictEqual(r.rows.length, 1);
+  assert.deepStrictEqual(r.rows[0], { unit_code: 'a', tong_mau_dinh_muc: 2 + 3 + 48, min_dau: 3, min_giua: 0, min_cuoi: 1, cong_suat_m3_ngay: 705500, nguon_dieu_khoan: 'Phụ lục II' });
+  assert.ok(r.rows[0].min_dau + r.rows[0].min_giua + r.rows[0].min_cuoi <= r.rows[0].tong_mau_dinh_muc);
+});
+t('định mức đề xuất: min_dau là TỔNG mẫu bể (không phải số cơ sở) khi bậc có nhiều mẫu bể', () => {
+  const tiers = [{ cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: 5, so_mau_be: 2, mang_vao_cuoi: false }];
+  const r = P.buildSuggestedQuota([{ unit_code: 'a' }], P.aggregateByUnit([{ unit_code: 'a', cong_suat: 10 }, { unit_code: 'a', cong_suat: 20 }], tiers), 'x');
+  assert.strictEqual(r.rows[0].tong_mau_dinh_muc, 10); assert.strictEqual(r.rows[0].min_dau, 4);
+});
+t('định mức đề xuất: khu vực có một cơ sở thiếu bậc/thiếu công suất thì KHÔNG sinh dòng (admin tự nhập)', () => {
+  const agg = P.aggregateByUnit([{ unit_code: 'a', cong_suat: 5000 }, { unit_code: 'a', cong_suat: null }], PL2);
+  assert.strictEqual(agg.a.goi_y, 3); assert.strictEqual(agg.a.thieu_bac, 1);
+  const r = P.buildSuggestedQuota([{ unit_code: 'a' }], agg, 'x');
+  assert.deepStrictEqual(r.rows, []); assert.deepStrictEqual(r.thieu_bac, ['a']);
+});
+t('bậc cũ có tổng mẫu 0: mặc định mẫu bể không vượt tổng (hợp lệ), không báo lỗi oan', () => {
+  assert.deepStrictEqual(P.validateTiers([{ cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: 0 }]), []);
+  assert.deepStrictEqual(P.facilityQuota(10, [{ cong_suat_tu: 0, cong_suat_den: null, so_mau_goi_y: 0 }]), { tong: 0, be: 0, mang: 0, cuoi: 0 });
+});
+t('định mức đề xuất: chưa có bảng bậc thì không sinh dòng nào', () => {
+  const r = P.buildSuggestedQuota([{ unit_code: 'a' }], P.aggregateByUnit([{ unit_code: 'a', cong_suat: 500 }], []), 'x');
+  assert.deepStrictEqual(r.rows, []);
 });
 
 console.log('\n' + (fail === 0 ? '✅ TẤT CẢ ĐẠT' : '❌ CÓ LỖI') + ` — ${pass} đạt, ${fail} lỗi`);
