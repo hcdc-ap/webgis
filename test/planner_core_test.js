@@ -1,0 +1,457 @@
+// =====================================================================
+// KIỂM THỬ planner-core.js — MODULE 6 (dữ liệu TỔNG HỢP, KHÔNG gọi DB/Supabase)
+// Chạy: node test/planner_core_test.js
+// =====================================================================
+const assert = require('node:assert');
+const ScoringCore = require('../scoring-core.js');
+const P = require('../planner-core.js');
+const zones = require('./fixtures/ward_zone.json');
+
+let pass = 0, fail = 0;
+function t(name, fn) {
+  try { fn(); pass++; console.log('  ✓ ' + name); }
+  catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + String(e.message).split('\n')[0]); }
+}
+
+// ---------- dữ liệu tổng hợp ----------
+function pt(code, lat, lng, unit, pos, R, extra) {
+  return Object.assign({ point_code: code, lat, lng, unit_code: unit, vi_tri_mang: pos, R,
+    do_tin_cay_toa_do: 'goc', khong_dat_nam_truoc: 0 }, extra || {});
+}
+// lưới ô ~1.1 km (0.01°): đủ xa nhau với d_min 500 m
+function grid(unit, n0, rows, cols, rFn, posFn, step) {
+  step = step || 0.01;
+  const out = [];
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const k = out.length;
+    out.push(pt(unit + '_' + String(k).padStart(3, '0'), 10.7 + i * step + n0 * 0.1, 106.6 + j * step, unit, posFn(k), rFn(k)));
+  }
+  return out;
+}
+const POS = ['Đầu', 'Giữa', 'Cuối'];
+const QUOTA = [
+  { unit_code: 'U1', tong_mau_dinh_muc: 6, min_dau: 1, min_giua: 1, min_cuoi: 1 },
+  { unit_code: 'U2', tong_mau_dinh_muc: 4, min_dau: 1, min_giua: 0, min_cuoi: 1 },
+];
+function pool() {
+  return grid('U1', 0, 4, 5, (k) => 0.05 + ((k * 37) % 20) / 25, (k) => POS[k % 3])
+    .concat(grid('U2', 1, 3, 4, (k) => 0.1 + ((k * 53) % 12) / 15, (k) => POS[k % 3]));
+}
+function shuffled(arr, seed) {
+  const a = arr.slice(); let s = seed;
+  for (let i = a.length - 1; i > 0; i--) { s = (s * 1103515245 + 12345) & 0x7fffffff; const j = s % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const sumR = (arr) => arr.reduce((s, p) => s + p.R, 0);
+
+// ---------- 1. Ánh xạ vùng cấp nước ----------
+console.log('1. Ánh xạ vùng cấp nước (fixture sinh từ water-supply-zones.ts)');
+t('168 phường, 22 vùng, mã 8 chữ số', () => {
+  assert.strictEqual(Object.keys(zones.primary).length, 168);
+  assert.strictEqual(zones.units.length, 22);
+  Object.keys(zones.primary).forEach((w) => assert.match(w, /^\d{8}$/));
+});
+t('mọi vùng chính/phối hợp thuộc danh sách vùng; phối hợp khác chính', () => {
+  const known = new Set(zones.units);
+  Object.entries(zones.primary).forEach(([w, u]) => assert.ok(known.has(u), w));
+  Object.entries(zones.secondary).forEach(([w, us]) => us.forEach((u) => {
+    assert.ok(known.has(u), w); assert.notStrictEqual(u, zones.primary[w], w);
+  }));
+});
+t('mỗi vùng có ít nhất 1 phường chính', () => {
+  const used = new Set(Object.values(zones.primary));
+  zones.units.forEach((u) => assert.ok(used.has(u), u));
+});
+t('phối hợp chỉ ở phường có vùng chính', () => {
+  Object.keys(zones.secondary).forEach((w) => assert.ok(zones.primary[w], w));
+});
+
+// ---------- 2. assignUnit ----------
+console.log('2. Gán đơn vị');
+const wMap = { primary: { '70101063': 'A', '70105069': 'B' }, secondary: { '70105069': ['A'] } };
+t('vùng chính + chuẩn hóa mã thiếu số 0', () => {
+  assert.deepStrictEqual(P.assignUnit('70101063', wMap).unit_code, 'A');
+  assert.strictEqual(P.assignUnit('1', { primary: { '00000001': 'Z' } }).unit_code, 'Z');
+  assert.strictEqual(P.assignUnit(1, { primary: { '00000001': 'Z' } }).unit_code, 'Z');
+});
+t('giáp ranh có cờ; chuyển sang vùng phối hợp; vùng lạ bị bỏ qua', () => {
+  const a = P.assignUnit('70105069', wMap);
+  assert.strictEqual(a.unit_code, 'B'); assert.ok(a.canh_bao.includes('giap_ranh'));
+  const b = P.assignUnit('70105069', wMap, { usePhoiHop: 'A' });
+  assert.strictEqual(b.unit_code, 'A'); assert.strictEqual(b.unit_nguon, 'phoi_hop');
+  assert.strictEqual(P.assignUnit('70105069', wMap, { usePhoiHop: 'X' }).unit_code, 'B');
+});
+t('tọa độ cấp phường/xã cảnh báo; thiếu phường => không đơn vị', () => {
+  assert.ok(P.assignUnit('70101063', wMap, { doTinCay: 'thap' }).canh_bao.includes('toa_do_phuong_xa'));
+  assert.strictEqual(P.assignUnit(null, wMap).unit_code, null);
+});
+
+// ---------- 3. Chấm R dùng ScoringCore, normParams cố định ----------
+console.log('3. Tương thích ScoringCore');
+const W = [{ ma_tieu_chi: 'KN02', w_toan_cuc: 0.6 }, { ma_tieu_chi: 'KN03', w_toan_cuc: 0.4 }];
+const NP = { KN03: { min: 0, max: 48, n: 100 } };
+t('R khớp ScoringCore và không đổi theo tập điểm', () => {
+  const a = { point_code: 'a', ap_luc_yeu: true, water_age_gio: 24 };
+  const direct = ScoringCore.computeRiskScoreForPoint(a, W, NP, { minCoverage: 0.5 }).R;
+  const s1 = P.scorePoints([a], W, NP, 0.5)[0].R;
+  const s2 = P.scorePoints([a, { point_code: 'b', ap_luc_yeu: false, water_age_gio: 400 }], W, NP, 0.5)[0].R;
+  assert.strictEqual(s1, direct); assert.strictEqual(s2, direct);
+  assert.ok(Math.abs(direct - (0.6 * 1 + 0.4 * 0.5)) < 1e-12);
+});
+t('độ phủ dưới ngưỡng => R null; giá trị ngoài min-max bị chặn [0,1]', () => {
+  assert.strictEqual(P.scorePoints([{ point_code: 'c', ap_luc_yeu: null, water_age_gio: 10 }], W, NP, 0.7)[0].R, null);
+  const hi = P.scorePoints([{ point_code: 'd', ap_luc_yeu: false, water_age_gio: 999 }], W, NP, 0.5)[0].R;
+  assert.ok(Math.abs(hi - 0.4) < 1e-12);
+});
+
+// ---------- 4. Phân loại đầu/giữa/cuối ----------
+console.log('4. Phân loại vị trí mạng');
+const ST = { U1: [{ lat: 10.7, lng: 106.6 }] };
+function ring(unit, n) { return Array.from({ length: n }, (_, k) => pt(unit + k, 10.7 + k * 0.01, 106.6, unit, null, 0.5)); }
+t('tam phân theo khoảng cách; nhãn nguồn', () => {
+  const out = P.classifyPositions(ring('U1', 9), ST);
+  assert.deepStrictEqual(out.map((p) => p.vi_tri_mang).slice(0, 3), ['Đầu', 'Đầu', 'Đầu']);
+  assert.strictEqual(out[8].vi_tri_mang, 'Cuối');
+  out.forEach((p) => assert.strictEqual(p.vi_tri_nguon, 'tam_phan_loai_khoang_cach'));
+  assert.ok(out.some((p) => p.vi_tri_mang === 'Giữa'));
+});
+t('đã khai báo thì giữ nguyên; dưới 6 điểm hoặc không có trạm => null', () => {
+  const d = [pt('x', 10.9, 106.6, 'U1', 'Đầu', 0.5)].concat(ring('U1', 8));
+  assert.strictEqual(P.classifyPositions(d, ST)[0].vi_tri_mang, 'Đầu');
+  assert.strictEqual(P.classifyPositions(d, ST)[0].vi_tri_nguon, 'khai_bao');
+  assert.strictEqual(P.classifyPositions(ring('U1', 5), ST)[0].vi_tri_mang, null);
+  assert.strictEqual(P.classifyPositions(ring('U2', 9), ST)[0].vi_tri_mang, null);
+});
+t('nhiều điểm cùng khoảng cách vẫn phân loại xác định', () => {
+  const same = Array.from({ length: 8 }, (_, k) => pt('s' + k, 10.8, 106.6 + k * 1e-9, 'U1', null, 0.5));
+  const a = P.classifyPositions(same, ST).map((p) => p.vi_tri_mang);
+  const b = P.classifyPositions(same.slice().reverse(), ST).reverse().map((p) => p.vi_tri_mang);
+  assert.deepStrictEqual(a, b);
+});
+
+// ---------- 4b. Kế thừa thuộc tính từ bộ nền ----------
+console.log('4b. Kế thừa thuộc tính bộ nền (dung sai, valid_year)');
+const M = 1 / 111320; // ~1 m theo vĩ độ
+const BASE = [
+  { point_code: 'B1', lat: 10.7, lng: 106.6, vi_tri_mang: 'Cuối', qua_be_chua: true, ap_luc_yeu: false, water_age_gio: 30, co_khieu_nai: true, tuoi_ong_nam: 10 },
+  { point_code: 'B2', lat: 10.8, lng: 106.6, vi_tri_mang: 'Giữa', qua_be_chua: false },
+];
+const newPt = (code, dLatM, extra) => Object.assign({ point_code: code, lat: 10.7 + dLatM * M, lng: 106.6, do_tin_cay_toa_do: 'goc' }, extra || {});
+t('trong dung sai: kế thừa trường ổn định, ghi nguồn; ngoài dung sai: không', () => {
+  const v = P.buildBaselineVersions(BASE, []);
+  const [a, b] = P.inheritAttributes([newPt('n1', 25), newPt('n2', 80)], v, 2027);
+  assert.strictEqual(a.vi_tri_mang, 'Cuối'); assert.strictEqual(a.qua_be_chua, true);
+  assert.strictEqual(a.vi_tri_nguon, 'ke_thua');
+  assert.strictEqual(a.ke_thua.tu, 'B1'); assert.ok(a.ke_thua.cach_m > 24 && a.ke_thua.cach_m < 26);
+  assert.strictEqual(b.ke_thua, null); assert.strictEqual(b.vi_tri_mang, undefined);
+});
+t('không kế thừa trường đổi theo thời gian (water_age, khiếu nại, tuổi ống)', () => {
+  const a = P.inheritAttributes([newPt('n1', 5)], P.buildBaselineVersions(BASE, []), 2027)[0];
+  ['water_age_gio', 'co_khieu_nai', 'tuoi_ong_nam'].forEach((f) => assert.strictEqual(a[f], undefined, f));
+});
+t('giá trị người dùng đã nhập luôn thắng, kể cả false', () => {
+  const a = P.inheritAttributes([newPt('n1', 5, { vi_tri_mang: 'Đầu', qua_be_chua: false })], P.buildBaselineVersions(BASE, []), 2027)[0];
+  assert.strictEqual(a.vi_tri_mang, 'Đầu'); assert.strictEqual(a.qua_be_chua, false);
+  assert.ok(!a.ke_thua.truong.includes('vi_tri_mang') && !a.ke_thua.truong.includes('qua_be_chua'));
+});
+t('dung sai bị chặn trong [30, 50] m', () => {
+  const v = P.buildBaselineVersions(BASE, []);
+  assert.ok(P.inheritAttributes([newPt('n', 45)], v, 2027, { toleranceM: 10 })[0].ke_thua === null);   // 10 -> 30
+  assert.ok(P.inheritAttributes([newPt('n', 45)], v, 2027, { toleranceM: 500 })[0].ke_thua !== null);  // 500 -> 50
+  assert.ok(P.inheritAttributes([newPt('n', 55)], v, 2027, { toleranceM: 500 })[0].ke_thua === null);
+});
+t('valid_year: dùng bản mới nhất có hiệu lực <= năm kế hoạch; bản cập nhật chỉ ghi đè trường không null', () => {
+  const v = P.buildBaselineVersions(BASE, [
+    { point_code: 'B1', valid_year: 2027, vi_tri_mang: 'Giữa', qua_be_chua: null },
+    { point_code: 'B1', valid_year: 2029, vi_tri_mang: 'Đầu' },
+  ]);
+  const at = (y) => P.inheritAttributes([newPt('n', 5)], v, y)[0];
+  assert.strictEqual(at(2026).vi_tri_mang, 'Cuối'); assert.strictEqual(at(2026).ke_thua.valid_year, 2025);
+  assert.strictEqual(at(2027).vi_tri_mang, 'Giữa'); assert.strictEqual(at(2027).qua_be_chua, true); // trường null giữ bản nền
+  assert.strictEqual(at(2028).ke_thua.valid_year, 2027);
+  assert.strictEqual(at(2029).vi_tri_mang, 'Đầu');
+});
+t('nhiều điểm nền trong dung sai: chọn gần nhất, xác định, có cảnh báo', () => {
+  const b = BASE.concat([{ point_code: 'B0', lat: 10.7 + 30 * M, lng: 106.6, vi_tri_mang: 'Đầu' }]);
+  const v = P.buildBaselineVersions(b, []);
+  const a = P.inheritAttributes([newPt('n', 10)], v, 2027)[0]; // cách B1 10 m, cách B0 20 m
+  assert.strictEqual(a.ke_thua.tu, 'B1'); assert.ok(a.ke_thua.canh_bao.includes('nhieu_diem_nen_trong_dung_sai'));
+  const a2 = P.inheritAttributes([newPt('n', 10)], v.slice().reverse(), 2027)[0];
+  assert.strictEqual(a2.ke_thua.tu, a.ke_thua.tu);
+  const eq = P.inheritAttributes([newPt('m', 15)], P.buildBaselineVersions([
+    { point_code: 'Z', lat: 10.7 + 30 * M, lng: 106.6, vi_tri_mang: 'Đầu' }, { point_code: 'A', lat: 10.7, lng: 106.6, vi_tri_mang: 'Cuối' }], []), 2027)[0];
+  assert.strictEqual(eq.ke_thua.tu, 'A'); // cách đều => point_code nhỏ hơn
+});
+t('tọa độ cấp phường/xã hoặc không tìm thấy: không kế thừa', () => {
+  const v = P.buildBaselineVersions(BASE, []);
+  assert.strictEqual(P.inheritAttributes([newPt('a', 1, { do_tin_cay_toa_do: 'thap' })], v, 2027)[0].ke_thua, null);
+  assert.strictEqual(P.inheritAttributes([newPt('a', 1, { do_tin_cay_toa_do: 'khong_tim_thay' })], v, 2027)[0].ke_thua, null);
+});
+t('bản cập nhật không có điểm nền thì bỏ qua; bản nền không bị sửa', () => {
+  const v = P.buildBaselineVersions(BASE, [{ point_code: 'KHONG_CO', valid_year: 2027, vi_tri_mang: 'Đầu' }]);
+  assert.strictEqual(v.length, 2); assert.strictEqual(BASE[0].valid_year, undefined);
+});
+t('kế thừa xong thì phân loại tạm không ghi đè vi_tri_mang đã kế thừa', () => {
+  const v = P.buildBaselineVersions(BASE, []);
+  const inh = P.inheritAttributes([newPt('n', 5, { unit_code: 'U1' })], v, 2027);
+  const out = P.classifyPositions(inh, { U1: [{ lat: 10.7, lng: 106.6 }] }, inh);
+  assert.strictEqual(out[0].vi_tri_mang, 'Cuối'); assert.strictEqual(out[0].vi_tri_nguon, 'ke_thua');
+});
+
+// ---------- 5. Ngưỡng ----------
+console.log('5. Ngưỡng đáp ứng');
+t('Youden / Q2 / Q3 và fallback', () => {
+  const rs = [0.1, 0.2, 0.3, 0.4, 0.5];
+  assert.deepStrictEqual(P.resolveThreshold('youden', rs, 0.37), { value: 0.37, source: 'youden', fallback: false });
+  const f = P.resolveThreshold('youden', rs, null);
+  assert.strictEqual(f.source, 'q2'); assert.strictEqual(f.fallback, true); assert.ok(Math.abs(f.value - 0.3) < 1e-12);
+  assert.ok(Math.abs(P.resolveThreshold('q3', rs, 0.37).value - 0.4) < 1e-12);
+  assert.strictEqual(P.resolveThreshold('q2', [], null), null);
+});
+t('số hoán đổi tối đa mặc định', () => {
+  assert.strictEqual(P.defaultMaxSwaps(2), 2); assert.strictEqual(P.defaultMaxSwaps(5), 3);
+  assert.strictEqual(P.defaultMaxSwaps(20), 4); assert.strictEqual(P.defaultMaxSwaps(168), 10);
+});
+
+// ---------- 6. Chế độ A ----------
+console.log('6. Chế độ A – đề xuất');
+const D_MIN = 500;
+t('đúng N, đúng N_i, đủ đầu-giữa-cuối, thỏa d_min', () => {
+  const r = P.proposePlanA(pool(), QUOTA, { dMinM: D_MIN });
+  assert.ok(r.ok, JSON.stringify(r.shortfalls));
+  assert.strictEqual(r.selected.length, 10);
+  assert.strictEqual(r.selected.filter((p) => p.unit_code === 'U1').length, 6);
+  const chk = P.checkPlan(r.selected, QUOTA, { dMinM: D_MIN });
+  assert.strictEqual(chk.hard, 0, JSON.stringify(chk.violations));
+});
+t('xác định: xáo trộn đầu vào cho cùng kết quả', () => {
+  const base = P.proposePlanA(pool(), QUOTA, { dMinM: D_MIN }).selected.map((p) => p.point_code);
+  [1, 2, 3, 4].forEach((s) => {
+    const o = P.proposePlanA(shuffled(pool(), s), shuffled(QUOTA, s), { dMinM: D_MIN }).selected.map((p) => p.point_code);
+    assert.deepStrictEqual(o, base);
+  });
+});
+t('điểm R null và toạ độ không tìm thấy không bao giờ được chọn', () => {
+  const p = pool();
+  p[0].R = null; p[1].do_tin_cay_toa_do = 'khong_tim_thay'; p[2].unit_code = null;
+  const ids = new Set(P.proposePlanA(p, QUOTA, { dMinM: D_MIN }).selected.map((x) => x.point_code));
+  [p[0], p[1], p[2]].forEach((x) => assert.ok(!ids.has(x.point_code)));
+});
+t('báo thiếu: không có ứng viên Cuối ở U2', () => {
+  const p = pool().filter((x) => !(x.unit_code === 'U2' && x.vi_tri_mang === 'Cuối'));
+  const r = P.proposePlanA(p, QUOTA, { dMinM: D_MIN });
+  assert.ok(!r.ok);
+  const s = r.shortfalls.find((x) => x.unit_code === 'U2' && x.vi_tri === 'Cuối');
+  assert.ok(s && s.ly_do === 'khong_co_ung_vien' && s.co === 0 && s.can === 1);
+});
+t('báo thiếu do khoảng cách: ứng viên Cuối quá gần điểm đã chọn', () => {
+  const p = [pt('a', 10.7, 106.6, 'U', 'Đầu', 0.9), pt('b', 10.7001, 106.6, 'U', 'Cuối', 0.8)];
+  const r = P.proposePlanA(p, [{ unit_code: 'U', tong_mau_dinh_muc: 2, min_dau: 1, min_giua: 0, min_cuoi: 1 }], { dMinM: D_MIN });
+  const s = r.shortfalls.find((x) => x.type === 'thieu_vi_tri');
+  assert.ok(!r.ok && s && s.ly_do === 'bi_loai_boi_khoang_cach' && s.vi_tri === 'Cuối');
+});
+t('tọa độ ước lượng cấp phường/xã không bị ép d_min (chỉ cảnh báo)', () => {
+  const p = [pt('a', 10.7, 106.6, 'U', 'Đầu', 0.9, { do_tin_cay_toa_do: 'thap' }), pt('b', 10.7001, 106.6, 'U', 'Cuối', 0.8)];
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 2, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  assert.ok(P.proposePlanA(p, q, { dMinM: D_MIN }).ok);
+  assert.ok(P.checkPlan(p, q, { dMinM: D_MIN }).warnings.some((w) => w.type === 'toa_do_uoc_luong_khong_ep_khoang_cach'));
+});
+t('λ=0 xếp theo R; λ>0 ưu tiên điểm không đạt năm trước', () => {
+  const p = [pt('hi', 10.7, 106.6, 'U', 'Giữa', 0.8), pt('lo', 10.8, 106.6, 'U', 'Giữa', 0.5, { khong_dat_nam_truoc: 1 })];
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 1, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  assert.strictEqual(P.proposePlanA(p, q, { dMinM: 0, lambda: 0 }).selected[0].point_code, 'hi');
+  assert.strictEqual(P.proposePlanA(p, q, { dMinM: 0, lambda: 0.5 }).selected[0].point_code, 'lo');
+});
+t('không bắt buộc d_min khi để 0', () => {
+  const p = [pt('a', 10.7, 106.6, 'U', 'Giữa', 0.9), pt('b', 10.70001, 106.6, 'U', 'Giữa', 0.8)];
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 2, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  assert.strictEqual(P.proposePlanA(p, q, { dMinM: 0 }).selected.length, 2);
+});
+
+// ---------- 7. So với vét cạn ----------
+console.log('7. Greedy so với tối ưu (bài toán nhỏ)');
+function bestExhaustive(cands, n, dMin) {
+  let best = -Infinity;
+  (function rec(i, chosen) {
+    if (chosen.length === n) { best = Math.max(best, sumR(chosen)); return; }
+    if (i >= cands.length) return;
+    const c = cands[i];
+    const ok = chosen.every((q) => P.haversineM(c.lat, c.lng, q.lat, q.lng) >= dMin);
+    if (ok) rec(i + 1, chosen.concat([c]));
+    rec(i + 1, chosen);
+  })(0, []);
+  return best;
+}
+t('không có ràng buộc khoảng cách: greedy = tối ưu', () => {
+  const c = grid('U', 0, 3, 4, (k) => ((k * 7) % 11) / 11, () => 'Giữa');
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 4, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  assert.ok(Math.abs(sumR(P.proposePlanA(c, q, { dMinM: 0 }).selected) - bestExhaustive(c, 4, 0)) < 1e-12);
+});
+t('có ràng buộc khoảng cách: không vượt tối ưu, ghi mức chênh', () => {
+  const c = grid('U', 0, 3, 4, (k) => ((k * 7) % 11) / 11, () => 'Giữa', 0.0035); // ~390 m giữa ô
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 3, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  const g = sumR(P.proposePlanA(c, q, { dMinM: D_MIN }).selected), o = bestExhaustive(c, 3, D_MIN);
+  assert.ok(g <= o + 1e-12);
+  console.log('      (greedy ' + g.toFixed(3) + ' / tối ưu ' + o.toFixed(3) + ' = ' + (100 * g / o).toFixed(1) + '%)');
+});
+
+// ---------- 8. Chế độ B ----------
+console.log('8. Chế độ B – đánh giá + hoán đổi');
+function planWithViolations() {
+  const p = pool();
+  const ok = P.proposePlanA(p, QUOTA, { dMinM: D_MIN }).selected;
+  // thay 1 điểm U1 bằng điểm U1 gần điểm khác (vi phạm d_min) và 1 điểm U2 bằng điểm R thấp
+  const bad = ok.slice();
+  const u1 = bad.findIndex((x) => x.unit_code === 'U1' && x.vi_tri_mang === 'Giữa');
+  const other = bad.find((x) => x.unit_code === 'U1' && x.point_code !== bad[u1].point_code);
+  bad[u1] = pt('near', other.lat + 0.0005, other.lng, 'U1', 'Giữa', 0.2);
+  return { ok, bad, p };
+}
+t('đánh giá: phát hiện vi phạm khoảng cách và điểm dưới ngưỡng', () => {
+  const { bad } = planWithViolations();
+  const e = P.evaluatePlanB(bad, QUOTA, { dMinM: D_MIN, threshold: 0.5 });
+  assert.ok(e.violations.some((v) => v.type === 'khoang_cach'));
+  assert.ok(e.warnings.some((w) => w.type === 'duoi_nguong'));
+  assert.ok(e.hard > 0 && e.ty_le_dap_ung < 1);
+});
+t('hoán đổi: giữ nguyên N, không tăng vi phạm cứng, tôn trọng K', () => {
+  const { bad, p } = planWithViolations();
+  const r = P.proposeSwapsB(bad, p, QUOTA, { dMinM: D_MIN, threshold: 0.5, maxSwaps: 3 });
+  assert.strictEqual(r.final.length, bad.length);
+  assert.ok(r.swaps.length <= 3);
+  assert.ok(r.after.hard <= r.before.hard);
+  assert.strictEqual(new Set(r.final.map((x) => x.point_code)).size, r.final.length);
+  r.swaps.forEach((s) => assert.ok(s.giam_vi_pham_cung >= 0));
+});
+t('hoán đổi: sửa được vi phạm khoảng cách khi có ứng viên', () => {
+  const { bad, p } = planWithViolations();
+  const r = P.proposeSwapsB(bad, p, QUOTA, { dMinM: D_MIN, threshold: 0.5, maxSwaps: 10 });
+  assert.ok(r.after.hard < r.before.hard);
+  assert.ok(!r.after.violations.some((v) => v.type === 'khoang_cach'));
+});
+t('kế hoạch đã đạt: không đề xuất đổi', () => {
+  const { ok, p } = planWithViolations();
+  const r = P.proposeSwapsB(ok, p, QUOTA, { dMinM: D_MIN, threshold: 0, maxSwaps: 5 });
+  assert.strictEqual(r.swaps.length, 0);
+});
+t('không bỏ điểm giữ chỗ bắt buộc cuối cùng nếu không có người thay', () => {
+  const plan = [pt('a', 10.7, 106.6, 'U', 'Đầu', 0.1), pt('b', 10.8, 106.6, 'U', 'Giữa', 0.9)];
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 2, min_dau: 1, min_giua: 0, min_cuoi: 0 }];
+  const poolx = [pt('c', 10.9, 106.6, 'U', 'Giữa', 0.99)]; // không có ứng viên Đầu
+  const r = P.proposeSwapsB(plan, poolx, q, { dMinM: 0, threshold: 0.5, maxSwaps: 5 });
+  assert.ok(r.final.some((x) => x.point_code === 'a'));
+  assert.strictEqual(r.after.hard, 0);
+});
+t('cân bằng định mức giữa đơn vị bằng hoán đổi khác đơn vị', () => {
+  const q = [{ unit_code: 'A', tong_mau_dinh_muc: 1, min_dau: 0, min_giua: 0, min_cuoi: 0 },
+    { unit_code: 'B', tong_mau_dinh_muc: 1, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  const plan = [pt('a1', 10.7, 106.6, 'A', 'Giữa', 0.9), pt('a2', 10.8, 106.6, 'A', 'Giữa', 0.8)];
+  const poolx = [pt('b1', 10.9, 106.6, 'B', 'Giữa', 0.5)];
+  const r = P.proposeSwapsB(plan, poolx, q, { dMinM: 0, threshold: 0.3, maxSwaps: 2 });
+  assert.strictEqual(r.after.hard, 0);
+  assert.strictEqual(r.swaps[0].cung_don_vi, false);
+  assert.strictEqual(r.swaps[0].bo, 'a2');
+});
+t('báo không khả thi khi hết ứng viên (vi phạm còn lại được liệt kê)', () => {
+  const plan = [pt('a', 10.7, 106.6, 'U', 'Giữa', 0.9), pt('b', 10.7001, 106.6, 'U', 'Giữa', 0.8)];
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 2, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  const r = P.proposeSwapsB(plan, [], q, { dMinM: D_MIN, threshold: 0.5, maxSwaps: 3 });
+  assert.strictEqual(r.swaps.length, 0);
+  assert.ok(r.after.violations.some((v) => v.type === 'khoang_cach'));
+});
+t('xác định: xáo trộn đầu vào cho cùng danh sách hoán đổi', () => {
+  const { bad, p } = planWithViolations();
+  const a = P.proposeSwapsB(bad, p, QUOTA, { dMinM: D_MIN, threshold: 0.5 }).swaps;
+  const b = P.proposeSwapsB(shuffled(bad, 9), shuffled(p, 7), QUOTA, { dMinM: D_MIN, threshold: 0.5 }).swaps;
+  assert.deepStrictEqual(a, b);
+});
+t('đơn vị chưa có định mức: chỉ cảnh báo, không tính vi phạm cứng', () => {
+  const c = P.checkPlan([pt('a', 10.7, 106.6, 'ZZ', 'Giữa', 0.5)], [], {});
+  assert.strictEqual(c.hard, 0);
+  assert.ok(c.warnings.some((w) => w.type === 'chua_cau_hinh_dinh_muc'));
+});
+t('điểm chưa xác định vị trí mạng: cảnh báo', () => {
+  const c = P.checkPlan([pt('a', 10.7, 106.6, 'U', null, 0.5)], [{ unit_code: 'U', tong_mau_dinh_muc: 1, min_dau: 0, min_giua: 0, min_cuoi: 0 }], {});
+  assert.ok(c.warnings.some((w) => w.type === 'chua_xac_dinh_vi_tri'));
+});
+
+// ---------- 8b. Hồi quy từ review chéo ----------
+console.log('8b. Hồi quy (review chéo)');
+const MM = 1 / 111320;
+t('không bỏ điểm Đầu duy nhất chỉ để hết vi phạm khoảng cách', () => {
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 3, min_dau: 1, min_giua: 0, min_cuoi: 0 }];
+  const plan = [pt('g1', 10.7 - 60 * MM, 106.6, 'U', 'Giữa', 0.9), pt('d', 10.7, 106.6, 'U', 'Đầu', 0.8), pt('g2', 10.7 + 60 * MM, 106.6, 'U', 'Giữa', 0.9)];
+  const r = P.proposeSwapsB(plan, [pt('far', 10.9, 106.6, 'U', 'Giữa', 0.7)], q, { dMinM: 100, threshold: 0.5, maxSwaps: 3 });
+  assert.ok(r.final.some((x) => x.vi_tri_mang === 'Đầu'));
+  assert.ok(r.after.struct <= r.before.struct);
+});
+t('đổi điểm Giữa đạt ngưỡng lấy ứng viên Cuối khi đơn vị thiếu Cuối', () => {
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 1, min_dau: 0, min_giua: 0, min_cuoi: 1 }];
+  const r = P.proposeSwapsB([pt('a', 10.7, 106.6, 'U', 'Giữa', 0.8)], [pt('c', 10.8, 106.6, 'U', 'Cuối', 0.9)], q, { dMinM: 0, threshold: 0.5, maxSwaps: 3 });
+  assert.strictEqual(r.swaps.length, 1); assert.strictEqual(r.after.hard, 0);
+});
+t('hai điểm cùng thiếu R: phân xử theo point_code, không theo thứ tự nhập', () => {
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 2, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  const a = pt('a', 10.8, 106.6, 'U', 'Giữa', null), b = pt('b', 10.7, 106.6, 'U', 'Giữa', null), c = pt('c', 10.9, 106.6, 'U', 'Giữa', 0.9);
+  const o = { dMinM: 0, threshold: 0.5, maxSwaps: 1 };
+  assert.deepStrictEqual(P.proposeSwapsB([b, a], [c], q, o).swaps.map((s) => s.bo), ['a']);
+  assert.deepStrictEqual(P.proposeSwapsB([a, b], [c], q, o).swaps.map((s) => s.bo), ['a']);
+});
+t('nhập: dòng đầu lỗi không bị coi là tiêu đề; giới hạn tính trên dòng dữ liệu', () => {
+  const r = P.parsePlanInput('abc,106.7\n10.7,106.7');
+  assert.strictEqual(r.rows.length, 1); assert.strictEqual(r.errors.length, 1); assert.strictEqual(r.errors[0].dong, 1);
+  const body = (n) => Array.from({ length: n }, (_, i) => '10.7,' + (106 + i / 1e4)).join('\n');
+  assert.strictEqual(P.parsePlanInput(body(1001)).rows.length, 0);              // không tiêu đề: 1001 dòng dữ liệu
+  assert.strictEqual(P.parsePlanInput('lat,lng\n' + body(1000)).rows.length, 1000); // có tiêu đề: đủ 1000
+  assert.strictEqual(P.parsePlanInput('Vĩ độ,Kinh độ\n10.7,106.7').rows.length, 1);
+});
+
+t('không chuyển thiếu hụt từ vị trí này sang vị trí khác (Đầu/Cuối)', () => {
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 2, min_dau: 1, min_giua: 0, min_cuoi: 1 }];
+  const plan = [pt('d', 10.7, 106.6, 'U', 'Đầu', 0.8), pt('g', 10.7 + 30 * MM, 106.6, 'U', 'Giữa', 0.8)];
+  const cuoi = pt('c', 10.7 + 30 * MM + 120 * MM, 106.6, 'U', 'Cuối', 0.9); // cách g 120 m, cách d 150 m -> chỉnh: gần d
+  cuoi.lat = 10.7 - 90 * MM; // cách d 90 m, cách g 120 m
+  const r = P.proposeSwapsB(plan, [cuoi], q, { dMinM: 100, threshold: 0.5, maxSwaps: 3 });
+  assert.ok(r.final.some((x) => x.vi_tri_mang === 'Đầu'), 'phải còn điểm Đầu');
+  assert.ok(r.after.shortage['U|Đầu'] === undefined);
+});
+t('điểm chưa gán đơn vị được phép bị thay để sửa định mức', () => {
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 1, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  const r = P.proposeSwapsB([pt('x', 10.7, 106.6, null, 'Giữa', 0.8)], [pt('c', 10.8, 106.6, 'U', 'Giữa', 0.6)], q, { dMinM: 0, threshold: 0.5, maxSwaps: 2 });
+  assert.strictEqual(r.after.hard, 0); assert.strictEqual(r.swaps.length, 1);
+});
+t('không có vi phạm cứng thì không đổi sang điểm R thấp hơn dù λ>0', () => {
+  const q = [{ unit_code: 'U', tong_mau_dinh_muc: 1, min_dau: 0, min_giua: 0, min_cuoi: 0 }];
+  const r = P.proposeSwapsB([pt('p', 10.7, 106.6, 'U', 'Giữa', 0.4)], [pt('c', 10.8, 106.6, 'U', 'Giữa', 0.2, { khong_dat_nam_truoc: 1 })], q, { dMinM: 0, threshold: 0.5, lambda: 0.3, maxSwaps: 2 });
+  assert.strictEqual(r.swaps.length, 0);
+});
+t('nhập: tiêu đề phải khớp chính xác tên cột; "xyz,106.7" ở dòng đầu là lỗi', () => {
+  const r = P.parsePlanInput('xyz,106.7\n10.7,106.8');
+  assert.strictEqual(r.rows.length, 1); assert.strictEqual(r.errors.length, 1);
+  assert.strictEqual(P.parsePlanInput('lat;lng\n10.7;106.8').rows.length, 1);
+  assert.strictEqual(P.parsePlanInput('Vĩ độ\tKinh độ\n10.7\t106.8').rows.length, 1);
+});
+
+// ---------- 9. Nhập / xuất ----------
+console.log('9. Nhập/xuất');
+t('parse CSV: tiêu đề, dấu phân cách, vị trí không dấu, làm tròn 5 chữ số', () => {
+  const r = P.parsePlanInput('lat,lng,vi_tri_mang\n10.7769,106.7009,dau\n10.78;106.71;Giữa\n10.79\t106.72', null);
+  assert.strictEqual(r.errors.length, 0);
+  assert.deepStrictEqual(r.rows.map((x) => x.vi_tri_mang), ['Đầu', 'Giữa', null]);
+  assert.strictEqual(r.rows[0].point_code, '10.77690_106.70090');
+});
+t('parse CSV: từ chối tọa độ xấu, ngoài vùng, trùng, vị trí lạ, quá lớn', () => {
+  const r = P.parsePlanInput('10.7,106.7\nabc,106\n50,106\n10.7,106.7\n10.8,106.8,xyz');
+  assert.strictEqual(r.rows.length, 1);
+  assert.strictEqual(r.errors.length, 4);
+  const big = Array.from({ length: 1002 }, (_, i) => '10.7,' + (106 + i / 1e4)).join('\n');
+  assert.strictEqual(P.parsePlanInput(big).rows.length, 0);
+});
+t('chống CSV injection', () => {
+  ['=1+1', '+cmd', '-2', '@x'].forEach((s) => assert.strictEqual(P.csvSafe(s), "'" + s));
+  assert.strictEqual(P.csvSafe('bình thường'), 'bình thường');
+  assert.strictEqual(P.csvSafe(null), '');
+});
+
+console.log('\n' + (fail === 0 ? '✅ TẤT CẢ ĐẠT' : '❌ CÓ LỖI') + ` — ${pass} đạt, ${fail} lỗi`);
+process.exit(fail === 0 ? 0 : 1);

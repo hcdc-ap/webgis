@@ -1,0 +1,268 @@
+{
+ "units": [
+  "sawaco-ben-thanh",
+  "sawaco-cho-lon",
+  "sawaco-gia-dinh",
+  "sawaco-thu-duc",
+  "sawaco-phu-hoa-tan",
+  "sawaco-nha-be",
+  "sawaco-tan-hoa",
+  "sawaco-trung-an",
+  "sawaco-nong-thon",
+  "sawaco-can-gio",
+  "sawaco-nuoc-ngam",
+  "saigon-water-cu-chi",
+  "biwase-khu-lien-hop",
+  "biwase-di-an",
+  "biwase-tan-uyen",
+  "biwase-bau-bang",
+  "bwaco-vung-tau",
+  "bwaco-ba-ria",
+  "bwaco-long-dien",
+  "bwaco-phuoc-buu",
+  "bwaco-ngai-giao",
+  "bwaco-khu-vuc-khac"
+ ],
+ "primary": {
+  "70101063": "sawaco-ben-thanh",
+  "70101064": "sawaco-ben-thanh",
+  "70101065": "sawaco-ben-thanh",
+  "70101066": "sawaco-ben-thanh",
+  "70105067": "sawaco-ben-thanh",
+  "70105068": "sawaco-ben-thanh",
+  "70105069": "sawaco-gia-dinh",
+  "70107070": "sawaco-nha-be",
+  "70107071": "sawaco-nha-be",
+  "70107072": "sawaco-nha-be",
+  "70109073": "sawaco-cho-lon",
+  "70109074": "sawaco-cho-lon",
+  "70109075": "sawaco-cho-lon",
+  "70111076": "sawaco-cho-lon",
+  "70111077": "sawaco-cho-lon",
+  "70111078": "sawaco-cho-lon",
+  "70111079": "sawaco-cho-lon",
+  "70113080": "sawaco-nha-be",
+  "70113081": "sawaco-nha-be",
+  "70113082": "sawaco-nha-be",
+  "70113083": "sawaco-nha-be",
+  "70115084": "sawaco-cho-lon",
+  "70115085": "sawaco-cho-lon",
+  "70115086": "sawaco-cho-lon",
+  "70119087": "sawaco-phu-hoa-tan",
+  "70119088": "sawaco-phu-hoa-tan",
+  "70119089": "sawaco-phu-hoa-tan",
+  "70121090": "sawaco-phu-hoa-tan",
+  "70121091": "sawaco-phu-hoa-tan",
+  "70121092": "sawaco-phu-hoa-tan",
+  "70121093": "sawaco-phu-hoa-tan",
+  "70123094": "sawaco-trung-an",
+  "70123095": "sawaco-trung-an",
+  "70123096": "sawaco-trung-an",
+  "70123097": "sawaco-trung-an",
+  "70123098": "sawaco-trung-an",
+  "70125109": "sawaco-trung-an",
+  "70125110": "sawaco-trung-an",
+  "70125111": "sawaco-trung-an",
+  "70125112": "sawaco-trung-an",
+  "70125113": "sawaco-trung-an",
+  "70125114": "sawaco-trung-an",
+  "70127118": "sawaco-tan-hoa",
+  "70127119": "sawaco-tan-hoa",
+  "70127120": "sawaco-tan-hoa",
+  "70127121": "sawaco-tan-hoa",
+  "70127122": "sawaco-tan-hoa",
+  "70127123": "sawaco-tan-hoa",
+  "70128124": "sawaco-tan-hoa",
+  "70128125": "sawaco-tan-hoa",
+  "70128126": "sawaco-tan-hoa",
+  "70128127": "sawaco-tan-hoa",
+  "70128128": "sawaco-tan-hoa",
+  "70129104": "sawaco-gia-dinh",
+  "70129105": "sawaco-gia-dinh",
+  "70129106": "sawaco-gia-dinh",
+  "70129107": "sawaco-gia-dinh",
+  "70129108": "sawaco-gia-dinh",
+  "70131115": "sawaco-gia-dinh",
+  "70131116": "sawaco-gia-dinh",
+  "70131117": "sawaco-gia-dinh",
+  "70134099": "sawaco-cho-lon",
+  "70134100": "sawaco-cho-lon",
+  "70134101": "sawaco-cho-lon",
+  "70134102": "sawaco-cho-lon",
+  "70134103": "sawaco-cho-lon",
+  "70135151": "saigon-water-cu-chi",
+  "70135152": "saigon-water-cu-chi",
+  "70135153": "saigon-water-cu-chi",
+  "70135154": "saigon-water-cu-chi",
+  "70135155": "saigon-water-cu-chi",
+  "70135156": "saigon-water-cu-chi",
+  "70135157": "saigon-water-cu-chi",
+  "70137158": "sawaco-nuoc-ngam",
+  "70137159": "sawaco-nuoc-ngam",
+  "70137160": "sawaco-nuoc-ngam",
+  "70137161": "sawaco-nuoc-ngam",
+  "70139141": "sawaco-nong-thon",
+  "70139142": "sawaco-nong-thon",
+  "70139143": "sawaco-nong-thon",
+  "70139144": "sawaco-nong-thon",
+  "70139145": "sawaco-nong-thon",
+  "70139146": "sawaco-nong-thon",
+  "70139147": "sawaco-nong-thon",
+  "70141162": "sawaco-nha-be",
+  "70141163": "sawaco-nha-be",
+  "70143148": "sawaco-can-gio",
+  "70143149": "sawaco-can-gio",
+  "70143150": "sawaco-can-gio",
+  "70143168": "sawaco-can-gio",
+  "70145129": "sawaco-thu-duc",
+  "70145130": "sawaco-thu-duc",
+  "70145131": "sawaco-thu-duc",
+  "70145132": "sawaco-thu-duc",
+  "70145133": "sawaco-thu-duc",
+  "70145134": "sawaco-thu-duc",
+  "70145135": "sawaco-thu-duc",
+  "70145136": "sawaco-thu-duc",
+  "70145137": "sawaco-thu-duc",
+  "70145138": "sawaco-thu-duc",
+  "70145139": "sawaco-thu-duc",
+  "70145140": "sawaco-thu-duc",
+  "71101036": "biwase-khu-lien-hop",
+  "71101037": "biwase-khu-lien-hop",
+  "71101038": "biwase-khu-lien-hop",
+  "71101039": "biwase-khu-lien-hop",
+  "71101046": "biwase-khu-lien-hop",
+  "71103045": "biwase-khu-lien-hop",
+  "71103167": "biwase-khu-lien-hop",
+  "71105040": "biwase-khu-lien-hop",
+  "71105041": "biwase-khu-lien-hop",
+  "71105042": "biwase-tan-uyen",
+  "71105043": "biwase-khu-lien-hop",
+  "71105044": "biwase-khu-lien-hop",
+  "71107031": "biwase-di-an",
+  "71107032": "biwase-di-an",
+  "71107033": "biwase-di-an",
+  "71107034": "biwase-di-an",
+  "71107035": "biwase-di-an",
+  "71109028": "sawaco-thu-duc",
+  "71109029": "sawaco-thu-duc",
+  "71109030": "biwase-di-an",
+  "71111053": "biwase-bau-bang",
+  "71111054": "biwase-tan-uyen",
+  "71111055": "biwase-tan-uyen",
+  "71111056": "biwase-tan-uyen",
+  "71113047": "biwase-bau-bang",
+  "71113059": "biwase-bau-bang",
+  "71113060": "biwase-bau-bang",
+  "71113061": "biwase-bau-bang",
+  "71113062": "biwase-bau-bang",
+  "71115048": "biwase-khu-lien-hop",
+  "71115049": "biwase-khu-lien-hop",
+  "71115050": "biwase-khu-lien-hop",
+  "71115057": "biwase-bau-bang",
+  "71115058": "biwase-bau-bang",
+  "71117051": "biwase-tan-uyen",
+  "71117052": "biwase-tan-uyen",
+  "71701001": "bwaco-vung-tau",
+  "71701002": "bwaco-vung-tau",
+  "71701003": "bwaco-vung-tau",
+  "71701004": "bwaco-vung-tau",
+  "71701164": "bwaco-ba-ria",
+  "71703005": "bwaco-ba-ria",
+  "71703006": "bwaco-ba-ria",
+  "71703008": "bwaco-ba-ria",
+  "71705013": "bwaco-ngai-giao",
+  "71705014": "bwaco-khu-vuc-khac",
+  "71705015": "bwaco-ngai-giao",
+  "71705016": "bwaco-ngai-giao",
+  "71705017": "bwaco-khu-vuc-khac",
+  "71705018": "bwaco-khu-vuc-khac",
+  "71707019": "bwaco-phuoc-buu",
+  "71707020": "bwaco-khu-vuc-khac",
+  "71707021": "bwaco-khu-vuc-khac",
+  "71707022": "bwaco-khu-vuc-khac",
+  "71707165": "bwaco-khu-vuc-khac",
+  "71707166": "bwaco-khu-vuc-khac",
+  "71709007": "bwaco-khu-vuc-khac",
+  "71709009": "bwaco-khu-vuc-khac",
+  "71709010": "bwaco-khu-vuc-khac",
+  "71709011": "bwaco-khu-vuc-khac",
+  "71709012": "bwaco-khu-vuc-khac",
+  "71712023": "bwaco-khu-vuc-khac",
+  "71712024": "bwaco-long-dien",
+  "71712025": "bwaco-khu-vuc-khac",
+  "71712026": "bwaco-long-dien",
+  "71713027": "bwaco-khu-vuc-khac"
+ },
+ "secondary": {
+  "70105069": [
+   "sawaco-ben-thanh"
+  ],
+  "70115086": [
+   "sawaco-nong-thon"
+  ],
+  "70125109": [
+   "sawaco-gia-dinh"
+  ],
+  "70128127": [
+   "sawaco-phu-hoa-tan"
+  ],
+  "70131117": [
+   "sawaco-tan-hoa"
+  ],
+  "70134099": [
+   "sawaco-nong-thon"
+  ],
+  "70134101": [
+   "sawaco-nong-thon"
+  ],
+  "70139142": [
+   "sawaco-cho-lon"
+  ],
+  "70139144": [
+   "sawaco-cho-lon"
+  ],
+  "70139147": [
+   "sawaco-cho-lon"
+  ],
+  "71105040": [
+   "biwase-tan-uyen"
+  ],
+  "71105041": [
+   "biwase-tan-uyen"
+  ],
+  "71105043": [
+   "biwase-tan-uyen",
+   "biwase-di-an"
+  ],
+  "71105044": [
+   "biwase-di-an"
+  ],
+  "71107031": [
+   "biwase-khu-lien-hop"
+  ],
+  "71107032": [
+   "biwase-khu-lien-hop"
+  ],
+  "71107035": [
+   "biwase-khu-lien-hop"
+  ],
+  "71109028": [
+   "biwase-di-an"
+  ],
+  "71109029": [
+   "biwase-di-an"
+  ],
+  "71111055": [
+   "biwase-khu-lien-hop"
+  ],
+  "71113047": [
+   "biwase-khu-lien-hop"
+  ],
+  "71115048": [
+   "biwase-bau-bang"
+  ],
+  "71115049": [
+   "biwase-bau-bang"
+  ]
+ }
+}

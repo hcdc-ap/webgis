@@ -1,0 +1,523 @@
+// =====================================================================
+// MODULE 6 — PLANNER CORE (thuần JS, KHÔNG phụ thuộc DOM/Supabase)
+// ---------------------------------------------------------------------
+// Đề xuất (chế độ A) và đánh giá + hoán đổi (chế độ B) vị trí lấy mẫu.
+// Điểm R do ScoringCore tính; module này chỉ chọn điểm theo ràng buộc.
+// Quy tắc xác định: cùng đầu vào => cùng kết quả (không RANDOM, khóa phụ
+// là point_code). Dùng bởi app.js và test/planner_core_test.js (Node).
+// UMD giống scoring-core.js.
+// =====================================================================
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./scoring-core.js'));
+  } else {
+    root.PlannerCore = factory(root.ScoringCore);
+  }
+})(typeof self !== 'undefined' ? self : this, function (ScoringCore) {
+  'use strict';
+
+  var POSITIONS = ['Đầu', 'Giữa', 'Cuối'];
+  var MIN_TERCILE_REF = 6; // dưới ngưỡng này không tam phân
+  var EPS = 1e-9;
+  var MAX_INPUT_ROWS = 1000;
+
+  // ---------------- tiện ích ----------------
+  function haversineM(lat1, lng1, lat2, lng2) {
+    var R = 6371008.8, rad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  function cmpStr(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+
+  /** Khóa xếp hạng: R + λ·(không đạt năm trước). λ=0 => đúng R. R null => -Infinity. */
+  function keyOf(p, lambda) {
+    if (p.R === null || p.R === undefined) return -Infinity;
+    return Number(p.R) + (lambda || 0) * (p.khong_dat_nam_truoc === 1 ? 1 : 0);
+  }
+  function byKeyDesc(lambda) {
+    return function (a, b) {
+      var d = keyOf(b, lambda) - keyOf(a, lambda);
+      if (Math.abs(d) > EPS) return d;
+      return cmpStr(a.point_code, b.point_code);
+    };
+  }
+
+  /** Tọa độ chỉ ở mức phường/xã: không ép khoảng cách tối thiểu, chỉ cảnh báo. */
+  function isCoarse(p) { return p.do_tin_cay_toa_do === 'thap'; }
+
+  /** Điểm đủ điều kiện để TỰ ĐỘNG chọn. */
+  function isEligible(p) {
+    return p.R !== null && p.R !== undefined && !!p.unit_code && p.do_tin_cay_toa_do !== 'khong_tim_thay';
+  }
+
+  function tooClose(p, chosen, dMinM) {
+    if (!(dMinM > 0) || isCoarse(p)) return false;
+    for (var i = 0; i < chosen.length; i++) {
+      var q = chosen[i];
+      if (isCoarse(q)) continue;
+      if (haversineM(p.lat, p.lng, q.lat, q.lng) < dMinM) return true;
+    }
+    return false;
+  }
+
+  // ---------------- chấm R ----------------
+  /** Chấm R bằng ScoringCore với normParams CỐ ĐỊNH (tham chiếu). */
+  function scorePoints(points, weightRows, normParams, minCoverage) {
+    return points.map(function (p) {
+      var r = ScoringCore.computeRiskScoreForPoint(p, weightRows, normParams, { minCoverage: minCoverage });
+      return Object.assign({}, p, { R: r.R, coverage: r.coverage, missingCriteria: r.missingCriteria });
+    });
+  }
+
+  // ---------------- gán đơn vị cấp nước ----------------
+  function pad8(code) { return String(code).padStart(8, '0'); }
+
+  /**
+   * @param {string|number} maXa mã phường/xã (chuẩn hóa 8 chữ số)
+   * @param {{primary:Object, secondary:Object}} wardMap
+   * @param {{usePhoiHop?:string, doTinCay?:string}} opt usePhoiHop = unit_code vùng phối hợp được người dùng chọn
+   */
+  function assignUnit(maXa, wardMap, opt) {
+    opt = opt || {};
+    if (maXa === null || maXa === undefined || maXa === '') return { unit_code: null, unit_nguon: null, canh_bao: ['khong_co_phuong'] };
+    var w = pad8(maXa);
+    var primary = wardMap.primary[w] || null;
+    var secondary = (wardMap.secondary && wardMap.secondary[w]) || [];
+    var canh_bao = [];
+    if (!primary) canh_bao.push('phuong_khong_co_vung');
+    if (secondary.length) canh_bao.push('giap_ranh');
+    if (opt.doTinCay === 'thap') canh_bao.push('toa_do_phuong_xa');
+    if (opt.usePhoiHop && secondary.indexOf(opt.usePhoiHop) >= 0) {
+      return { unit_code: opt.usePhoiHop, unit_nguon: 'phoi_hop', canh_bao: canh_bao };
+    }
+    return { unit_code: primary, unit_nguon: primary ? 'chinh' : null, canh_bao: canh_bao };
+  }
+
+  // ---------------- phân loại đầu / giữa / cuối ----------------
+  /**
+   * Điểm đã có vi_tri_mang thì GIỮ (nguồn 'khai_bao' nếu chưa ghi nguồn).
+   * Điểm thiếu: nếu đơn vị có trạm nguồn và đủ điểm tham chiếu => tam phân theo
+   * khoảng cách đường chim bay tới trạm gần nhất, nhãn 'tam_phan_loai_khoang_cach'.
+   * Ngược lại để null ("Chưa xác định vị trí mạng") cho người dùng chọn tay.
+   * @param {Array} points điểm cần phân loại
+   * @param {Object<string,Array<{lat,lng}>>} stationsByUnit
+   * @param {Array} reference tập điểm tham chiếu để lấy P33/P66 (mặc định = points)
+   */
+  function classifyPositions(points, stationsByUnit, reference) {
+    reference = reference || points;
+    function dStation(p) {
+      var st = stationsByUnit[p.unit_code];
+      if (!st || !st.length) return null;
+      var m = Infinity;
+      st.forEach(function (s) { m = Math.min(m, haversineM(p.lat, p.lng, s.lat, s.lng)); });
+      return m;
+    }
+    var cuts = {};
+    var byUnit = {};
+    reference.forEach(function (p) {
+      var d = dStation(p);
+      if (d === null || !p.unit_code) return;
+      (byUnit[p.unit_code] = byUnit[p.unit_code] || []).push(d);
+    });
+    Object.keys(byUnit).forEach(function (u) {
+      var arr = byUnit[u].slice().sort(function (a, b) { return a - b; });
+      if (arr.length >= MIN_TERCILE_REF) {
+        cuts[u] = [ScoringCore.percentileLinear(arr, 1 / 3), ScoringCore.percentileLinear(arr, 2 / 3)];
+      }
+    });
+    return points.map(function (p) {
+      if (POSITIONS.indexOf(p.vi_tri_mang) >= 0) {
+        return Object.assign({}, p, { vi_tri_nguon: p.vi_tri_nguon || 'khai_bao' });
+      }
+      var c = cuts[p.unit_code];
+      var d = dStation(p);
+      if (!c || d === null) return Object.assign({}, p, { vi_tri_mang: null, vi_tri_nguon: null });
+      var pos = d <= c[0] ? 'Đầu' : d <= c[1] ? 'Giữa' : 'Cuối';
+      return Object.assign({}, p, { vi_tri_mang: pos, vi_tri_nguon: 'tam_phan_loai_khoang_cach' });
+    });
+  }
+
+  // ---------------- kế thừa thuộc tính từ bộ nền (2025 + bản cập nhật theo năm hiệu lực) ----------------
+  // Chỉ kế thừa thuộc tính hạ tầng ỔN ĐỊNH. Thuộc tính đổi theo thời gian hoặc tính lại bằng GIS
+  // (water_age_gio, khiếu nại, gần ô nhiễm, mật độ, vùng mù, khoảng cách điểm...) KHÔNG kế thừa.
+  // tuoi_ong_nam tăng theo năm nên mặc định không kế thừa (quyết định của nhóm nghiên cứu).
+  var STABLE_FIELDS = ['vi_tri_mang', 'ap_luc_yeu', 'qua_be_chua', 'nguon_gieng', 'diem_bat_loi', 'moi_dau_noi', 'vat_lieu_ong'];
+  var TOL_MIN_M = 30, TOL_MAX_M = 50, TOL_DEFAULT_M = 40;
+
+  /**
+   * Dựng danh sách "phiên bản" bộ nền: bản gốc (valid_year mặc định 2025) + bản cập nhật hạ tầng.
+   * Bản cập nhật chỉ ghi đè các trường KHÔNG null; trường còn lại lấy từ bản gốc cùng point_code.
+   * @param {Array} baseRows point_attributes (lat, lng, point_code, ...)
+   * @param {Array} overrideRows [{point_code, valid_year, ...trường ổn định}]
+   */
+  function buildBaselineVersions(baseRows, overrideRows) {
+    var byCode = {};
+    var out = (baseRows || []).map(function (b) {
+      byCode[b.point_code] = b;
+      return Object.assign({}, b, { valid_year: b.valid_year || 2025 });
+    });
+    (overrideRows || []).forEach(function (o) {
+      var b = byCode[o.point_code];
+      if (!b) return; // không có điểm nền tương ứng -> bỏ qua
+      var v = Object.assign({}, b, { valid_year: Number(o.valid_year) });
+      STABLE_FIELDS.forEach(function (f) { if (o[f] !== null && o[f] !== undefined) v[f] = o[f]; });
+      out.push(v);
+    });
+    return out;
+  }
+
+  /**
+   * Với mỗi điểm mới, tìm điểm nền trong bán kính dung sai (30–50 m, mặc định 40) có
+   * valid_year <= năm kế hoạch, rồi kế thừa các trường ổn định còn thiếu. Giá trị người dùng
+   * đã nhập (không null) luôn thắng. Chọn điểm nền: gần nhất (làm tròn 1 m), rồi valid_year mới
+   * nhất, rồi point_code nhỏ nhất. Tọa độ ước lượng cấp phường/xã hoặc không tìm thấy => không khớp.
+   * Kết quả ghi nguồn trong p.ke_thua = {tu, cach_m, valid_year, truong, canh_bao}.
+   */
+  function inheritAttributes(points, baselineVersions, planYear, opt) {
+    opt = opt || {};
+    var tol = Math.min(TOL_MAX_M, Math.max(TOL_MIN_M, opt.toleranceM === undefined ? TOL_DEFAULT_M : Number(opt.toleranceM)));
+    var fields = opt.fields || STABLE_FIELDS;
+    var valid = (baselineVersions || []).filter(function (b) { return (b.valid_year || 2025) <= planYear; });
+    var dLat = tol / 111000 * 1.5; // hộp lọc thô, dư để không bỏ sót ở vĩ độ lớn
+
+    return points.map(function (p) {
+      if (isCoarse(p) || p.do_tin_cay_toa_do === 'khong_tim_thay') {
+        return Object.assign({}, p, { ke_thua: null });
+      }
+      var near = [];
+      valid.forEach(function (b) {
+        if (Math.abs(b.lat - p.lat) > dLat) return;
+        var d = haversineM(p.lat, p.lng, b.lat, b.lng);
+        if (d <= tol) near.push({ b: b, d: d });
+      });
+      if (!near.length) return Object.assign({}, p, { ke_thua: null });
+      near.sort(function (x, y) {
+        var dx = Math.round(x.d), dy = Math.round(y.d);
+        return dx - dy || (y.b.valid_year || 2025) - (x.b.valid_year || 2025) || cmpStr(x.b.point_code, y.b.point_code);
+      });
+      var win = near[0];
+      var sites = {};
+      near.forEach(function (n) { sites[n.b.point_code] = true; });
+      var canh_bao = Object.keys(sites).length > 1 ? ['nhieu_diem_nen_trong_dung_sai'] : [];
+      var res = Object.assign({}, p), got = [];
+      fields.forEach(function (f) {
+        var cur = p[f], v = win.b[f];
+        if ((cur === null || cur === undefined) && v !== null && v !== undefined) { res[f] = v; got.push(f); }
+      });
+      if (got.indexOf('vi_tri_mang') >= 0) res.vi_tri_nguon = 'ke_thua';
+      res.ke_thua = { tu: win.b.point_code, cach_m: Math.round(win.d * 10) / 10, valid_year: win.b.valid_year || 2025, truong: got, canh_bao: canh_bao };
+      return res;
+    });
+  }
+
+  // ---------------- ngưỡng "đáp ứng bộ tiêu chí" ----------------
+  /**
+   * mode: 'youden' | 'q2' | 'q3'. Youden không có => lùi về Q2 (fallback=true).
+   * @param {number[]} refRs phân bố R tham chiếu (để tính Q2/Q3)
+   * @param {number|null} youdenThreshold
+   */
+  function resolveThreshold(mode, refRs, youdenThreshold) {
+    var sorted = (refRs || []).filter(function (x) { return x !== null && x !== undefined && isFinite(x); })
+      .map(Number).sort(function (a, b) { return a - b; });
+    var q2 = ScoringCore.percentileLinear(sorted, 0.5);
+    var q3 = ScoringCore.percentileLinear(sorted, 0.75);
+    var hasY = youdenThreshold !== null && youdenThreshold !== undefined && isFinite(youdenThreshold);
+    if (mode === 'q3') return q3 === null ? null : { value: q3, source: 'q3', fallback: false };
+    if (mode === 'q2') return q2 === null ? null : { value: q2, source: 'q2', fallback: false };
+    if (hasY) return { value: Number(youdenThreshold), source: 'youden', fallback: false };
+    return q2 === null ? null : { value: q2, source: 'q2', fallback: true };
+  }
+
+  /** Số điểm hoán đổi tối đa mặc định: 20% N, làm tròn lên, tối thiểu 3, tối đa 10 (không vượt N). */
+  function defaultMaxSwaps(n) {
+    return Math.min(n, Math.max(3, Math.min(10, Math.ceil(0.2 * n))));
+  }
+
+  // ---------------- kiểm tra ràng buộc ----------------
+  function quotaMap(rows) {
+    var m = {};
+    (rows || []).forEach(function (r) { m[r.unit_code] = r; });
+    return m;
+  }
+
+  /**
+   * Vi phạm CỨNG (tính vào hard): lệch định mức đơn vị, thiếu đầu/giữa/cuối, khoảng cách < d_min.
+   * Vi phạm MỀM (cảnh báo): dưới ngưỡng, thiếu dữ liệu, chưa xác định vị trí, đơn vị chưa có định mức.
+   */
+  function checkPlan(plan, quotaRows, opt) {
+    opt = opt || {};
+    var Q = quotaMap(quotaRows);
+    var hard = 0, struct = 0, violations = [], warnings = [], shortage = {}, dev = {};
+    var cnt = {}, pos = {};
+
+    plan.forEach(function (p) {
+      if (!p.unit_code) { warnings.push({ type: 'khong_co_don_vi', point_code: p.point_code }); return; }
+      cnt[p.unit_code] = (cnt[p.unit_code] || 0) + 1;
+      var k = p.unit_code + '|' + p.vi_tri_mang;
+      pos[k] = (pos[k] || 0) + 1;
+      if (!p.vi_tri_mang) warnings.push({ type: 'chua_xac_dinh_vi_tri', point_code: p.point_code });
+      if (p.R === null || p.R === undefined) warnings.push({ type: 'thieu_du_lieu', point_code: p.point_code });
+      else if (opt.threshold !== null && opt.threshold !== undefined && Number(p.R) < opt.threshold - EPS) {
+        warnings.push({ type: 'duoi_nguong', point_code: p.point_code, R: p.R });
+      }
+      if (isCoarse(p)) warnings.push({ type: 'toa_do_uoc_luong_khong_ep_khoang_cach', point_code: p.point_code });
+    });
+
+    var units = {};
+    Object.keys(cnt).forEach(function (u) { units[u] = true; });
+    Object.keys(Q).forEach(function (u) { units[u] = true; });
+    Object.keys(units).sort().forEach(function (u) {
+      var q = Q[u];
+      if (!q) { warnings.push({ type: 'chua_cau_hinh_dinh_muc', unit_code: u }); return; }
+      var have = cnt[u] || 0;
+      if (have !== q.tong_mau_dinh_muc) {
+        hard += Math.abs(have - q.tong_mau_dinh_muc);
+        struct += Math.abs(have - q.tong_mau_dinh_muc);
+        dev[u] = Math.abs(have - q.tong_mau_dinh_muc);
+        violations.push({ type: 'lech_dinh_muc', unit_code: u, co: have, can: q.tong_mau_dinh_muc });
+      }
+      [['Đầu', q.min_dau], ['Giữa', q.min_giua], ['Cuối', q.min_cuoi]].forEach(function (pm) {
+        var h = pos[u + '|' + pm[0]] || 0;
+        if (h < pm[1]) {
+          hard += pm[1] - h;
+          struct += pm[1] - h;
+          shortage[u + '|' + pm[0]] = pm[1] - h;
+          violations.push({ type: 'thieu_vi_tri', unit_code: u, vi_tri: pm[0], co: h, can: pm[1] });
+        }
+      });
+    });
+
+    if (opt.dMinM > 0) {
+      for (var i = 0; i < plan.length; i++) {
+        for (var j = i + 1; j < plan.length; j++) {
+          if (isCoarse(plan[i]) || isCoarse(plan[j])) continue;
+          var d = haversineM(plan[i].lat, plan[i].lng, plan[j].lat, plan[j].lng);
+          if (d < opt.dMinM) {
+            hard += 1;
+            violations.push({ type: 'khoang_cach', a: plan[i].point_code, b: plan[j].point_code, met: Math.round(d) });
+          }
+        }
+      }
+    }
+    return { hard: hard, struct: struct, shortage: shortage, dev: dev, violations: violations, warnings: warnings };
+  }
+
+  // ---------------- CHẾ ĐỘ A: đề xuất ----------------
+  /**
+   * @param {Array} candidates điểm đã có R, unit_code, vi_tri_mang (có thể null)
+   * @param {Array} quotaRows [{unit_code,tong_mau_dinh_muc,min_dau,min_giua,min_cuoi}]
+   * @param {{dMinM?:number, lambda?:number}} opt
+   * @returns {{selected:Array, shortfalls:Array, ok:boolean}}
+   */
+  function proposePlanA(candidates, quotaRows, opt) {
+    opt = opt || {};
+    var cmp = byKeyDesc(opt.lambda);
+    var pool = candidates.filter(isEligible).sort(cmp);
+    var chosen = [], used = {}, shortfalls = [];
+    var quotas = (quotaRows || []).slice().sort(function (a, b) { return cmpStr(a.unit_code, b.unit_code); });
+
+    function pick(p) { chosen.push(p); used[p.point_code] = true; }
+
+    // Giai đoạn 1: chỗ bắt buộc đầu/giữa/cuối
+    quotas.forEach(function (q) {
+      [['Đầu', q.min_dau], ['Giữa', q.min_giua], ['Cuối', q.min_cuoi]].forEach(function (pm) {
+        var got = 0, sawAny = 0;
+        for (var i = 0; i < pool.length && got < pm[1]; i++) {
+          var p = pool[i];
+          if (used[p.point_code] || p.unit_code !== q.unit_code || p.vi_tri_mang !== pm[0]) continue;
+          sawAny++;
+          if (tooClose(p, chosen, opt.dMinM)) continue;
+          pick(p); got++;
+        }
+        if (got < pm[1]) {
+          shortfalls.push({ type: 'thieu_vi_tri', unit_code: q.unit_code, vi_tri: pm[0], can: pm[1], co: got,
+            ly_do: sawAny === 0 ? 'khong_co_ung_vien' : 'bi_loai_boi_khoang_cach' });
+        }
+      });
+    });
+
+    // Giai đoạn 2: lấp đủ tổng định mức từng đơn vị
+    quotas.forEach(function (q) {
+      var have = chosen.filter(function (p) { return p.unit_code === q.unit_code; }).length;
+      for (var i = 0; i < pool.length && have < q.tong_mau_dinh_muc; i++) {
+        var p = pool[i];
+        if (used[p.point_code] || p.unit_code !== q.unit_code) continue;
+        if (tooClose(p, chosen, opt.dMinM)) continue;
+        pick(p); have++;
+      }
+      if (have < q.tong_mau_dinh_muc) {
+        shortfalls.push({ type: 'thieu_tong', unit_code: q.unit_code, can: q.tong_mau_dinh_muc, co: have });
+      }
+    });
+
+    chosen.sort(function (a, b) { return cmpStr(a.unit_code, b.unit_code) || cmp(a, b); });
+    return { selected: chosen, shortfalls: shortfalls, ok: shortfalls.length === 0 };
+  }
+
+  // ---------------- CHẾ ĐỘ B: đánh giá + hoán đổi ----------------
+  function evaluatePlanB(plan, quotaRows, opt) {
+    var chk = checkPlan(plan, quotaRows, opt);
+    var th = opt && opt.threshold;
+    var perPoint = plan.map(function (p) {
+      var dap_ung = (p.R === null || p.R === undefined || th === null || th === undefined) ? null : Number(p.R) >= th - EPS;
+      return { point_code: p.point_code, R: p.R, dap_ung: dap_ung };
+    });
+    var known = perPoint.filter(function (x) { return x.dap_ung !== null; });
+    return {
+      n: plan.length,
+      per_point: perPoint,
+      ty_le_dap_ung: known.length ? known.filter(function (x) { return x.dap_ung; }).length / known.length : null,
+      hard: chk.hard, violations: chk.violations, warnings: chk.warnings,
+    };
+  }
+
+  /**
+   * Hoán đổi 1-đổi-1 (giữ nguyên N). Mỗi bước chọn cặp (bỏ p, thêm c) làm giảm vi phạm CỨNG
+   * nhiều nhất; hòa thì chọn ΔKhóa lớn nhất; hòa nữa thì theo point_code. Dừng khi hết cải thiện
+   * hoặc đủ K. Chỉ thêm điểm đủ điều kiện (isEligible).
+   * @returns {{swaps:Array, final:Array, before:Object, after:Object}}
+   */
+  function proposeSwapsB(plan, pool, quotaRows, opt) {
+    opt = opt || {};
+    var lambda = opt.lambda || 0;
+    var K = opt.maxSwaps === undefined ? defaultMaxSwaps(plan.length) : opt.maxSwaps;
+    var th = opt.threshold;
+    var cur = plan.slice();
+    var inPlan = {};
+    cur.forEach(function (p) { inPlan[p.point_code] = true; });
+    var cand = pool.filter(function (c) { return isEligible(c) && !inPlan[c.point_code]; }).sort(byKeyDesc(lambda));
+    var chkOpt = { dMinM: opt.dMinM, threshold: th };
+    var before = checkPlan(cur, quotaRows, chkOpt);
+    var swaps = [];
+
+    function worsens(a, b) {
+      var k;
+      for (k in b.shortage) if (b.shortage[k] > (a.shortage[k] || 0)) return true;
+      for (k in b.dev) if (b.dev[k] > (a.dev[k] || 0)) return true;
+      return false;
+    }
+    function best_dk_or(b) { return b ? b.dk : NaN; }
+    function belowTh(p) { return th !== null && th !== undefined && (p.R === null || p.R === undefined || Number(p.R) < th - EPS); }
+
+    for (var step = 0; step < K; step++) {
+      var base = checkPlan(cur, quotaRows, chkOpt);
+      var best = null;
+
+      // điểm có thể bỏ: dưới ngưỡng, thiếu dữ liệu, hoặc nằm trong vi phạm cứng
+      var involved = {};
+      base.violations.forEach(function (v) {
+        if (v.type === 'khoang_cach') { involved[v.a] = true; involved[v.b] = true; }
+        if ((v.type === 'lech_dinh_muc' && v.co > v.can) || v.type === 'thieu_vi_tri') {
+          cur.forEach(function (p) { if (p.unit_code === v.unit_code) involved[p.point_code] = true; });
+        }
+      });
+      var removable = cur.filter(function (p) { return involved[p.point_code] || belowTh(p) || !p.unit_code; });
+
+      removable.forEach(function (p) {
+        cand.forEach(function (c) {
+          var next = cur.filter(function (x) { return x.point_code !== p.point_code; }).concat([c]);
+          var nchk = checkPlan(next, quotaRows, chkOpt);
+          if (worsens(base, nchk)) return; // không làm xấu bất kỳ định mức đơn vị hay chỗ đầu/giữa/cuối nào
+          var h = nchk.hard;
+          var dh = base.hard - h;
+          var dk = keyOf(c, lambda) - keyOf(p, lambda);
+          if (!(dh > 0 || (dh === 0 && dk > EPS))) return;
+          // cùng mức hard: chỉ đổi khi điểm mới đáp ứng ngưỡng (hoặc điểm cũ không đáp ứng)
+          if (dh === 0 && !belowTh(p) && p.unit_code) return;
+          // Không có cải thiện ràng buộc cứng thì đổi phải thực sự tăng R (λ chỉ dùng để xếp thứ tự)
+          if (dh === 0 && !((c.R || 0) - (p.R || 0) > EPS || p.R === null || p.R === undefined)) return;
+          var sameDk = dk === best_dk_or(best) || Math.abs(dk - best_dk_or(best)) <= EPS;
+          var better = !best || dh > best.dh || (dh === best.dh && ((!sameDk && dk > best.dk) ||
+            (sameDk && cmpStr(p.point_code + '|' + c.point_code, best.p.point_code + '|' + best.c.point_code) < 0)));
+          if (better) best = { p: p, c: c, dh: dh, dk: dk, hardAfter: h };
+        });
+      });
+
+      if (!best) break;
+      cur = cur.filter(function (x) { return x.point_code !== best.p.point_code; }).concat([best.c]);
+      cand = cand.filter(function (c) { return c.point_code !== best.c.point_code; });
+      swaps.push({
+        bo: best.p.point_code, them: best.c.point_code,
+        delta_R: (best.c.R || 0) - (best.p.R || 0), giam_vi_pham_cung: best.dh,
+        cung_don_vi: best.p.unit_code === best.c.unit_code,
+      });
+    }
+    var after = checkPlan(cur, quotaRows, chkOpt);
+    return { swaps: swaps, final: cur, before: before, after: after, maxSwaps: K };
+  }
+
+  // ---------------- nhập / xuất an toàn ----------------
+  function normPos(s) {
+    if (s === null || s === undefined) return null;
+    var t = String(s).trim().toLowerCase();
+    if (!t) return null;
+    t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    if (t === 'dau') return 'Đầu';
+    if (t === 'giua') return 'Giữa';
+    if (t === 'cuoi') return 'Cuối';
+    return undefined; // giá trị lạ
+  }
+
+  /**
+   * Phân tích văn bản nhập "lat,lng[,vi_tri_mang]" (dấu , ; hoặc tab). Dòng đầu là tiêu đề thì bỏ.
+   * @returns {{rows:Array, errors:Array}}
+   */
+  function parsePlanInput(text, bbox) {
+    bbox = bbox || { minLat: 8, maxLat: 24, minLng: 102, maxLng: 110 };
+    var lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    var rows = [], errors = [], seen = {};
+    // Chỉ coi dòng đầu là tiêu đề khi cột đầu là chữ trông như tên cột; dòng lỗi khác vẫn báo lỗi.
+    var flat = function (x) { return String(x || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[\s_]+/g, ''); };
+    var h0 = lines.length ? lines[0].split(/[,;\t]/) : [];
+    var hasHeader = ['lat', 'latitude', 'vido', 'y'].indexOf(flat(h0[0])) >= 0 && ['lng', 'lon', 'long', 'longitude', 'kinhdo', 'x'].indexOf(flat(h0[1])) >= 0;
+    var offset = hasHeader ? 1 : 0;
+    if (lines.length - offset > MAX_INPUT_ROWS) {
+      return { rows: [], errors: [{ dong: 0, loi: 'Tối đa ' + MAX_INPUT_ROWS + ' dòng dữ liệu' }] };
+    }
+    lines.forEach(function (line, i) {
+      var parts = line.split(/[,;\t]/).map(function (s) { return s.trim(); });
+      var lat = Number(parts[0].replace(',', '.')), lng = Number(parts[1] === undefined ? NaN : parts[1]);
+      if (i < offset) return; // dòng tiêu đề
+      if (isNaN(lat) || isNaN(lng) || parts[0] === '' || parts[1] === '') { errors.push({ dong: i + 1, loi: 'Tọa độ không hợp lệ' }); return; }
+      if (lat < bbox.minLat || lat > bbox.maxLat || lng < bbox.minLng || lng > bbox.maxLng) { errors.push({ dong: i + 1, loi: 'Tọa độ ngoài vùng phục vụ' }); return; }
+      var pos = normPos(parts[2]);
+      if (pos === undefined) { errors.push({ dong: i + 1, loi: 'vi_tri_mang chỉ nhận Đầu/Giữa/Cuối' }); return; }
+      var code = ScoringCore.makePointCode(lat, lng);
+      if (seen[code]) { errors.push({ dong: i + 1, loi: 'Trùng điểm ' + code }); return; }
+      seen[code] = true;
+      rows.push({ point_code: code, lat: ScoringCore.roundTo5(lat), lng: ScoringCore.roundTo5(lng), vi_tri_mang: pos, vi_tri_nguon: pos ? 'khai_bao' : null });
+    });
+    return { rows: rows, errors: errors };
+  }
+
+  /** Chống CSV/công thức injection khi xuất Excel/CSV. */
+  function csvSafe(v) {
+    if (v === null || v === undefined) return '';
+    var s = String(v);
+    return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  }
+
+  return {
+    POSITIONS: POSITIONS,
+    haversineM: haversineM,
+    keyOf: keyOf,
+    isEligible: isEligible,
+    scorePoints: scorePoints,
+    assignUnit: assignUnit,
+    classifyPositions: classifyPositions,
+    STABLE_FIELDS: STABLE_FIELDS,
+    buildBaselineVersions: buildBaselineVersions,
+    inheritAttributes: inheritAttributes,
+    resolveThreshold: resolveThreshold,
+    defaultMaxSwaps: defaultMaxSwaps,
+    checkPlan: checkPlan,
+    proposePlanA: proposePlanA,
+    evaluatePlanB: evaluatePlanB,
+    proposeSwapsB: proposeSwapsB,
+    parsePlanInput: parsePlanInput,
+    csvSafe: csvSafe,
+  };
+});

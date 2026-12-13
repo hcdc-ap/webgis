@@ -1,0 +1,420 @@
+// MODULE 6 — Giao diện "Đề xuất kế hoạch lấy mẫu" (admin). Logic chọn điểm nằm ở planner-core.js (có test);
+// R do ScoringCore tính với trọng số criteria_weights và tham số chuẩn hóa CỐ ĐỊNH từ lần chạy Module 3.
+// Không ghi vào point_attributes / monitoring_points / analysis_runs. Chỉ ghi: sampling_quota_config,
+// water_source_stations (khi admin bấm Lưu) và sampling_plans (khi bấm Lưu kế hoạch).
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => escapeHtml(v);
+  const f2 = (x) => (x === null || x === undefined || !isFinite(x) ? '—' : Number(x).toFixed(3));
+  let ctx = null, last = null, map = null, layer = null;
+  let overrides = {}; // point_code -> unit_code do người dùng chọn ở phường giáp ranh (chỉ trong phiên, không ghi DB)
+  const CK = 'hcdcPlanCache2:'; // đệm kết quả RPC theo năm kế hoạch; hết hạn sau 6 giờ vì water_reports có thể đổi
+  const cacheLoad = (Y) => { try { const o = JSON.parse(localStorage.getItem(CK + Y) || 'null'); if (o && Date.now() - o.t < 6 * 3600e3) return o; } catch (e) { /* bỏ qua */ } return { t: Date.now(), assign: {}, enrich: {} }; };
+  const cacheSave = (Y, o) => { try { localStorage.setItem(CK + Y, JSON.stringify(o)); } catch (e) { /* đầy bộ nhớ: bỏ qua */ } };
+  window.clearPlanCache = function () {
+    try { Object.keys(localStorage).filter((k) => k.indexOf(CK) === 0).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* bỏ qua */ }
+    if (ctx) { ctx.cache = { t: Date.now(), assign: {}, enrich: {} }; ctx.pool = null; }
+    showToast('success', 'Đã xóa bộ nhớ đệm kế hoạch');
+  };
+
+  const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
+  const status = (html) => { $('plan-status').innerHTML = html; };
+  const minCov = () => (typeof MIN_CRITERIA_COVERAGE !== 'undefined' ? MIN_CRITERIA_COVERAGE : 0.5);
+  const hint = (e) => (/relation .* does not exist|Could not find the table/i.test(e.message || '')
+    ? 'Chưa chạy migration sql/sampling_plan_20261213.sql (và water_units_seed_20261213.sql).' : e.message);
+
+  function year() { return Math.round(num('plan-year', new Date().getFullYear() + 1)); }
+
+  window.openPlanModal = async function () {
+    $('modal-plan').style.display = 'block';
+    $('plan-year').value = $('plan-year').value || new Date().getFullYear() + 1;
+    syncMode();
+    try { await loadContext(year(), true); renderQuotaTable(); } catch (e) { if (!e.stale) status('❌ ' + esc(hint(e))); }
+  };
+  window.planYearChanged = async function () {
+    try { ctx = null; overrides = {}; await loadContext(year(), true); renderQuotaTable(); } catch (e) { if (!e.stale) status('❌ ' + esc(hint(e))); }
+  };
+  window.closePlanModal = function () { $('modal-plan').style.display = 'none'; };
+  window.planModeChanged = syncMode;
+  function syncMode() {
+    const b = $('plan-mode').value === 'B';
+    document.querySelectorAll('.plan-b-only').forEach((e) => (e.style.display = b ? '' : 'none'));
+  }
+
+  // ---------- nạp ngữ cảnh ----------
+  async function one(q) { const { data, error } = await q; if (error) throw error; return data || []; }
+
+  let loadSeq = 0;
+  const stale = () => Object.assign(new Error('stale'), { stale: true });
+  async function loadContext(Y, force) {
+    if (ctx && ctx.year === Y && !force) return ctx;
+    const seq = ++loadSeq;
+    status('⏳ Đang tải trọng số, thuộc tính và cấu hình…');
+    const [weightRows, units, wu, quotas, stations, versions] = await Promise.all([
+      one(supabaseClient.from('criteria_weights').select('*')),
+      one(supabaseClient.from('water_units').select('*').order('unit_code')),
+      one(supabaseClient.from('ward_water_unit').select('*')),
+      one(supabaseClient.from('sampling_quota_config').select('*').eq('nam_ke_hoach', Y)),
+      one(supabaseClient.from('water_source_stations').select('*')),
+      fetchAllRows('point_attribute_versions', '*', (q) => q.order('point_code').order('valid_year')),
+    ]);
+    if (seq !== loadSeq) throw stale();
+    if (!weightRows.length) throw new Error('Chưa có trọng số trong criteria_weights.');
+    if (!units.length || !wu.length) throw new Error('Chưa nạp vùng cấp nước (water_units_seed_20261213.sql).');
+
+    const wardMap = { primary: {}, secondary: {} };
+    wu.forEach((r) => { if (r.la_chinh) wardMap.primary[r.ma_xa] = r.unit_code; else (wardMap.secondary[r.ma_xa] = wardMap.secondary[r.ma_xa] || []).push(r.unit_code); });
+    const stationsByUnit = {};
+    stations.forEach((s) => (stationsByUnit[s.unit_code] = (stationsByUnit[s.unit_code] || []).concat([{ lat: Number(s.lat), lng: Number(s.lng) }])));
+
+    const baseRows = await fetchAllRows('point_attributes', '*', (q) => q.order('point_code'));
+    if (!baseRows.length) throw new Error('point_attributes trống.');
+    const runs = async (prefix) => one(supabaseClient.from('analysis_runs').select('ket_qua_kiem_dinh, run_time').like('mo_ta', prefix + '%').order('run_time', { ascending: false }).limit(1));
+    const r3 = (await runs('Module 3'))[0], r4 = (await runs('Module 4'))[0];
+    let normParams = r3 && r3.ket_qua_kiem_dinh && r3.ket_qua_kiem_dinh.normalization_params, normSource = 'analysis_runs Module 3';
+    if (!normParams) { normParams = ScoringCore.computeNormalizationParams(baseRows, weightRows.map((w) => w.ma_tieu_chi)); normSource = 'tính lại từ point_attributes (chưa có lần chạy Module 3)'; }
+    const yv = r4 && r4.ket_qua_kiem_dinh && r4.ket_qua_kiem_dinh.roc_auc && r4.ket_qua_kiem_dinh.roc_auc.youden ? r4.ket_qua_kiem_dinh.roc_auc.youden.threshold : null;
+    const youden = yv !== null && yv !== undefined && yv !== '' && isFinite(Number(yv)) ? Number(yv) : null; // null/∞ không được thành 0
+
+    if (seq !== loadSeq) throw stale();
+    ctx = { year: Y, weightRows, units, wardMap, stationsByUnit, quotas, versions, baseRows, normParams, normSource, youden, cache: cacheLoad(Y), pool: null };
+    status('Đã tải: ' + baseRows.length + ' điểm nền, ' + units.length + ' đơn vị, ' + quotas.length + ' định mức năm ' + Y + '.');
+    return ctx;
+  }
+
+  // thuộc tính hiệu lực của điểm nền theo năm kế hoạch (bản cập nhật mới nhất có valid_year <= Y)
+  function effectiveBase(c) {
+    const best = {};
+    c.versions.filter((v) => Number(v.valid_year) <= c.year).forEach((v) => { if (!best[v.point_code] || v.valid_year > best[v.point_code].valid_year) best[v.point_code] = v; });
+    return c.baseRows.map((b) => {
+      const v = best[b.point_code]; const out = Object.assign({}, b, { nguon: '2025', valid_year: 2025 });
+      if (v) { PlannerCore.STABLE_FIELDS.forEach((f) => { if (v[f] !== null && v[f] !== undefined) out[f] = v[f]; }); out.valid_year = Number(v.valid_year); }
+      return out;
+    });
+  }
+
+  const CHUNK = 450, PARALLEL = 2;
+  async function rpcChunks(fn, rows, extra, store) {
+    const key = (p) => String(p.lat) + '|' + String(p.lng);
+    const out = {}, miss = [];
+    rows.forEach((p, i) => { const h = store && store[key(p)]; if (h) out[i] = h; else miss.push(i); });
+    const chunks = [];
+    for (let i = 0; i < miss.length; i += CHUNK) chunks.push(miss.slice(i, i + CHUNK));
+    for (let j = 0; j < chunks.length; j += PARALLEL) {
+      await Promise.all(chunks.slice(j, j + PARALLEL).map(async (idxs) => {
+        const part = idxs.map((i) => rows[i]);
+        const { data, error } = await supabaseClient.rpc(fn, Object.assign({ in_lat: part.map((p) => p.lat), in_lng: part.map((p) => p.lng) }, extra || {}));
+        if (error) throw error;
+        (data || []).forEach((r) => { const i = idxs[r.idx - 1]; if (i === undefined) return; out[i] = r; if (store) store[key(rows[i])] = r; });
+      }));
+    }
+    return out;
+  }
+
+  // gán phường/đơn vị + làm giàu thuộc tính không gian + phân loại vị trí; trả điểm đã chấm R
+  async function prepare(points, c, opt) {
+    let pts = points;
+    try {
+      const w = await rpcChunks('plan_assign_wards', pts, null, c.cache && c.cache.assign);
+      pts = pts.map((p, i) => {
+        if (p.unit_code && p.ma_xa) return p;
+        const r = w[i]; if (!r) return p;
+        const a = PlannerCore.assignUnit(r.ma_xa, c.wardMap, { doTinCay: p.do_tin_cay_toa_do });
+        return Object.assign({}, p, { ma_xa: r.ma_xa, unit_code: a.unit_code, unit_nguon: a.unit_nguon, canh_bao: a.canh_bao, ma_xa_phuong_phap: r.phuong_phap });
+      });
+    } catch (e) { opt.notes.push('Không gán được phường (plan_assign_wards): ' + hint(e)); }
+    pts = pts.map((p) => {
+      if (p.unit_code || !p.ma_xa) return p;
+      const a = PlannerCore.assignUnit(p.ma_xa, c.wardMap, { doTinCay: p.do_tin_cay_toa_do });
+      return Object.assign({}, p, { unit_code: a.unit_code, unit_nguon: a.unit_nguon, canh_bao: a.canh_bao });
+    });
+    try {
+      const en = await rpcChunks('plan_enrich_points', pts, { in_year: c.year }, c.cache && c.cache.enrich);
+      pts = pts.map((p, i) => {
+        const r = en[i]; if (!r) return p;
+        const coarse = p.do_tin_cay_toa_do === 'thap' || p.do_tin_cay_toa_do === 'khong_tim_thay';
+        const o = Object.assign({}, p, { mat_do_dan_cu: r.mat_do_dan_cu });
+        if (!coarse) Object.assign(o, { gan_co_so_nhay_cam: r.gan_co_so_nhay_cam, gan_o_nhiem: p.gan_o_nhiem === true ? true : r.gan_o_nhiem, vung_mu: r.vung_mu, khoang_cach_diem: r.khoang_cach_diem });
+        return o;
+      });
+    } catch (e) { opt.notes.push('Chưa làm giàu thuộc tính không gian (plan_enrich_points): ' + hint(e) + ' — R có thể là R từng phần.'); }
+    if (c.cache) cacheSave(c.year, c.cache);
+    pts = PlannerCore.classifyPositions(pts, c.stationsByUnit, c.refPositions || pts);
+    return PlannerCore.scorePoints(pts, c.weightRows, c.normParams, minCov());
+  }
+
+  async function buildPool(c, tol, notes) {
+    if (c.pool && c.poolTol === tol) { (c.poolNotes || []).forEach((n) => notes.push(n)); return c.pool; }
+    const own = [];
+    const base = effectiveBase(c).map((b) => { const a = PlannerCore.assignUnit(b.ma_xa, c.wardMap, { doTinCay: b.do_tin_cay_toa_do }); return Object.assign(b, { unit_code: a.unit_code, unit_nguon: a.unit_nguon, canh_bao: a.canh_bao }); });
+    const missMa = base.filter((x) => !x.ma_xa).length;
+    if (missMa) own.push(missMa + ' điểm nền thiếu ma_xa đang dùng ma_xa tạm tính trong phiên làm việc (không ghi vào point_attributes).');
+    // kết quả năm trước + điểm mới phát sinh năm trước (chỉ có lat/lng, kết quả)
+    const prev = await fetchAllRows('water_reports', 'lat, lng, hl_vs, maphuong_temp, sampling_date, status', (q) =>
+      q.order('id').gte('sampling_date', (c.year - 1) + '-01-01').lte('sampling_date', (c.year - 1) + '-12-31').eq('status', 'approved').not('lat', 'is', null).not('lng', 'is', null));
+    const prevPts = ScoringCore.aggregateSamplesToPoints(prev, 'K');
+    const prevByCode = {}; prevPts.forEach((p) => (prevByCode[p.point_code] = p));
+    base.forEach((b) => { if (prevByCode[b.point_code]) b.khong_dat_nam_truoc = prevByCode[b.point_code].khong_dat; });
+    const known = new Set(base.map((b) => b.point_code));
+    const fresh = prevPts.filter((p) => !known.has(p.point_code)).map((p) => ({ point_code: p.point_code, lat: p.lat, lng: p.lng, nguon: String(c.year - 1), khong_dat_nam_truoc: p.khong_dat, do_tin_cay_toa_do: 'goc' }));
+    const versions = PlannerCore.buildBaselineVersions(base, []);
+    const inherited = PlannerCore.inheritAttributes(fresh, versions, c.year, { toleranceM: tol });
+    c.refPositions = null; // để prepare() dùng chính tập điểm SAU khi gán phường/đơn vị
+    c.pool = await prepare(base.concat(inherited), c, { notes: own });
+    own.forEach((n) => notes.push(n)); c.poolNotes = own;
+    c.refPositions = c.pool;
+    c.poolTol = tol; c.baseVersions = versions; c.nFresh = fresh.length;
+    return c.pool;
+  }
+
+  // ---------- chạy ----------
+  window.runPlan = async function () {
+    const btn = $('plan-run'); btn.disabled = true; last = null; $('plan-actions').style.display = 'none';
+    const notes = [], inputText = $('plan-input').value, modeSel = $('plan-mode').value, thSel = $('plan-th').value, kRaw = $('plan-k').value.trim();
+    try {
+      const Y = year(); if (!(Y >= 2026 && Y <= 2100)) throw new Error('Năm kế hoạch phải từ 2026.');
+      const dMin = num('plan-dmin', 500), tol = num('plan-tol', 40), lambda = Math.min(1, Math.max(0, num('plan-lambda', 0)));
+      if (dMin < 200 || dMin > 2000) throw new Error('Khoảng cách tối thiểu phải trong 200–2000 m.');
+      const c = await loadContext(Y, !ctx || ctx.year !== Y);
+      status('⏳ Đang chuẩn bị tập điểm (gán đơn vị, kế thừa thuộc tính, chấm R)…');
+      const pool = await buildPool(c, tol, notes);
+      const poolRs = pool.map((p) => p.R).filter((x) => x !== null && x !== undefined);
+      const th = PlannerCore.resolveThreshold(thSel, poolRs, c.youden); // Q2/Q3 tính trên chính tập điểm đã làm giàu của năm kế hoạch
+      if (thSel === 'youden' && th && !th.fallback) {
+        const q3 = PlannerCore.resolveThreshold('q3', poolRs, null);
+        if (q3 && isFinite(q3.value) && th.value > q3.value) notes.push('Cảnh báo lệch phân bố: ngưỡng Youden cố định (' + f2(th.value) + ') cao hơn Q3 (' + f2(q3.value) + ') của R năm ' + Y + '. Hầu hết điểm sẽ bị coi là chưa đáp ứng; cân nhắc chọn Q2/Q3.');
+      }
+      const quotas = c.quotas.map((q) => ({ unit_code: q.unit_code, tong_mau_dinh_muc: Number(q.tong_mau_dinh_muc), min_dau: Number(q.min_dau), min_giua: Number(q.min_giua), min_cuoi: Number(q.min_cuoi) }));
+      if (!quotas.length) throw new Error('Chưa có định mức năm ' + Y + ': nhập ở bảng "Định mức theo đơn vị" rồi bấm Lưu.');
+      const params = { nam: Y, che_do: modeSel, d_min_m: dMin, dung_sai_ke_thua_m: tol, lambda, nguong: th, so_diem_tinh_nguong: poolRs.length, min_coverage: minCov(), dinh_muc: quotas };
+      const st = { c, pool, quotas, th, dMin, lambda, params, fresh: true };
+      if (params.che_do === 'B') {
+        const parsed = PlannerCore.parsePlanInput(inputText);
+        if (parsed.errors.length) throw new Error('Dữ liệu nhập lỗi: ' + parsed.errors.slice(0, 5).map((e) => 'dòng ' + e.dong + ' ' + e.loi).join('; '));
+        if (!parsed.rows.length) throw new Error('Chưa nhập vị trí nào.');
+        const codes = new Set(pool.map((p) => p.point_code));
+        const asBase = parsed.rows.map((r0) => {
+          const r = Object.assign({}, r0);
+          if (r.vi_tri_mang === null) { delete r.vi_tri_mang; delete r.vi_tri_nguon; } // chỉ ghi đè khi dòng nhập khai báo vị trí
+          return Object.assign({ do_tin_cay_toa_do: 'goc', nguon: 'nguoi_dung' }, pool.find((p) => p.point_code === r.point_code) || {}, r);
+        });
+        const inh = PlannerCore.inheritAttributes(asBase.filter((p) => !codes.has(p.point_code)), c.baseVersions, c.year, { toleranceM: tol });
+        const merged = asBase.map((p) => inh.find((x) => x.point_code === p.point_code) || p);
+        st.plan = await prepare(merged, c, { notes });
+        st.inputRows = parsed.rows.map((r) => ({ point_code: r.point_code, vi_tri_mang: r.vi_tri_mang }));
+        st.maxSwaps = kRaw === '' ? undefined : Math.max(0, Math.round(Number(kRaw)));
+      }
+      const res = computeRes(st);
+      last = { st, ov: Object.assign({}, overrides), params, res, notes, input: params.che_do === 'B' ? inputText : null,
+        snap: { weightRows: c.weightRows, normParams: c.normParams, normSource: c.normSource, nam: Y } };
+      render(c, last); $('plan-actions').style.display = '';
+      status('Xong.');
+    } catch (e) { if (!e.stale) { console.error(e); status('❌ ' + esc(hint(e))); } }
+    finally { btn.disabled = false; }
+  };
+
+  // Đổi vùng ở phường giáp ranh. Điểm có vị trí "tạm phân loại theo khoảng cách" phải phân loại lại theo trạm của vùng mới, rồi chấm lại R.
+  function applyOv(list, c) {
+    let redo = false;
+    const out = list.map((p) => {
+      const u = overrides[p.point_code];
+      if (!u || u === p.unit_code) return p;
+      const q = Object.assign({}, p, { unit_code: u, unit_nguon: 'chinh_tay' });
+      if (p.vi_tri_nguon === 'tam_phan_loai_khoang_cach') { q.vi_tri_mang = null; q.vi_tri_nguon = null; redo = true; }
+      return q;
+    });
+    if (!redo) return out;
+    const cl = PlannerCore.classifyPositions(out, c.stationsByUnit, c.refPositions || out);
+    return PlannerCore.scorePoints(cl, c.weightRows, c.normParams, minCov());
+  }
+  function computeRes(st) {
+    const { quotas, th, dMin, lambda, params, c } = st, thv = th && th.value, pool = applyOv(st.pool, c);
+    if (params.che_do === 'A') {
+      let selected, shortfalls, ok;
+      if (st.selCodes) { const by = {}; pool.forEach((p) => (by[p.point_code] = p)); selected = st.selCodes.map((k) => by[k]).filter(Boolean); }
+      else { const r = PlannerCore.proposePlanA(pool, quotas, { dMinM: dMin, lambda }); selected = r.selected; st.selCodes = selected.map((p) => p.point_code); st.first = r; }
+      const chk = PlannerCore.checkPlan(selected, quotas, { dMinM: dMin, threshold: thv });
+      if (st.fresh) { shortfalls = st.first.shortfalls; ok = st.first.ok; } else { shortfalls = chk.violations; ok = chk.hard === 0; }
+      return { loai: 'A', selected, shortfalls, ok, check: chk };
+    }
+    const plan = applyOv(st.plan, c);
+    const ev = PlannerCore.evaluatePlanB(plan, quotas, { dMinM: dMin, threshold: thv });
+    const sw = PlannerCore.proposeSwapsB(plan, pool, quotas, { dMinM: dMin, threshold: thv, lambda, maxSwaps: st.maxSwaps });
+    return { loai: 'B', input_rows: st.inputRows, plan, eval: ev, swaps: sw.swaps, final: sw.final, before: sw.before, after: sw.after, maxSwaps: sw.maxSwaps };
+  }
+  // đổi vùng cấp nước của điểm giáp ranh: tính lại tổng hợp + cảnh báo định mức, không gọi lại DB
+  function onUnitChange(ev) {
+    const t = ev.target; if (!t || !t.classList || !t.classList.contains('plan-unit-sel') || !last) return;
+    overrides[t.dataset.p] = t.value; last.st.fresh = false;
+    last.res = computeRes(last.st); last.ov = Object.assign({}, overrides); render(ctx, last);
+  }
+
+  // ---------- hiển thị ----------
+  const VI = { khoang_cach: 'Hai điểm quá gần', lech_dinh_muc: 'Lệch định mức đơn vị', thieu_vi_tri: 'Thiếu điểm theo vị trí mạng', thieu_tong: 'Thiếu tổng mẫu của đơn vị', khong_co_ung_vien: 'không có ứng viên', bi_loai_boi_khoang_cach: 'ứng viên bị loại do khoảng cách' };
+  function viol(v) {
+    const t = VI[v.type] || v.type;
+    if (v.type === 'khoang_cach') return `${t}: ${esc(v.a)} – ${esc(v.b)} (${v.met} m)`;
+    if (v.type === 'lech_dinh_muc') return `${t}: ${esc(v.unit_code)} có ${v.co}/${v.can}`;
+    if (v.type === 'thieu_vi_tri') return `${t}: ${esc(v.unit_code)} · ${esc(v.vi_tri)} có ${v.co}/${v.can}${v.ly_do ? ' (' + (VI[v.ly_do] || esc(v.ly_do)) + ')' : ''}`;
+    if (v.type === 'thieu_tong') return `${t}: ${esc(v.unit_code)} có ${v.co}/${v.can}`;
+    return esc(t);
+  }
+  const WARN = { chua_cau_hinh_dinh_muc: 'Điểm thuộc đơn vị chưa cấu hình định mức', khong_co_don_vi: 'Điểm chưa gán được đơn vị', chua_xac_dinh_vi_tri: 'Điểm chưa xác định vị trí mạng', thieu_du_lieu: 'Điểm không đủ dữ liệu để tính R', duoi_nguong: 'Điểm dưới ngưỡng đáp ứng', toa_do_uoc_luong_khong_ep_khoang_cach: 'Tọa độ ước lượng (không ép khoảng cách)' };
+  function warnHtml(ws) {
+    const n = {}; ws.forEach((w) => { const k = w.type === 'chua_cau_hinh_dinh_muc' ? w.type + '|' + w.unit_code : w.type; n[k] = (n[k] || 0) + 1; });
+    const items = Object.keys(n).map((k) => { const [t, u] = k.split('|'); return '<li>' + esc(WARN[t] || t) + (u ? ': ' + esc(u) : '') + ' (' + n[k] + ')</li>'; });
+    return items.length ? '<p>Cảnh báo:</p><ul>' + items.join('') + '</ul>' : '';
+  }
+  function badges(p) {
+    const b = [];
+    if (p.vi_tri_nguon === 'tam_phan_loai_khoang_cach') b.push('Tạm phân loại');
+    if (p.vi_tri_nguon === 'ke_thua') b.push('Kế thừa vị trí');
+    if (!p.vi_tri_mang) b.push('Chưa xác định vị trí mạng');
+    (p.canh_bao || []).forEach((w) => b.push({ giap_ranh: 'Giáp ranh', toa_do_phuong_xa: 'Tọa độ cấp phường/xã', khong_co_phuong: 'Chưa có phường', phuong_khong_co_vung: 'Phường chưa có vùng' }[w] || w));
+    if (p.R === null || p.R === undefined) b.push('Không đủ dữ liệu R'); else if (p.coverage < 0.999) b.push('R từng phần (' + Math.round(p.coverage * 100) + '%)');
+    if (p.ke_thua && p.ke_thua.canh_bao && p.ke_thua.canh_bao.length) b.push('Nhiều điểm nền gần');
+    return b.map((x) => `<span class="plan-badge">${esc(x)}</span>`).join(' ');
+  }
+  function unitCell(p) {
+    const border = (p.canh_bao || []).indexOf('giap_ranh') >= 0;
+    const opts = border && ctx ? [ctx.wardMap.primary[p.ma_xa]].concat(ctx.wardMap.secondary[p.ma_xa] || []).filter(Boolean) : [];
+    if (opts.length < 2) return esc(p.unit_code || '—');
+    return '<select class="plan-unit-sel" data-p="' + esc(p.point_code) + '">' + opts.map((u, i) => `<option value="${esc(u)}"${u === p.unit_code ? ' selected' : ''}>${i === 0 ? 'Chính' : 'Phối hợp'}: ${esc(u)}</option>`).join('') + '</select>';
+  }
+  function summaryHtml(list, quotas) {
+    const POS = ['Đầu', 'Giữa', 'Cuối'], by = {}, q = {};
+    list.forEach((p) => { const u = p.unit_code || '(chưa có đơn vị)'; const o = by[u] = by[u] || { n: 0, 'Đầu': 0, 'Giữa': 0, 'Cuối': 0, x: 0 }; o.n++; if (POS.indexOf(p.vi_tri_mang) >= 0) o[p.vi_tri_mang]++; else o.x++; });
+    quotas.forEach((x) => (q[x.unit_code] = x));
+    const units = Object.keys(q).concat(Object.keys(by).filter((u) => !q[u])).sort();
+    const cell = (have, need, exact) => `<td style="${need !== null && (exact ? have !== need : have < need) ? 'background:#fde8e8' : ''}">${have}${need !== null ? '/' + need : ''}</td>`;
+    return '<p><b>Tổng hợp theo đơn vị (có/định mức):</b></p><div class="plan-tbl"><table><tr><th>Đơn vị</th><th>Tổng</th><th>Đầu</th><th>Giữa</th><th>Cuối</th><th>Chưa xác định</th></tr>' +
+      units.map((u) => { const o = by[u] || { n: 0, 'Đầu': 0, 'Giữa': 0, 'Cuối': 0, x: 0 }, x = q[u]; return `<tr><td>${esc(u)}</td>${cell(o.n, x ? x.tong_mau_dinh_muc : null, true)}${cell(o['Đầu'], x ? x.min_dau : null)}${cell(o['Giữa'], x ? x.min_giua : null)}${cell(o['Cuối'], x ? x.min_cuoi : null)}<td>${o.x}</td></tr>`; }).join('') + '</table></div>';
+  }
+  function rows(list, swapMark) {
+    return list.map((p) => `<tr${swapMark && swapMark[p.point_code] ? ' style="background:' + swapMark[p.point_code] + '"' : ''}><td>${esc(p.point_code)}</td><td>${unitCell(p)}</td><td>${esc(p.vi_tri_mang || '—')}</td><td>${f2(p.R)}</td><td>${badges(p)}</td></tr>`).join('');
+  }
+  const TH = '<tr><th>Điểm</th><th>Đơn vị</th><th>Vị trí mạng</th><th>R</th><th>Ghi chú</th></tr>';
+
+  function render(c, L0) {
+    const { params, res, notes } = L0; const th = params.nguong;
+    let h = `<p><b>Ngưỡng đáp ứng:</b> ${th ? f2(th.value) + ' (' + esc(th.source) + (th.fallback ? ', lùi về Q2 vì chưa có ngưỡng ROC' : '') + ')' : 'không xác định'} · Q2/Q3 tính trên ${params.so_diem_tinh_nguong || '—'} điểm năm ${params.nam} · <b>chuẩn hóa:</b> ${esc(c.normSource)} · phường giáp ranh mặc định vùng chính (có thể đổi ở cột Đơn vị)</p>`;
+    if (notes.length) h += '<div class="plan-warn">' + notes.map(esc).join('<br>') + '</div>';
+    const mapPts = [];
+    if (res.loai === 'A') {
+      h += `<p><b>Đề xuất ${res.selected.length} điểm</b> — ${res.ok ? 'đủ định mức và ràng buộc' : '<span style="color:#c0392b">chưa đủ, xem thiếu hụt</span>'}</p>`;
+      if (res.shortfalls.length) h += '<ul>' + res.shortfalls.map((s) => '<li>' + viol(s) + '</li>').join('') + '</ul>';
+      h += warnHtml(res.check.warnings) + summaryHtml(res.selected, params.dinh_muc);
+      h += '<div class="plan-tbl"><table>' + TH + rows(res.selected) + '</table></div>';
+      res.selected.forEach((p) => mapPts.push([p, '#2563eb', 'Đề xuất']));
+    } else {
+      const e = res.eval;
+      h += `<p><b>Kế hoạch nhập ${e.n} điểm</b> · đáp ứng ngưỡng: ${e.ty_le_dap_ung === null ? '—' : Math.round(e.ty_le_dap_ung * 100) + '%'} · vi phạm cứng: ${res.before.hard} → ${res.after.hard} sau ${res.swaps.length}/${res.maxSwaps} hoán đổi</p>`;
+      const sumQ = params.dinh_muc.reduce((a, q) => a + q.tong_mau_dinh_muc, 0);
+      if (e.n !== sumQ) h += '<div class="plan-warn">Tổng số điểm nhập (' + e.n + ') khác tổng định mức các đơn vị (' + sumQ + ').</div>';
+      h += warnHtml(res.after.warnings);
+      if (res.before.violations.length) h += '<p>Vi phạm hiện tại:</p><ul>' + res.before.violations.map((v) => '<li>' + viol(v) + '</li>').join('') + '</ul>';
+      if (res.after.violations.length) h += '<p style="color:#c0392b">Còn lại sau hoán đổi:</p><ul>' + res.after.violations.map((v) => '<li>' + viol(v) + '</li>').join('') + '</ul>';
+      const byCode = {}; res.plan.concat(res.final).forEach((p) => (byCode[p.point_code] = p));
+      h += '<p><b>Đề xuất hoán đổi (giữ nguyên tổng số mẫu):</b></p>' + (res.swaps.length ? '<div class="plan-tbl"><table><tr><th>Bỏ</th><th>Thêm</th><th>ΔR</th><th>Giảm vi phạm</th><th>Khác đơn vị</th></tr>' +
+        res.swaps.map((s) => `<tr><td style="background:#fde8e8">${esc(s.bo)}</td><td style="background:#e6f7ea">${esc(s.them)}</td><td>${f2(s.delta_R)}</td><td>${s.giam_vi_pham_cung}</td><td>${s.cung_don_vi ? '' : 'có'}</td></tr>`).join('') + '</table></div>' : '<p>Không có hoán đổi nào cải thiện được.</p>');
+      const mark = {}; res.swaps.forEach((s) => { mark[s.bo] = '#fde8e8'; mark[s.them] = '#e6f7ea'; });
+      h += summaryHtml(res.final, params.dinh_muc) + '<p><b>Kế hoạch sau hoán đổi:</b></p><div class="plan-tbl"><table>' + TH + rows(res.final, mark) + '</table></div>';
+      const removed = new Set(res.swaps.map((s) => s.bo)), added = new Set(res.swaps.map((s) => s.them));
+      res.plan.forEach((p) => mapPts.push([p, removed.has(p.point_code) ? '#c0392b' : '#6b7280', removed.has(p.point_code) ? 'Đề xuất bỏ' : 'Giữ']));
+      res.final.filter((p) => added.has(p.point_code)).forEach((p) => mapPts.push([p, '#16a34a', 'Đề xuất thêm']));
+    }
+    $('plan-result').innerHTML = h;
+    $('plan-result').onchange = onUnitChange;
+    drawMap(mapPts);
+  }
+
+  function drawMap(items) {
+    if (!map) { map = L.map('plan-map').setView([10.78, 106.7], 10); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map); }
+    if (layer) map.removeLayer(layer);
+    layer = L.layerGroup().addTo(map);
+    items.forEach(([p, color, label]) => L.circleMarker([p.lat, p.lng], { radius: 6, color, fillColor: color, fillOpacity: 0.8, weight: 1 })
+      .bindPopup(`<b>${esc(label)}</b><br>${esc(p.point_code)}<br>Đơn vị: ${esc(p.unit_code || '—')}<br>Vị trí: ${esc(p.vi_tri_mang || '—')}<br>R: ${f2(p.R)}`).addTo(layer));
+    setTimeout(() => { map.invalidateSize(); const b = L.featureGroup(layer.getLayers()).getBounds(); if (b.isValid()) map.fitBounds(b, { padding: [30, 30], maxZoom: 14 }); }, 150);
+  }
+
+  // ---------- định mức & trạm nguồn ----------
+  function renderQuotaTable() {
+    if (!ctx) return;
+    const q = {}; ctx.quotas.forEach((r) => (q[r.unit_code] = r));
+    const inp = (u, k, v) => `<input type="number" min="0" data-u="${esc(u)}" data-k="${k}" value="${v === null || v === undefined ? '' : esc(v)}" style="width:62px">`;
+    $('plan-quota').innerHTML = '<table><tr><th>Đơn vị cấp nước</th><th>Tổng mẫu</th><th>Đầu</th><th>Giữa</th><th>Cuối</th><th>Công suất m³/ngày</th><th>Điều khoản áp dụng</th></tr>' +
+      ctx.units.map((u) => { const r = q[u.unit_code] || {}; return `<tr><td>${esc(u.ten_don_vi)}</td><td>${inp(u.unit_code, 'tong_mau_dinh_muc', r.tong_mau_dinh_muc)}</td><td>${inp(u.unit_code, 'min_dau', r.min_dau)}</td><td>${inp(u.unit_code, 'min_giua', r.min_giua)}</td><td>${inp(u.unit_code, 'min_cuoi', r.min_cuoi)}</td><td>${inp(u.unit_code, 'cong_suat_m3_ngay', r.cong_suat_m3_ngay)}</td><td><input type="text" maxlength="200" data-u="${esc(u.unit_code)}" data-k="nguon_dieu_khoan" value="${esc(r.nguon_dieu_khoan || '')}" style="width:150px"></td></tr>`; }).join('') + '</table>';
+  }
+  window.savePlanQuota = async function () {
+    try {
+      if (!ctx) throw new Error('Chưa tải dữ liệu.');
+      const c0 = ctx, Y = c0.year, by = {};
+      if (year() !== Y) throw new Error('Năm kế hoạch đã đổi (' + year() + ') nhưng bảng đang hiển thị năm ' + Y + '. Bấm tải lại trước khi lưu.');
+      $('plan-quota').querySelectorAll('input').forEach((i) => { (by[i.dataset.u] = by[i.dataset.u] || {})[i.dataset.k] = i.value.trim(); });
+      const rowsOut = [];
+      Object.keys(by).forEach((u) => {
+        const r = by[u]; if (r.tong_mau_dinh_muc === '') return;
+        const n = (k) => (r[k] === '' ? 0 : Math.round(Number(r[k])));
+        const row = { nam_ke_hoach: Y, unit_code: u, tong_mau_dinh_muc: n('tong_mau_dinh_muc'), min_dau: n('min_dau'), min_giua: n('min_giua'), min_cuoi: n('min_cuoi'),
+          cong_suat_m3_ngay: r.cong_suat_m3_ngay === '' ? null : Number(r.cong_suat_m3_ngay), nguon_dieu_khoan: r.nguon_dieu_khoan || null };
+        if ([row.tong_mau_dinh_muc, row.min_dau, row.min_giua, row.min_cuoi].some((x) => !isFinite(x) || x < 0)) throw new Error('Số mẫu phải là số nguyên không âm (' + u + ').');
+        if (row.min_dau + row.min_giua + row.min_cuoi > row.tong_mau_dinh_muc) throw new Error('Tổng đầu+giữa+cuối vượt tổng mẫu (' + u + ').');
+        rowsOut.push(row);
+      });
+      if (!rowsOut.length) throw new Error('Chưa nhập định mức nào.');
+      const { error } = await supabaseClient.from('sampling_quota_config').upsert(rowsOut, { onConflict: 'nam_ke_hoach,unit_code' });
+      if (error) throw error;
+      const saved = await one(supabaseClient.from('sampling_quota_config').select('*').eq('nam_ke_hoach', Y)); // đồng bộ cache từ dữ liệu đã lưu (ô trống = giữ nguyên cấu hình cũ)
+      c0.quotas = saved; c0.pool = null;
+      if (ctx === c0) renderQuotaTable();
+      showToast('success', 'Đã lưu ' + rowsOut.length + ' định mức năm ' + Y);
+    } catch (e) { showToast('error', hint(e)); }
+  };
+  window.savePlanStations = async function () {
+    try {
+      const out = [], known = new Set((ctx ? ctx.units : []).map((u) => u.unit_code));
+      $('plan-stations').value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).forEach((l, i) => {
+        const [u, name, lat, lng] = l.split(',').map((s) => s.trim());
+        if (!known.has(u) || !name || !lat || !lng || !isFinite(Number(lat)) || !isFinite(Number(lng)) || Math.abs(Number(lat)) > 90 || Math.abs(Number(lng)) > 180) throw new Error('Dòng ' + (i + 1) + ' không hợp lệ (unit_code,tên,lat,lng).');
+        out.push({ unit_code: u, station_name: name.slice(0, 120), lat: Number(lat), lng: Number(lng) });
+      });
+      if (!out.length) throw new Error('Chưa có dòng nào.');
+      const { error } = await supabaseClient.from('water_source_stations').insert(out);
+      if (error) throw error;
+      $('plan-stations').value = ''; await loadContext(year(), true); showToast('success', 'Đã thêm ' + out.length + ' trạm nguồn');
+    } catch (e) { showToast('error', hint(e)); }
+  };
+
+  // ---------- lưu kế hoạch / xuất ----------
+  window.savePlanRun = async function () {
+    if (!last) return;
+    const L0 = last; // chụp trước await: chạy lại trong lúc lưu không làm lẫn kết quả
+    try {
+      const { data: { user } } = await supabaseClient.auth.getUser(); if (!user) throw new Error('Chưa đăng nhập');
+      const r = L0.res;
+      const ket_qua = r.loai === 'A'
+        ? { chon: r.selected.map((p) => ({ point_code: p.point_code, unit_code: p.unit_code, vi_tri_mang: p.vi_tri_mang, vi_tri_nguon: p.vi_tri_nguon || null, R: p.R })), thieu: r.shortfalls, kiem_tra: r.check.violations, canh_bao: r.check.warnings }
+        : { ke_hoach_nhap: r.plan.map((p) => p.point_code), hoan_doi: r.swaps, ke_hoach_sau: r.final.map((p) => p.point_code), vi_pham_truoc: r.before.violations, vi_pham_sau: r.after.violations, canh_bao_sau: r.after.warnings, tong_nhap: r.eval.n, dau_vao: r.input_rows, max_swaps: r.maxSwaps };
+      const { error } = await supabaseClient.from('sampling_plans').insert({
+        nguoi_tao: user.email, nam_ke_hoach: L0.params.nam, che_do: L0.params.che_do, tham_so: Object.assign({}, L0.params, { doi_don_vi: L0.ov }),
+        trong_so: L0.snap.weightRows, norm_params: L0.snap.normParams,
+        input_checksum: await sha256Hex(stableStringify({ p: L0.params, o: L0.ov, i: L0.input, k: ket_qua })), ket_qua,
+        phien_ban: { planner_core: '1.0', scoring_core: '1.0', min_coverage: minCov(), chuan_hoa: L0.snap.normSource },
+      });
+      if (error) throw error;
+      showToast('success', 'Đã lưu kế hoạch vào sampling_plans');
+    } catch (e) { showToast('error', 'Không lưu được: ' + hint(e)); }
+  };
+  window.exportPlan = async function () {
+    if (!last) return;
+    const L0 = last;
+    await loadLib('xlsx');
+    const list = L0.res.loai === 'A' ? L0.res.selected : L0.res.final;
+    const aoa = [['Điểm', 'Vĩ độ', 'Kinh độ', 'Đơn vị cấp nước', 'Vị trí mạng', 'Nguồn vị trí', 'R', 'Độ phủ tiêu chí']].concat(
+      list.map((p) => [p.point_code, p.lat, p.lng, p.unit_code, p.vi_tri_mang, p.vi_tri_nguon, p.R === null ? '' : Number(p.R.toFixed(4)), p.coverage === undefined ? '' : Number(p.coverage.toFixed(2))]
+        .map((v) => (typeof v === 'string' ? PlannerCore.csvSafe(v) : v))));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'KeHoach');
+    XLSX.writeFile(wb, 'ke_hoach_lay_mau_' + L0.params.nam + '_' + L0.params.che_do + '.xlsx');
+  };
+})();

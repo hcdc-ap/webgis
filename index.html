@@ -594,6 +594,10 @@
         >
           <i class="fas fa-flask-vial"></i> KẾT QUẢ NGHIÊN CỨU
         </button>
+        <!-- MODULE 6: Đề xuất / đánh giá kế hoạch lấy mẫu - Chỉ Admin -->
+        <button class="btn-secondary admin-only" onclick="openPlanModal()">
+          <i class="fas fa-location-crosshairs"></i> ĐỀ XUẤT KẾ HOẠCH LẤY MẪU
+        </button>
       </aside>
       <main id="main">
         <div id="map"></div>
@@ -990,6 +994,8 @@
       <script defer src="idw-core.js?v=20261212k"></script>
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261212k"></script>
+      <script defer src="planner-core.js?v=20261213a"></script>
+      <script defer src="plan-ui.js?v=20261213e"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">
@@ -1833,6 +1839,69 @@
           <button class="btn-cancel" onclick="closeRiskMapView()">
             <i class="fa-solid fa-xmark"></i> ĐÓNG
           </button>
+        </div>
+      </div>
+    </div>
+    <div id="modal-plan" class="gis-modal">
+      <style>
+        #modal-plan .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 14px; align-items: end; }
+        #modal-plan label { font-size: 12.5px; display: block; }
+        #modal-plan input, #modal-plan select, #modal-plan textarea { width: 100%; box-sizing: border-box; }
+        #modal-plan table { border-collapse: collapse; font-size: 12px; width: 100%; }
+        #modal-plan th, #modal-plan td { border: 1px solid #dde3ea; padding: 3px 6px; text-align: left; }
+        #modal-plan .plan-tbl { max-height: 260px; overflow: auto; margin-bottom: 8px; }
+        #modal-plan .plan-badge { display: inline-block; background: #fff3cd; color: #7a5b00; border-radius: 8px; padding: 0 6px; font-size: 11px; }
+        #modal-plan .plan-warn { background: #fff8e1; border-left: 3px solid #f1c40f; padding: 6px 10px; margin: 6px 0; font-size: 12.5px; }
+        #modal-plan details { margin: 8px 0; }
+      </style>
+      <div class="gis-modal-content wide" style="max-width: 1200px">
+        <div class="gis-modal-header">
+          <div class="header-title"><i class="fa-solid fa-location-crosshairs"></i> ĐỀ XUẤT KẾ HOẠCH LẤY MẪU THEO BỘ TIÊU CHÍ</div>
+          <span class="close-modal" onclick="closePlanModal()">✕</span>
+        </div>
+        <div class="gis-modal-body" style="max-height: 78vh; overflow: auto; padding: 12px 16px">
+          <div class="plan-grid">
+            <div><label for="plan-year">Năm kế hoạch</label><input id="plan-year" type="number" min="2026" max="2100" step="1" onchange="planYearChanged()" /></div>
+            <div><label for="plan-mode">Chế độ</label>
+              <select id="plan-mode" onchange="planModeChanged()">
+                <option value="A">A – Đề xuất danh sách điểm</option>
+                <option value="B">B – Đánh giá danh sách nhập + hoán đổi</option>
+              </select></div>
+            <div><label for="plan-dmin">Khoảng cách tối thiểu giữa điểm (m, 200–2000)</label><input id="plan-dmin" type="number" min="200" max="2000" step="100" value="500" /></div>
+            <div><label for="plan-tol">Dung sai khớp điểm nền (m, 30–50)</label><input id="plan-tol" type="number" min="30" max="50" step="5" value="40" /></div>
+            <div><label for="plan-th">Ngưỡng đáp ứng</label>
+              <select id="plan-th"><option value="youden">Youden (ROC)</option><option value="q2">Q2 (trung vị R)</option><option value="q3">Q3</option></select></div>
+            <div><label for="plan-lambda">λ ưu tiên điểm không đạt năm trước (0–1)</label><input id="plan-lambda" type="number" min="0" max="1" step="0.1" value="0" /></div>
+            <div class="plan-b-only"><label for="plan-k">Số hoán đổi tối đa (trống = 20% N, 3–10)</label><input id="plan-k" type="number" min="0" step="1" /></div>
+          </div>
+          <div class="plan-b-only" style="margin-top: 8px">
+            <label for="plan-input">Vị trí lấy mẫu (mỗi dòng: lat,lng[,Đầu|Giữa|Cuối]; tối đa 1000 dòng)</label>
+            <textarea id="plan-input" rows="5" placeholder="10.77690,106.70090,Giữa"></textarea>
+          </div>
+          <details>
+            <summary>Định mức theo đơn vị cấp nước (admin nhập theo công suất thiết kế, TT 52/2024/TT-BYT)</summary>
+            <div id="plan-quota" style="max-height: 240px; overflow: auto; margin: 6px 0"></div>
+            <button class="btn-secondary" style="margin: 0; padding: 4px 12px" onclick="savePlanQuota()">Lưu định mức</button>
+          </details>
+          <details>
+            <summary>Nhà máy / trạm nguồn (dùng để tạm phân loại đầu–giữa–cuối cho điểm chưa khai báo)</summary>
+            <textarea id="plan-stations" rows="3" placeholder="unit_code,tên trạm,lat,lng  (mỗi dòng một trạm)"></textarea>
+            <button class="btn-secondary" style="margin: 4px 0 0; padding: 4px 12px" onclick="savePlanStations()">Thêm trạm</button>
+          </details>
+          <div style="margin: 10px 0">
+            <button id="plan-run" class="btn-execute" style="margin: 0" onclick="runPlan()">CHẠY ĐỀ XUẤT</button>
+            <button class="btn-secondary" style="margin: 0 0 0 8px; padding: 4px 12px; background: #6b7280; color: #fff" title="Xóa kết quả gán phường/làm giàu đã lưu trong trình duyệt" onclick="clearPlanCache()">Xóa bộ nhớ đệm</button>
+            <span id="plan-actions" style="display: none">
+              <button class="btn-secondary" style="margin: 0 0 0 8px; padding: 4px 12px; background: #006d77; color: #fff" onclick="savePlanRun()">Lưu kế hoạch (sampling_plans)</button>
+              <button class="btn-secondary" style="margin: 0 0 0 8px; padding: 4px 12px; background: #006d77; color: #fff" onclick="exportPlan()">Xuất Excel</button>
+            </span>
+          </div>
+          <div id="plan-status" style="font-size: 12.5px; margin-bottom: 6px"></div>
+          <div id="plan-result"></div>
+          <div id="plan-map" style="height: 380px; width: 100%; margin-top: 8px"></div>
+        </div>
+        <div class="gis-modal-footer">
+          <button class="btn-cancel" onclick="closePlanModal()"><i class="fa-solid fa-xmark"></i> ĐÓNG</button>
         </div>
       </div>
     </div>
