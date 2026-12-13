@@ -29,10 +29,10 @@
     $('modal-plan').style.display = 'block';
     $('plan-year').value = $('plan-year').value || new Date().getFullYear() + 1;
     syncMode();
-    try { await loadContext(year(), true); renderQuotaTable(); } catch (e) { if (!e.stale) status('❌ ' + esc(hint(e))); }
+    try { await loadContext(year(), true); renderQuotaTable(); } catch (e) { if (!e.stale) status('<i class="fa-solid fa-xmark ic-no"></i> ' + esc(hint(e))); }
   };
   window.planYearChanged = async function () {
-    try { ctx = null; overrides = {}; await loadContext(year(), true); renderQuotaTable(); } catch (e) { if (!e.stale) status('❌ ' + esc(hint(e))); }
+    try { ctx = null; overrides = {}; await loadContext(year(), true); renderQuotaTable(); } catch (e) { if (!e.stale) status('<i class="fa-solid fa-xmark ic-no"></i> ' + esc(hint(e))); }
   };
   window.closePlanModal = function () { $('modal-plan').style.display = 'none'; };
   window.planModeChanged = syncMode;
@@ -209,7 +209,7 @@
         snap: { weightRows: c.weightRows, normParams: c.normParams, normSource: c.normSource, nam: Y } };
       render(c, last); $('plan-actions').style.display = '';
       status('Xong.');
-    } catch (e) { if (!e.stale) { console.error(e); status('❌ ' + esc(hint(e))); } }
+    } catch (e) { if (!e.stale) { console.error(e); status('<i class="fa-solid fa-xmark ic-no"></i> ' + esc(hint(e))); } }
     finally { btn.disabled = false; }
   };
 

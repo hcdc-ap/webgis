@@ -359,7 +359,7 @@ async function submitAhpAll() {
 
     await Swal.fire({
       icon: 'success',
-      title: 'Đã gửi thành công!',
+      title: 'Đã gửi thành công',
       html: `Cảm ơn chuyên gia <b>${escapeHtml(currentExpert)}</b> đã hoàn thành khảo sát AHP (${keys.length} ma trận). Bạn có thể quay lại link này để chỉnh sửa nếu cần.`,
       confirmButtonColor: '#008b99',
     });

@@ -63,7 +63,7 @@ async function submitR2() {
   submitting = false;
   if (error) { show('err', '<i class="fa-solid fa-triangle-exclamation"></i> ' + esc(error.message || 'Gửi không thành công')); window.scrollTo(0, 0); return; }
   document.getElementById('err').style.display = 'none';
-  show('ok', '<i class="fa-solid fa-circle-check"></i> Đã ghi nhận phiếu vòng 2 của bạn (' + esc(data && data.n) + ' dòng). Cảm ơn bạn! Bạn vẫn có thể sửa và gửi lại cho đến khi vòng 2 đóng.');
+  show('ok', '<i class="fa-solid fa-circle-check"></i> Đã ghi nhận phiếu vòng 2 của bạn (' + esc(data && data.n) + ' dòng). Cảm ơn bạn. Bạn vẫn có thể sửa và gửi lại cho đến khi vòng 2 đóng.');
   window.scrollTo(0, 0);
 }
 async function init() {

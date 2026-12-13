@@ -3,7 +3,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ICON = { done: '✅', ready: '▶️', gate: '🛑', waiting: '⏳', blocked: '🔒' };
+  const ICON = { done: '<i class="fa-solid fa-check-circle ic-ok"></i>', ready: '<span class="dot dot-pass"></span>', gate: '<i class="fa-solid fa-circle-info"></i>', waiting: '<i class="fa-solid fa-spinner"></i>', blocked: '<i class="fa-solid fa-lock"></i>' };
   const LABEL = { done: 'Xong', ready: 'Sẵn sàng (tự chạy)', gate: 'Chờ bạn duyệt', waiting: 'Chờ chuyên gia', blocked: 'Chưa đủ điều kiện' };
   let busy = false;
   const ms = (t) => (t ? Date.parse(t) : null);
@@ -88,7 +88,7 @@
     const { data, error } = await supabaseClient.rpc('delphi_admin_links');
     if (error) return showToast('error', 'Không lấy được link: ' + error.message);
     const base = (f) => new URL(f, location.href).href.split('#')[0].split('?')[0];
-    $('pl-links').innerHTML = '<div class="pl-warn">⚠ Link vòng 2 chứa <b>mã bí mật</b> của từng chuyên gia: chỉ gửi riêng cho đúng người, không đăng công khai.</div>' +
+    $('pl-links').innerHTML = '<div class="pl-warn"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> Link vòng 2 chứa <b>mã bí mật</b> của từng chuyên gia: chỉ gửi riêng cho đúng người, không đăng công khai.</div>' +
       '<table class="table table-sm"><thead><tr><th>Mã</th><th>Đang bật</th><th>Vòng 2</th><th>AHP</th></tr></thead><tbody>' +
       data.map((r) => `<tr><td>${esc(r.ma_chuyen_gia)}</td><td><input type="checkbox" ${r.active ? 'checked' : ''} onchange="plSetActive('${esc(r.ma_chuyen_gia)}', this.checked)"></td>
         <td><button class="btn-secondary" style="margin:0;padding:2px 8px" onclick="plCopy('${esc(base('delphi.html'))}#expert=${esc(r.ma_chuyen_gia)}&k=${esc(r.token)}')">Sao chép</button></td>

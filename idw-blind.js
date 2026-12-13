@@ -28,32 +28,32 @@
       const method = $('idw-method').value, kr = method === 'kriging';
       const opt = { power: num('idw-p', NaN), k: Math.round(num('idw-k', NaN)), blindDistM: num('idw-d', NaN), relVarThreshold: num('idw-rv', NaN), priorityQ: 0.75, minDensity: num('idw-dens', NaN) };
       const cellM = num('idw-cell', NaN);
-      if (typeof riskMapLeaflet === 'undefined' || !riskMapLeaflet) { out.innerHTML = '⚠ Bản đồ chưa sẵn sàng: đợi bản đồ ưu tiên tải xong rồi bấm lại.'; return; }
+      if (typeof riskMapLeaflet === 'undefined' || !riskMapLeaflet) { out.innerHTML = '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Bản đồ chưa sẵn sàng: đợi bản đồ ưu tiên tải xong rồi bấm lại.'; return; }
       const rows = await fetchAllRows('monitoring_points', 'point_code, lat, lng, diem_r', (q) => q.not('diem_r', 'is', null).order('point_code'));
       const pts = rows.filter((r) => r.lat != null && r.lng != null).map((r) => ({ code: r.point_code, lat: +r.lat, lng: +r.lng, v: +r.diem_r }));
-      if (pts.length < 30) { out.innerHTML = '⚠ Cần ≥ 30 điểm có R (hiện ' + pts.length + '). Hãy chấm điểm R trước.'; return; }
+      if (pts.length < 30) { out.innerHTML = '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Cần ≥ 30 điểm có R (hiện ' + pts.length + '). Hãy chấm điểm R trước.'; return; }
       const okCommon = opt.k >= 3 && opt.k <= 50 && opt.minDensity >= 0 && cellM >= 250;
       const okMethod = kr ? (opt.relVarThreshold > 0 && opt.relVarThreshold <= 1) : (opt.power >= 1 && opt.power <= 4 && opt.blindDistM >= 100);
-      if (!okCommon || !okMethod) { out.innerHTML = '⚠ Tham số ngoài giới hạn: k 3–50, ô lưới ≥ 250 m, mật độ ≥ 0, ' + (kr ? 'ngưỡng σ² tương đối trong (0; 1].' : 'p 1–4, D ≥ 100 m.'); return; }
+      if (!okCommon || !okMethod) { out.innerHTML = '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Tham số ngoài giới hạn: k 3–50, ô lưới ≥ 250 m, mật độ ≥ 0, ' + (kr ? 'ngưỡng σ² tương đối trong (0; 1].' : 'p 1–4, D ≥ 100 m.'); return; }
 
       // lưới trong ranh giới HCM; mật độ dân cư của xã/phường có tâm gần nhất (cùng cách tính HQ01)
       if (!hcmFeatures().length && typeof loadHCMBoundary === 'function') { out.innerHTML = '⏳ Đang tải ranh giới TP.HCM…'; await loadHCMBoundary(); }
       const feats = hcmFeatures();
-      if (!feats.length || typeof turf === 'undefined') { out.innerHTML = '⚠ Chưa tải được ranh giới TP.HCM (hoặc Turf.js). Đóng/mở lại trang rồi thử lại: không chạy khi chưa cắt ranh giới vì sẽ tính cả vùng ngoài thành phố.'; return; }
+      if (!feats.length || typeof turf === 'undefined') { out.innerHTML = '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Chưa tải được ranh giới TP.HCM (hoặc Turf.js). Đóng/mở lại trang rồi thử lại: không chạy khi chưa cắt ranh giới vì sẽ tính cả vùng ngoài thành phố.'; return; }
       const grid = IdwCore.makeGrid(bboxOf(feats), cellM);
       const cells = grid.cells.filter((c) => { const pt = turf.point([c.lng, c.lat]); return feats.some((f) => turf.booleanPointInPolygon(pt, f)); });
-      if (!cells.length) { out.innerHTML = '⚠ Không có ô nào trong ranh giới HCM: giảm kích thước ô lưới.'; return; }
+      if (!cells.length) { out.innerHTML = '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Không có ô nào trong ranh giới HCM: giảm kích thước ô lưới.'; return; }
       let densNote = '';
       const { data: wards, error: we } = await supabaseClient.from('hcm_ward_stats').select('X, Y, danSo, dienTich');
       const W = (!we && wards ? wards : []).filter((w) => w.dienTich > 0 && w.X != null && w.Y != null).map((w) => ({ lat: +w.Y, lng: +w.X, d: w.danSo / w.dienTich }));
       if (W.length) cells.forEach((c) => { let b = 1e18, bd = null; W.forEach((w) => { const d = IdwCore.distM(c.lat, c.lng, w.lat, w.lng); if (d < b) { b = d; bd = w.d; } }); c.density = bd; });
-      else if (opt.minDensity > 0) { out.innerHTML = '⚠ Không đọc được mật độ dân cư (hcm_ward_stats) nên không áp dụng được ngưỡng ' + opt.minDensity + ' người/km². Đặt ngưỡng mật độ = 0 nếu muốn chạy không có mặt nạ dân cư.'; return; }
+      else if (opt.minDensity > 0) { out.innerHTML = '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Không đọc được mật độ dân cư (hcm_ward_stats) nên không áp dụng được ngưỡng ' + opt.minDensity + ' người/km². Đặt ngưỡng mật độ = 0 nếu muốn chạy không có mặt nạ dân cư.'; return; }
 
       out.innerHTML = '⏳ Đang kiểm chứng và nội suy ' + cells.length + ' ô (' + (kr ? 'Kriging' : 'IDW') + ')…'; await new Promise((r) => setTimeout(r, 30));
       let res, cv, nnq, modelHtml = '';
       if (kr) {
         res = KrigingCore.analyze(pts, cells, opt);
-        if (res.error) { out.innerHTML = '⚠ ' + res.error; return; }
+        if (res.error) { out.innerHTML = '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> ' + res.error; return; }
         cv = KrigingCore.cvRefit(res.prepared.pts, opt.k, 5);
         const m = res.model; modelHtml = `Variogram ${m.type === 'spherical' ? 'cầu' : 'mũ'}: nugget = ${m.nugget.toFixed(4)}, sill riêng = ${m.psill.toFixed(4)}, tầm ảnh hưởng (range) = ${(m.range / 1000).toFixed(1)} km (${res.nPointsUsed} vị trí sau khi gộp điểm trùng).<br>`;
       } else {
@@ -80,7 +80,7 @@
         ? '<table class="table table-sm"><thead><tr><th>#</th><th>Tâm ô (lat, lng)</th><th>R̂</th><th>' + (kr ? 'Chưa giải thích' : 'Cách điểm gần nhất (m)') + '</th><th>Mật độ (người/km²)</th></tr></thead><tbody>' +
           pr.slice(0, 15).map((c, i) => `<tr><td>${i + 1}</td><td>${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}</td><td>${c.est.toFixed(3)}</td><td>${kr ? c.relVar.toFixed(2) : Math.round(c.d1)}</td><td>${c.density == null ? '—' : Math.round(c.density)}</td></tr>`).join('') + '</tbody></table>'
         : 'Không có ô mù ưu tiên theo tham số hiện tại.';
-    } catch (e) { console.error(e); out.innerHTML = '❌ Lỗi: ' + e.message; } finally { btn.disabled = false; }
+    } catch (e) { console.error(e); out.innerHTML = '<i class="fa-solid fa-xmark ic-no"></i> Lỗi: ' + e.message; } finally { btn.disabled = false; }
   }
 
   function draw(res, grid, kr) {

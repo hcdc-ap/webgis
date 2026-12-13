@@ -72,7 +72,7 @@
     <noscript>
       <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=20261116a" />
     </noscript>
-    <link rel="stylesheet" href="style.css?v=20261119d" />
+    <link rel="stylesheet" href="style.css?v=20261213i" />
   </head>
 
   <body>
@@ -93,7 +93,7 @@
         "
       >
         <sectionA>
-          <span></span> <span></span> <span></span> <span></span> <span></span>
+<span></span> <span></span> <span></span> <span></span> <span></span>
           <span></span> <span></span> <span></span> <span></span> <span></span>
           <span></span> <span></span> <span></span> <span></span> <span></span>
           <span></span> <span></span> <span></span> <span></span> <span></span>
@@ -155,12 +155,12 @@
           <span></span> <span></span> <span></span> <span></span> <span></span>
           <span></span> <span></span> <span></span> <span></span> <span></span>
 
-          <div class="signin">
+                    <div class="signin">
             <div class="content">
-              <h2>Sign In</h2>
+              <h2>Đăng nhập</h2>
               <!-- THÊM THẺ FORM VỚI onsubmit -->
               <form class="form" onsubmit="handleLogin(event)">
-                <i class="fa-regular fa-circle-user"> Username</i>
+                <label class="form-lbl"><i class="fa-solid fa-circle-user"></i> Tên đăng nhập</label>
                 <div class="inputBox">
                   <input
                     type="text"
@@ -169,9 +169,7 @@
                     autocomplete="username"
                   />
                 </div>
-                <i class="fa-solid fa-lock" style="margin-bottom: 5px">
-                  Password</i
-                >
+                <label class="form-lbl"><i class="fa-solid fa-lock"></i> Mật khẩu</label>
                 <div class="inputBox password-container">
                   <!-- THÊM CONTAINER CHO PASSWORD -->
                   <input
@@ -188,11 +186,8 @@
                     <i class="fas fa-eye" id="toggle-icon"></i>
                   </span>
                 </div>
-                <div class="links">
-                  <a href="#">WEBGIS@2026</a> <a href="#">HCDC</a>
-                </div>
                 <div class="inputBox">
-                  <input type="submit" value="Login" />
+                  <input type="submit" value="Đăng nhập" />
                 </div>
               </form>
             </div>
@@ -216,7 +211,7 @@
         "
       >
         <sectionA>
-          <span></span> <span></span> <span></span> <span></span> <span></span>
+<span></span> <span></span> <span></span> <span></span> <span></span>
           <span></span> <span></span> <span></span> <span></span> <span></span>
           <span></span> <span></span> <span></span> <span></span> <span></span>
           <span></span> <span></span> <span></span> <span></span> <span></span>
@@ -243,10 +238,10 @@
           <span></span> <span></span> <span></span> <span></span> <span></span>
           <span></span> <span></span> <span></span> <span></span><span></span>
 
-          <div class="signin">
+                    <div class="signin">
             <div class="content" style="gap: 12px">
               <h2 style="font-size: 1.5em; margin: 0 0 15px 0">
-                Change Password
+                Đổi mật khẩu
               </h2>
               <form
                 class="form"
@@ -254,9 +249,7 @@
                 style="gap: 15px"
               >
                 <!-- TRƯỜNG MẬT KHẨU HIỆN TẠI -->
-                <i class="fa-solid fa-lock" style="margin-bottom: 5px">
-                  old password</i
-                >
+                <label class="form-lbl"><i class="fa-solid fa-lock"></i> Mật khẩu hiện tại</label>
                 <div class="inputBox password-container">
                   <input
                     type="password"
@@ -272,9 +265,7 @@
                   </span>
                 </div>
 
-                <i class="fa-solid fa-key" style="margin-bottom: 5px">
-                  New Password</i
-                >
+                <label class="form-lbl"><i class="fa-solid fa-key"></i> Mật khẩu mới</label>
                 <div class="inputBox password-container">
                   <input
                     type="password"
@@ -291,9 +282,7 @@
                     <i class="fas fa-eye" id="toggle-icon-new"></i>
                   </span>
                 </div>
-                <i class="fa-solid fa-check-circle" style="margin-bottom: 5px">
-                  confirmed Password</i
-                >
+                <label class="form-lbl"><i class="fa-solid fa-check-circle"></i> Xác nhận mật khẩu</label>
                 <div class="inputBox password-container">
                   <input
                     type="password"
@@ -315,16 +304,15 @@
                     onclick="document.getElementById('change-password-overlay').style.display='none'; return false;"
                     style="font-size: 0.9em"
                   >
-                    BACK</a
+                    Quay lại</a
                   >
-                  <a href="#" style="font-size: 0.9em">WEBGIS@2026</a>
                 </div>
 
                 <div class="inputBox" style="margin-top: 5px">
                   <!-- GIẢM KHOẢNG CÁCH TRÊN -->
                   <input
                     type="submit"
-                    value="Change Password"
+                    value="Đổi mật khẩu"
                     style="font-size: 1.2em; padding: 8px"
                   />
                 </div>
@@ -369,28 +357,28 @@
               class="btn-stats logout-btn admin-secret-btn"
               onclick="handleAdminSync()"
             >
-              <i class="fa-brands fa-adn"></i> ADMIN
+              <i class="fa-brands fa-adn"></i> Quản trị
             </button>
             <!-- Nút đổi mật khẩu -->
             <button
               class="btn-stats logout-btn"
               onclick="openChangePasswordPage(); return false;"
             >
-              <i class="fas fa-key"></i> PASSWORD
+              <i class="fas fa-key"></i> Đổi mật khẩu
             </button>
             <button class="btn-stats logout-btn" onclick="handleExport()">
-              <i class="fa-solid fa-file-export"></i> REPORT
+              <i class="fa-solid fa-file-export"></i> Báo cáo
             </button>
 
             <button
               class="btn-stats logout-btn"
               onclick="window.open('huong-dan.html', '_blank'); return false;"
             >
-              <i class="fa-solid fa-book-open"></i> GUIDE
+              <i class="fa-solid fa-book-open"></i> Hướng dẫn
             </button>
 
             <button class="btn-stats logout-btn" onclick="handleLogout()">
-              <i class="fas fa-sign-out-alt"></i> LOGOUT
+              <i class="fas fa-sign-out-alt"></i> Đăng xuất
             </button>
           </div>
         </div>
@@ -402,7 +390,7 @@
               style="
                 text-align: center;
                 font-size: 11px;
-                font-weight: bold;
+                font-weight: 500;
                 color: var(--primary);
                 margin: 5px 0 10px;
               "
@@ -424,7 +412,7 @@
           </div>
 
           <!-- Nút Play sẽ có dạng: -->
-          <button id="btn-play" class="btn btn-sm">▶ Time Series</button>
+          <button id="btn-play" class="btn btn-sm">Chạy theo thời gian</button>
         </div>
 
         <div class="filter-group">
@@ -497,7 +485,7 @@
           </div>
         </div>
         <div class="filter-group">
-          <label class="filter-label" for="idw-selector">NỘI SUY THEO THÔNG SỐ</label>
+          <label class="filter-label" for="idw-selector">Nội suy theo thông số</label>
           <select
             id="idw-selector"
             class="filter-select"
@@ -553,50 +541,50 @@
           </ul>
         </div>
         <button class="btn-stats" onclick="toggleAnalytics(true)">
-          <i class="fas fa-chart-pie"></i> DASHBOARD
+          <i class="fas fa-chart-pie"></i> Dashboard
         </button>
         <button class="btn-import" onclick="toggleTables(true)">
-          <i class="fas fa-chart-line"></i> THỐNG KÊ & PHÂN TÍCH
+          <i class="fas fa-chart-line"></i> Thống kê & phân tích
         </button>
         <!-- Thêm vào thanh công cụ hoặc Sidebar -->
         <button class="btn-stats" onclick="openImportModal()">
-          <i class="fas fa-file-import"></i> NHẬP LIỆU KQXN
+          <i class="fas fa-file-import"></i> Nhập liệu KQXN
         </button>
         <!-- ĐIỀU PHỐI: nhập CSV Delphi, link chuyên gia, chạy tự động các bước - Chỉ Admin -->
         <button class="btn-secondary admin-only" onclick="openPipelineModal()">
-          <i class="fas fa-wand-magic-sparkles"></i> QUY TRÌNH TỰ ĐỘNG
+          <i class="fas fa-wand-magic-sparkles"></i> Quy trình tự động
         </button>
         <!-- MODULE 1: KAMET - Chỉ Admin mới thấy nút này -->
         <button
           class="btn-secondary admin-only"
           onclick="openKametModal()"
         >
-          <i class="fas fa-list-check"></i> KAMET - DUYỆT TIÊU CHÍ
+          <i class="fas fa-list-check"></i> KAMET - duyệt tiêu chí
         </button>
         <!-- MODULE 2: Tổng hợp trọng số AHP - Chỉ Admin -->
         <button
           class="btn-secondary admin-only"
           onclick="openAhpAggregateModal()"
         >
-          <i class="fas fa-diagram-project"></i> TỔNG HỢP TRỌNG SỐ AHP
+          <i class="fas fa-diagram-project"></i> Tổng hợp trọng số AHP
         </button>
         <!-- MODULE 3: Chấm điểm nguy cơ - Chỉ Admin -->
         <button
           class="btn-secondary admin-only"
           onclick="openScoringModal()"
         >
-          <i class="fas fa-map-location-dot"></i> CHẤM ĐIỂM NGUY CƠ
+          <i class="fas fa-map-location-dot"></i> Chấm điểm nguy cơ
         </button>
         <!-- MODULE 4/5: Kết quả nghiên cứu (Tab 3 - Kiểm chứng) - Chỉ Admin -->
         <button
           class="btn-secondary admin-only"
           onclick="openResearchModal()"
         >
-          <i class="fas fa-flask-vial"></i> KẾT QUẢ NGHIÊN CỨU
+          <i class="fas fa-vial"></i> Kết quả nghiên cứu
         </button>
         <!-- MODULE 6: Đề xuất / đánh giá kế hoạch lấy mẫu - Chỉ Admin -->
         <button class="btn-secondary admin-only" onclick="openPlanModal()">
-          <i class="fas fa-location-crosshairs"></i> ĐỀ XUẤT KẾ HOẠCH LẤY MẪU
+          <i class="fas fa-map-pin"></i> Đề xuất kế hoạch lấy mẫu
         </button>
       </aside>
       <main id="main">
@@ -647,14 +635,14 @@
         </button>
         <div class="overlay-header">
           <h2 style="color: var(--primary); margin-bottom: 5px">
-            <i class="fas fa-chart-line"></i> DASHBOARD NƯỚC SẠCH
+            <i class="fas fa-chart-line"></i> Dashboard nước sạch
           </h2>
 
           <p
             id="dashboard-period"
             style="
               color: var(--success);
-              font-weight: bold;
+              font-weight: 500;
               font-size: 16px;
               margin-bottom: 15px;
             "
@@ -678,10 +666,10 @@
                 border-left: 5px solid var(--success);
               "
             >
-              <small style="color: var(--success); font-weight: bold"
-                >TỔNG MẪU</small
+              <small style="color: var(--success); font-weight: 500"
+                >Tổng mẫu</small
               >
-              <div id="kpi-total" style="font-size: 28px; font-weight: bold">
+              <div id="kpi-total" style="font-size: 28px; font-weight: 500">
                 0
               </div>
             </div>
@@ -695,10 +683,10 @@
                 border-left: 5px solid #008b99;
               "
             >
-              <small style="color: #008b99; font-weight: bold">TỈ LỆ ĐẠT</small>
+              <small style="color: #008b99; font-weight: 500">Tỉ lệ đạt</small>
               <div
                 id="kpi-pass-rate"
-                style="font-size: 28px; font-weight: bold"
+                style="font-size: 28px; font-weight: 500"
               >
                 0%
               </div>
@@ -713,10 +701,10 @@
                 border-left: 5px solid #008b99;
               "
             >
-              <small style="color: #008b99; font-weight: bold"
-                >MẪU KHÔNG ĐẠT</small
+              <small style="color: #008b99; font-weight: 500"
+                >Mẫu không đạt</small
               >
-              <div id="kpi-fail" style="font-size: 28px; font-weight: bold">
+              <div id="kpi-fail" style="font-size: 28px; font-weight: 500">
                 0
               </div>
             </div>
@@ -730,10 +718,10 @@
                 border-left: 5px solid #f1c40f;
               "
             >
-              <small style="color: #f39c12; font-weight: bold"
-                >ĐƠN VỊ GIÁM SÁT</small
+              <small style="color: #f39c12; font-weight: 500"
+                >Đơn vị giám sát</small
               >
-              <div id="kpi-units" style="font-size: 28px; font-weight: bold">
+              <div id="kpi-units" style="font-size: 28px; font-weight: 500">
                 0
               </div>
             </div>
@@ -794,14 +782,14 @@
             <div class="overlay-header">
               <h2 class="mb-1">
                 <i class="fas fa-chart-line text-primary"></i>
-                THỐNG KÊ & PHÂN TÍCH KẾT QUẢ GIÁM SÁT CHẤT LƯỢNG NƯỚC
+                Thống kê & phân tích kết quả giám sát chất lượng nước
               </h2>
 
               <p
                 id="table-period"
                 style="
                   color: var(--success);
-                  font-weight: bold;
+                  font-weight: 500;
                   font-size: 16px;
                   margin-bottom: 15px;
                 "
@@ -906,7 +894,7 @@
         <div class="ai-card">
           <div class="ai-header">
             <div class="header-title">
-              <i class="fa-solid fa-robot-astromech"></i>
+              <i class="fa-solid fa-robot"></i>
               <span>AP Assistant</span>
             </div>
             <button class="close-btn" onclick="toggleAIModal()">&times;</button>
@@ -920,7 +908,7 @@
 
             <div class="ai-affected-zones">
               <div class="zone-label">
-                <i class="fa-solid fa-location-dot"></i> ĐỊA BÀN CẦN LƯU Ý:
+                <i class="fa-solid fa-location-dot"></i> Địa bàn cần lưu ý:
               </div>
               <div id="zone-tags" class="zone-tags-container">
                 <!-- Các thẻ Phường/Xã hiện ở đây -->
@@ -943,7 +931,7 @@
                 onclick="toggleRiskLayer()"
                 style="flex: 1"
               >
-                <i class="fa-solid fa-layer-group"></i> CẢNH BÁO
+                <i class="fa-solid fa-layer-group"></i> Cảnh báo
               </button>
 
               <button
@@ -952,7 +940,7 @@
                 onclick="showOptimalPoints()"
                 style="flex: 1"
               >
-                <i class="fa-solid fa-wand-magic-sparkles"></i> GỢI Ý
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Gợi ý
               </button>
 
               <button
@@ -960,7 +948,7 @@
                 onclick="fastExportExcel()"
                 style="flex: 1"
               >
-                <i class="fa-solid fa-file-excel"></i> XUẤT FILE
+                <i class="fa-solid fa-file-excel"></i> Xuất file
               </button>
             </div>
 
@@ -987,15 +975,15 @@
       <script defer src="ahp-core.js?v=20261212b"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
       <script defer src="scoring-core.js?v=20261211d"></script>
-      <script defer src="app.js?v=20261212e"></script>
+      <script defer src="app.js?v=20261213c"></script>
       <script defer src="delphi-import-core.js?v=20261212e"></script>
       <script defer src="pipeline-core.js?v=20261212e"></script>
-      <script defer src="pipeline.js?v=20261212e"></script>
+      <script defer src="pipeline.js?v=20261213a"></script>
       <script defer src="idw-core.js?v=20261212k"></script>
       <script defer src="kriging-core.js?v=20261212k"></script>
-      <script defer src="idw-blind.js?v=20261212k"></script>
+      <script defer src="idw-blind.js?v=20261213a"></script>
       <script defer src="planner-core.js?v=20261213a"></script>
-      <script defer src="plan-ui.js?v=20261213e"></script>
+      <script defer src="plan-ui.js?v=20261213f"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">
@@ -1152,7 +1140,7 @@
           </div>
 
           <div id="ai-chat-body">
-            <div class="chat-msg bot">Chào sếp! Em là trợ lý HCDC WebGIS. Sếp cần em hỗ trợ gì ạ?
+            <div class="chat-msg bot">Xin chào, tôi là trợ lý HCDC WebGIS. Bạn cần hỗ trợ gì?
             </div>
           </div>
 
@@ -1173,7 +1161,7 @@
     <div id="customModal" class="hcdc-modal-overlay">
       <div class="hcdc-modal-content">
         <div class="hcdc-modal-header">
-          <span><i class="fas fa-microscope"></i> XEM TRƯỚC BÁO CÁO</span>
+          <span><i class="fas fa-microscope"></i> Xem trước báo cáo</span>
           <button onclick="closeCustomModal()" class="close-btn">
             &times;
           </button>
@@ -1194,7 +1182,7 @@
             <div class="pv-container">
               <div class="pv-card">
                 <h4 class="pv-card-title">
-                  <i class="fas fa-chart-pie"></i> A. TÌNH HÌNH CHUNG
+                  <i class="fas fa-chart-pie"></i> A. Tình hình chung
                 </h4>
                 <div class="pv-card-body">
                   <div class="pv-item">
@@ -1221,7 +1209,7 @@
               <div class="pv-row-grid">
                 <div class="pv-card">
                   <h4 class="pv-card-title" style="border-left-color: #28a745">
-                    <i class="fas fa-vial"></i> B. NỘI KIỂM ĐƠN VỊ
+                    <i class="fas fa-vial"></i> B. Nội kiểm đơn vị
                   </h4>
                   <div class="pv-card-body">
                     <div class="pv-item">
@@ -1242,7 +1230,7 @@
 
                 <div class="pv-card">
                   <h4 class="pv-card-title" style="border-left-color: #e46a76">
-                    <i class="fas fa-microscope"></i> C. NGOẠI KIỂM (<span
+                    <i class="fas fa-microscope"></i> C. Ngoại kiểm (<span
                       id="pv-ext-label"
                       >HCDC</span
                     >)
@@ -1284,7 +1272,7 @@
             onclick="executeExport()"
             class="btn-primary"
           >
-            <i class="fas fa-file-word"></i> XUẤT GOOGLE DOCS
+            <i class="fas fa-file-word"></i> Xuất Google Docs
           </button>
         </div>
       </div>
@@ -1295,9 +1283,9 @@
         <div class="gis-modal-header">
           <div class="header-title">
             <i class="fa-solid fa-wand-magic-sparkles"></i>
-            TỐI ƯU VỊ TRÍ LẤY MẪU
+            Tối ưu vị trí lấy mẫu
           </div>
-          <span class="close-modal" onclick="closeOptimalModal()">✕</span>
+          <span class="close-modal" onclick="closeOptimalModal()"><i class="fa-solid fa-xmark"></i></span>
         </div>
 
         <div class="gis-modal-body">
@@ -1394,7 +1382,7 @@
                   class="risk-type-chk"
                   checked
                 />
-                🏥 Bệnh viện</label
+                <i class="fa-solid fa-hospital"></i> Bệnh viện</label
               >
               <label
                 ><input
@@ -1403,7 +1391,7 @@
                   class="risk-type-chk"
                   checked
                 />
-                🏫 Trường học</label
+                <i class="fa-solid fa-school"></i> Trường học</label
               >
               <label
                 ><input
@@ -1411,7 +1399,7 @@
                   value="cemetery"
                   class="risk-type-chk"
                 />
-                ⚰️ Nghĩa trang</label
+                <i class="fa-solid fa-monument"></i> Nghĩa trang</label
               >
               <label
                 ><input
@@ -1419,7 +1407,7 @@
                   value="slaughterhouse"
                   class="risk-type-chk"
                 />
-                🐔 Cơ sở Giết mổ</label
+                <i class="fa-solid fa-biohazard"></i> Cơ sở Giết mổ</label
               >
               <label
                 ><input
@@ -1427,7 +1415,7 @@
                   value="landfill"
                   class="risk-type-chk"
                 />
-                🗑️ Bãi rác</label
+                <i class="fa-solid fa-trash-can"></i> Bãi rác</label
               >
               <label
                 ><input
@@ -1435,7 +1423,7 @@
                   value="waste_station"
                   class="risk-type-chk"
                 />
-                🚛 Trạm trung chuyển rác</label
+                <i class="fa-solid fa-map-pin"></i> Trạm trung chuyển rác</label
               >
             </div>
           </div>
@@ -1444,14 +1432,14 @@
         <!-- Footer -->
         <div class="gis-modal-footer">
           <button class="btn-cancel" onclick="closeOptimalModal()">
-            <i class="fa-solid fa-xmark"></i> HỦY BỎ
+            <i class="fa-solid fa-xmark"></i> Hủy bỏ
           </button>
           <button
             id="btn-execute-opt"
             class="btn-execute"
             onclick="executeOptimization()"
           >
-            <i class="fa-solid fa-bolt"></i> CHẠY TỐI ƯU HÓA
+            <i class="fa-solid fa-bolt"></i> Chạy tối ưu hóa
           </button>
         </div>
       </div>
@@ -1470,15 +1458,15 @@
       </style>
       <div class="gis-modal-content wide">
         <div class="gis-modal-header">
-          <div class="header-title"><i class="fa-solid fa-wand-magic-sparkles"></i> QUY TRÌNH NGHIÊN CỨU TỰ ĐỘNG</div>
-          <span class="close-modal" onclick="closePipelineModal()">✕</span>
+          <div class="header-title"><i class="fa-solid fa-wand-magic-sparkles"></i> Quy trình nghiên cứu tự động</div>
+          <span class="close-modal" onclick="closePipelineModal()"><i class="fa-solid fa-xmark"></i></span>
         </div>
         <div class="gis-modal-body">
           <p style="font-size: 12.5px; color: #666">Hệ thống tự xác định bước kế tiếp từ dữ liệu trong Supabase và tự chạy các bước không cần người duyệt. Dừng lại ở <b>2 điểm cần bạn duyệt</b> (chốt KAMET, lưu trọng số AHP) và khi <b>chờ chuyên gia nộp phiếu</b>.</p>
           <div id="pl-steps">Đang tải…</div>
           <div id="pl-next" class="pl-box" style="margin-top: 8px"></div>
           <div style="margin-bottom: 12px">
-            <button id="pl-run" class="btn-execute" onclick="runPipelineAuto()"><i class="fa-solid fa-play"></i> CHẠY TỰ ĐỘNG CÁC BƯỚC TIẾP THEO</button>
+            <button id="pl-run" class="btn-execute" onclick="runPipelineAuto()"><i class="fa-solid fa-bolt"></i> Chạy tự động các bước tiếp theo</button>
             <button class="btn-secondary" style="margin-left: 6px" onclick="refreshPipeline()"><i class="fa-solid fa-rotate"></i> Làm mới</button>
           </div>
           <div class="pl-box">
@@ -1500,10 +1488,10 @@
         <!-- Header -->
         <div class="gis-modal-header">
           <div class="header-title">
-            <i class="fa-solid fa-users-viewfinder"></i>
-            KAMET - PHÂN TÍCH DELPHI & DUYỆT BỘ TIÊU CHÍ
+            <i class="fa-solid fa-users"></i>
+            KAMET - phân tích Delphi & duyệt bộ tiêu chí
           </div>
-          <span class="close-modal" onclick="closeKametModal()">✕</span>
+          <span class="close-modal" onclick="closeKametModal()"><i class="fa-solid fa-xmark"></i></span>
         </div>
 
         <div class="gis-modal-body kamet-body">
@@ -1530,7 +1518,7 @@
         <!-- Footer -->
         <div class="gis-modal-footer">
           <button class="btn-cancel" onclick="closeKametModal()">
-            <i class="fa-solid fa-xmark"></i> ĐÓNG
+            <i class="fa-solid fa-xmark"></i> Đóng
           </button>
           <button
             id="btn-kamet-recalc"
@@ -1538,14 +1526,14 @@
             onclick="loadKametAnalysis()"
             style="margin: 0"
           >
-            <i class="fa-solid fa-rotate"></i> TÍNH LẠI
+            <i class="fa-solid fa-rotate"></i> Tính lại
           </button>
           <button
             id="btn-kamet-commit"
             class="btn-execute"
             onclick="commitKametResults()"
           >
-            <i class="fa-solid fa-check-double"></i> CHỐT KẾT QUẢ VÀO
+            <i class="fa-solid fa-check-double"></i> Chốt kết quả vào
             delphi_criteria
           </button>
         </div>
@@ -1558,9 +1546,9 @@
         <div class="gis-modal-header">
           <div class="header-title">
             <i class="fa-solid fa-diagram-project"></i>
-            TỔNG HỢP TRỌNG SỐ AHP (NHIỀU CHUYÊN GIA)
+            Tổng hợp trọng số AHP (nhiều chuyên gia)
           </div>
-          <span class="close-modal" onclick="closeAhpAggregateModal()">✕</span>
+          <span class="close-modal" onclick="closeAhpAggregateModal()"><i class="fa-solid fa-xmark"></i></span>
         </div>
 
         <div class="gis-modal-body kamet-body">
@@ -1586,7 +1574,7 @@
 
         <div class="gis-modal-footer">
           <button class="btn-cancel" onclick="closeAhpAggregateModal()">
-            <i class="fa-solid fa-xmark"></i> ĐÓNG
+            <i class="fa-solid fa-xmark"></i> Đóng
           </button>
           <button
             id="btn-ahp-agg-recalc"
@@ -1594,14 +1582,14 @@
             onclick="loadAhpAggregate()"
             style="margin: 0"
           >
-            <i class="fa-solid fa-rotate"></i> TÍNH LẠI
+            <i class="fa-solid fa-rotate"></i> Tính lại
           </button>
           <button
             id="btn-ahp-agg-save"
             class="btn-execute"
             onclick="saveCriteriaWeights()"
           >
-            <i class="fa-solid fa-floppy-disk"></i> LƯU TRỌNG SỐ TOÀN CỤC
+            <i class="fa-solid fa-floppy-disk"></i> Lưu trọng số toàn cục
           </button>
         </div>
       </div>
@@ -1613,9 +1601,9 @@
         <div class="gis-modal-header">
           <div class="header-title">
             <i class="fa-solid fa-map-location-dot"></i>
-            CHẤM ĐIỂM NGUY CƠ CÁC ĐIỂM GIÁM SÁT
+            Chấm điểm nguy cơ các điểm giám sát
           </div>
-          <span class="close-modal" onclick="closeScoringModal()">✕</span>
+          <span class="close-modal" onclick="closeScoringModal()"><i class="fa-solid fa-xmark"></i></span>
         </div>
 
         <div class="gis-modal-body kamet-body">
@@ -1635,14 +1623,14 @@
               style="margin: 0"
               onclick="runAggregateSamplesToPoints()"
             >
-              <i class="fa-solid fa-layer-group"></i> BƯỚC 1: GỘP MẪU → ĐIỂM
+              <i class="fa-solid fa-layer-group"></i> Bước 1: gộp mẫu → điểm
             </button>
             <button
               id="btn-run-risk-scoring"
               class="btn-execute"
               onclick="runRiskScoring()"
             >
-              <i class="fa-solid fa-calculator"></i> BƯỚC 2: CHẤM ĐIỂM NGUY CƠ
+              <i class="fa-solid fa-calculator"></i> Bước 2: chấm điểm nguy cơ
             </button>
             <button
               id="btn-open-risk-map"
@@ -1650,7 +1638,7 @@
               style="width: auto; margin: 0"
               onclick="openRiskMapView()"
             >
-              <i class="fa-solid fa-map"></i> MỞ BẢN ĐỒ ƯU TIÊN
+              <i class="fa-solid fa-map"></i> Mở bản đồ ưu tiên
             </button>
           </div>
 
@@ -1668,7 +1656,7 @@
 
         <div class="gis-modal-footer">
           <button class="btn-cancel" onclick="closeScoringModal()">
-            <i class="fa-solid fa-xmark"></i> ĐÓNG
+            <i class="fa-solid fa-xmark"></i> Đóng
           </button>
         </div>
       </div>
@@ -1679,16 +1667,16 @@
       <div class="gis-modal-content wide" style="max-width: 1200px">
         <div class="gis-modal-header">
           <div class="header-title">
-            <i class="fa-solid fa-flask-vial"></i> KẾT QUẢ NGHIÊN CỨU
+            <i class="fa-solid fa-vial"></i> Kết quả nghiên cứu
           </div>
-          <span class="close-modal" onclick="closeResearchModal()">✕</span>
+          <span class="close-modal" onclick="closeResearchModal()"><i class="fa-solid fa-xmark"></i></span>
         </div>
 
         <div class="gis-modal-body kamet-body">
           <div id="research-run-badge" style="margin-bottom: 10px"></div>
           <div style="display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; align-items: center">
             <button class="btn-execute" onclick="exportResearchFullPDF()">
-              <i class="fa-solid fa-file-pdf"></i> XUẤT BÁO CÁO TỔNG (PDF)
+              <i class="fa-solid fa-file-pdf"></i> Xuất báo cáo tổng (PDF)
             </button>
             <button
               id="btn-ai-explain"
@@ -1707,7 +1695,7 @@
               <i class="fas fa-list-check"></i> Tab 2: Bộ tiêu chí & trọng số
             </button>
             <button class="tab-button active" data-research-tab="kiemchung" onclick="switchResearchTab('kiemchung')">
-              <i class="fas fa-vial-circle-check"></i> Tab 3: Kiểm chứng & bản đồ ưu tiên
+              <i class="fas fa-vial"></i> Tab 3: Kiểm chứng & bản đồ ưu tiên
             </button>
           </div>
 
@@ -1767,7 +1755,7 @@
           <div id="research-tab-kiemchung" class="tab-panel active">
             <div style="display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; align-items: center">
               <button id="btn-run-validation" class="btn-execute" onclick="runStatisticalValidation()">
-                <i class="fa-solid fa-vial-circle-check"></i> CHẠY KIỂM CHỨNG THỐNG KÊ
+                <i class="fa-solid fa-vial"></i> Chạy kiểm chứng thống kê
               </button>
               <button class="btn-secondary" style="margin: 0" onclick="exportValidationCSV()">
                 <i class="fa-solid fa-file-csv"></i> Export CSV
@@ -1792,7 +1780,7 @@
 
         <div class="gis-modal-footer">
           <button class="btn-cancel" onclick="closeResearchModal()">
-            <i class="fa-solid fa-xmark"></i> ĐÓNG
+            <i class="fa-solid fa-xmark"></i> Đóng
           </button>
         </div>
       </div>
@@ -1803,14 +1791,14 @@
       <div class="gis-modal-content wide" style="max-width: 1200px">
         <div class="gis-modal-header">
           <div class="header-title">
-            <i class="fa-solid fa-map"></i> BẢN ĐỒ ƯU TIÊN GIÁM SÁT
+            <i class="fa-solid fa-map"></i> Bản đồ ưu tiên giám sát
           </div>
-          <span class="close-modal" onclick="closeRiskMapView()">✕</span>
+          <span class="close-modal" onclick="closeRiskMapView()"><i class="fa-solid fa-xmark"></i></span>
         </div>
         <div class="gis-modal-body" style="max-height: 78vh; padding: 0">
           <div id="risk-map-legend" style="padding: 10px 16px; font-size: 12.5px"></div>
           <details class="admin-only" style="padding: 0 16px 8px; font-size: 12.5px">
-            <summary style="cursor: pointer; font-weight: 600"><i class="fa-solid fa-braille"></i> Dò vùng mù giám sát bằng nội suy IDW / Kriging (phụ trợ, không tham gia điểm R)</summary>
+            <summary style="cursor: pointer; font-weight: 500"><i class="fa-solid fa-braille"></i> Dò vùng mù giám sát bằng nội suy IDW / Kriging (phụ trợ, không tham gia điểm R)</summary>
             <div style="margin-top: 6px; line-height: 2">
               Phương pháp
               <select id="idw-method" onchange="syncBlindMethodUi()" style="width: 120px">
@@ -1823,7 +1811,7 @@
               <span class="idw-only">· ngưỡng mù D (m) <input id="idw-d" type="number" value="1000" min="100" step="100" style="width: 70px" /></span>
               <span class="krig-only" style="display: none">· ngưỡng chưa giải thích (0–1) <input id="idw-rv" type="number" value="0.5" min="0.05" max="1" step="0.05" style="width: 65px" /></span>
               · mật độ dân cư tối thiểu (người/km²) <input id="idw-dens" type="number" value="1000" min="0" step="500" style="width: 80px" />
-              <button id="idw-run" class="btn-execute" style="margin: 0 0 0 8px; padding: 4px 12px" onclick="runIdwBlind()">DÒ VÙNG MÙ</button>
+              <button id="idw-run" class="btn-execute" style="margin: 0 0 0 8px; padding: 4px 12px" onclick="runIdwBlind()">Dò vùng mù</button>
               <button class="btn-secondary" style="margin: 0 0 0 4px; padding: 4px 10px" onclick="clearIdw()">Xóa lớp</button>
             </div>
             <div id="idw-summary" style="margin-top: 6px"></div>
@@ -1837,7 +1825,7 @@
         </div>
         <div class="gis-modal-footer">
           <button class="btn-cancel" onclick="closeRiskMapView()">
-            <i class="fa-solid fa-xmark"></i> ĐÓNG
+            <i class="fa-solid fa-xmark"></i> Đóng
           </button>
         </div>
       </div>
@@ -1856,8 +1844,8 @@
       </style>
       <div class="gis-modal-content wide" style="max-width: 1200px">
         <div class="gis-modal-header">
-          <div class="header-title"><i class="fa-solid fa-location-crosshairs"></i> ĐỀ XUẤT KẾ HOẠCH LẤY MẪU THEO BỘ TIÊU CHÍ</div>
-          <span class="close-modal" onclick="closePlanModal()">✕</span>
+          <div class="header-title"><i class="fa-solid fa-map-pin"></i> Đề xuất kế hoạch lấy mẫu theo bộ tiêu chí</div>
+          <span class="close-modal" onclick="closePlanModal()"><i class="fa-solid fa-xmark"></i></span>
         </div>
         <div class="gis-modal-body" style="max-height: 78vh; overflow: auto; padding: 12px 16px">
           <div class="plan-grid">
@@ -1889,7 +1877,7 @@
             <button class="btn-secondary" style="margin: 4px 0 0; padding: 4px 12px" onclick="savePlanStations()">Thêm trạm</button>
           </details>
           <div style="margin: 10px 0">
-            <button id="plan-run" class="btn-execute" style="margin: 0" onclick="runPlan()">CHẠY ĐỀ XUẤT</button>
+            <button id="plan-run" class="btn-execute" style="margin: 0" onclick="runPlan()">Chạy đề xuất</button>
             <button class="btn-secondary" style="margin: 0 0 0 8px; padding: 4px 12px; background: #6b7280; color: #fff" title="Xóa kết quả gán phường/làm giàu đã lưu trong trình duyệt" onclick="clearPlanCache()">Xóa bộ nhớ đệm</button>
             <span id="plan-actions" style="display: none">
               <button class="btn-secondary" style="margin: 0 0 0 8px; padding: 4px 12px; background: #006d77; color: #fff" onclick="savePlanRun()">Lưu kế hoạch (sampling_plans)</button>
@@ -1901,7 +1889,7 @@
           <div id="plan-map" style="height: 380px; width: 100%; margin-top: 8px"></div>
         </div>
         <div class="gis-modal-footer">
-          <button class="btn-cancel" onclick="closePlanModal()"><i class="fa-solid fa-xmark"></i> ĐÓNG</button>
+          <button class="btn-cancel" onclick="closePlanModal()"><i class="fa-solid fa-xmark"></i> Đóng</button>
         </div>
       </div>
     </div>

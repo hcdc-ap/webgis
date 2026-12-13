@@ -431,7 +431,7 @@
             btn.id = 'btn-clear-buffer';
             btn.type = 'button';
             btn.style.display = 'none';
-            btn.textContent = '✕ Tắt vùng đệm';
+            btn.textContent = 'Tắt vùng đệm';
             btn.setAttribute('aria-label', 'Tắt vùng đệm');
             L.DomEvent.disableClickPropagation(btn);
             L.DomEvent.on(btn, 'click', clearRiskBuffer);
@@ -480,7 +480,7 @@
         // Hàm tạo nội dung (giữ nguyên logic thông minh của chúng ta)
         function updateLegendContent(isHeatmapActive) {
           let html = `
-          <div role="heading" aria-level="2" style="margin-bottom:10px; border-bottom:1px solid #34495e; padding-bottom:5px; font-weight:bold;">Legend</div>
+          <div role="heading" aria-level="2" style="margin-bottom:10px; border-bottom:1px solid #34495e; padding-bottom:5px; font-weight: 500;">Legend</div>
           <div class="legend-item"><i style="background: #008b99;"></i> <span>Mẫu đạt</span></div>
           <div class="legend-item"><i style="background: #f26522;"></i> <span>Mẫu Không đạt</span></div>
           <div class="legend-item"><span class="legend-line" style="background: #34495e;"></span> <span>Ranh giới hành chính</span></div>
@@ -869,7 +869,7 @@
         Number(g.lat)
       }, ${Number(g.lng)}], 16)">
         <div class="risk-info">
-          <span class="risk-name">📍 ${escapeHtml(g.name)}</span>
+          <span class="risk-name"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(g.name)}</span>
           <span class="risk-type" title="${g.pts.size > 1 ? g.pts.size + ' điểm · ' : ''}${g.total} mẫu${g.fail > 0 ? ' · ' + g.fail + ' không đạt' : ' · đạt'}">${g.pts.size > 1 ? `${g.pts.size} điểm · ` : ''}${g.total} mẫu${g.fail > 0 ? ` · ${g.fail} không đạt` : ' · đạt'}</span>
         </div>
         <span class="risk-distance" style="background:${color}">${g.d.toFixed(2)}km</span>
@@ -880,7 +880,7 @@
             list.innerHTML += `
       <div class="risk-item" style="border-left: 4px solid #008b99;">
         <div class="risk-info">
-          <span class="risk-name">⚠️ ${escapeHtml(loc.name)}</span>
+          <span class="risk-name"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> ${escapeHtml(loc.name)}</span>
           <span class="risk-type">${escapeHtml(loc.type)}</span>
         </div>
       </div>`;
@@ -1096,7 +1096,7 @@
                   // A. Thông báo cho người dùng
                   showToast(
                     'info',
-                    'Hệ thống vừa nhận được dữ liệu lấy mẫu mới!'
+                    'Hệ thống vừa nhận được dữ liệu lấy mẫu mới.'
                   );
 
                   // B. Tải lại dữ liệu hoặc cập nhật UI (tùy sếp muốn reload nhẹ hay nặng)
@@ -1646,7 +1646,7 @@
 
         function exportExcel() {
           if (filteredData.length === 0)
-            return showToast('warning', 'Không có dữ liệu để xuất!');
+            return showToast('warning', 'Không có dữ liệu để xuất.');
           if (event) event.stopPropagation();
           let csv =
             '\uFEFFNgày lấy mẫu,Đơn vị/ CSCCN,Kết luận,Thông số không đạt\n';
@@ -2073,9 +2073,9 @@ async function previewExcel(input) {
             ${
               isValid
                 ? isDuplicate
-                  ? '<span class="badge badge-warning">⚠️ Đã có trên DB</span>'
-                  : '<span class="badge badge-success">✅ OK</span>'
-                : `<div class="text-danger"><strong>❌ Lỗi:</strong><br>${rowErrors.join(
+                  ? '<span class="badge badge-warning"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> Đã có trên DB</span>'
+                  : '<span class="badge badge-success"><i class="fa-solid fa-check-circle ic-ok"></i> OK</span>'
+                : `<div class="text-danger"><strong><i class="fa-solid fa-xmark ic-no"></i> Lỗi:</strong><br>${rowErrors.join(
                     '<br>'
                   )}</div>`
             }
@@ -2160,7 +2160,7 @@ async function executeImport() {
     // Việc ghi đè hay thêm mới đã được DB tự động làm ngầm.
     showToast(
       'success',
-      `Thành công! Đã quét và xử lý ${uniqueData.length} mẫu vào hệ thống.`
+      `Thành công. Đã quét và xử lý ${uniqueData.length} mẫu vào hệ thống.`
     );
     
     closeImportModal();
@@ -3061,7 +3061,7 @@ async function executeImport() {
             // 6. Xuất file và tải xuống
             XLSX.writeFile(wb, fileName);
 
-            showToast('success', 'Xuất file Excel thành công!');
+            showToast('success', 'Xuất file Excel thành công.');
           } catch (err) {
             console.error('Lỗi xuất Excel:', err);
             showToast('error', 'Không thể xuất file Excel.');
@@ -3356,9 +3356,9 @@ async function executeImport() {
           const counts = { giu_lai: 0, loai: 0, vong_sau: 0 };
           results.forEach((r) => counts[r.de_xuat]++);
           summaryBar.innerHTML = `
-            <span class="kamet-summary-chip kamet-chip-giu">✅ Đề xuất GIỮ: ${counts.giu_lai}</span>
-            <span class="kamet-summary-chip kamet-chip-loai">❌ Đề xuất LOẠI: ${counts.loai}</span>
-            <span class="kamet-summary-chip kamet-chip-vongsau">🔄 Đề xuất VÒNG SAU: ${counts.vong_sau}</span>
+            <span class="kamet-summary-chip kamet-chip-giu"><i class="fa-solid fa-check-circle ic-ok"></i> Đề xuất giữ: ${counts.giu_lai}</span>
+            <span class="kamet-summary-chip kamet-chip-loai"><i class="fa-solid fa-xmark ic-no"></i> Đề xuất loại: ${counts.loai}</span>
+            <span class="kamet-summary-chip kamet-chip-vongsau"><i class="fa-solid fa-rotate"></i> Đề xuất vòng sau: ${counts.vong_sau}</span>
             <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">
               Tổng ${results.length} tiêu chí · ${nResponses} lượt trả lời
             </span>`;
@@ -3448,10 +3448,10 @@ async function executeImport() {
             icon: 'question',
             title: 'Xác nhận CHỐT kết quả KAMET?',
             html: `Sẽ cập nhật <b>trang_thai</b> (và Mdqi/Mqi/Qqi/Vqi) cho ${kametAnalysisResult.length} tiêu chí vào bảng <code>delphi_criteria</code>:<br><br>
-                   ✅ Giữ lại: <b>${counts.giu_lai}</b> &nbsp;|&nbsp;
-                   ❌ Loại: <b>${counts.loai}</b> &nbsp;|&nbsp;
-                   🔄 Vòng sau: <b>${counts.vong_sau}</b><br><br>
-                   ${kametCoverage.r2 > 0 && kametCoverage.r2 < kametCoverage.r1 ? `<div style="color:#c0392b;font-weight:bold;margin-bottom:6px">⚠ Vòng 2 mới có ${kametCoverage.r2}/${kametCoverage.r1} chuyên gia nộp phiếu. Chốt bây giờ sẽ dựa trên phiếu chưa đủ.</div>` : ''}
+                   <i class="fa-solid fa-check-circle ic-ok"></i> Giữ lại: <b>${counts.giu_lai}</b> &nbsp;|&nbsp;
+                   <i class="fa-solid fa-xmark ic-no"></i> Loại: <b>${counts.loai}</b> &nbsp;|&nbsp;
+                   <i class="fa-solid fa-rotate"></i> Vòng sau: <b>${counts.vong_sau}</b><br><br>
+                   ${kametCoverage.r2 > 0 && kametCoverage.r2 < kametCoverage.r1 ? `<div style="color:#c0392b;font-weight: 500;margin-bottom:6px"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> Vòng 2 mới có ${kametCoverage.r2}/${kametCoverage.r1} chuyên gia nộp phiếu. Chốt bây giờ sẽ dựa trên phiếu chưa đủ.</div>` : ''}
                    <small style="color:#c0392b">Hành động này sẽ ghi đè trạng thái hiện tại.</small>`,
             showCancelButton: true,
             confirmButtonText: 'Xác nhận CHỐT',
@@ -3494,7 +3494,7 @@ async function executeImport() {
             } else {
               showToast(
                 'success',
-                `Đã chốt trạng thái cho ${kametAnalysisResult.length} tiêu chí!`
+                `Đã chốt trạng thái cho ${kametAnalysisResult.length} tiêu chí.`
               );
             }
 
@@ -3684,7 +3684,7 @@ async function executeImport() {
             </span>
             <span class="kamet-summary-chip ${sumOk ? 'kamet-chip-giu' : 'kamet-chip-loai'}">
               Tổng trọng số toàn cục = ${agg.sumGlobal.toFixed(4)} ${
-            sumOk ? '✅' : '❌ (sai lệch >0.001)'
+            sumOk ? '<i class="fa-solid fa-check-circle ic-ok"></i>' : '<i class="fa-solid fa-xmark ic-no"></i> (sai lệch >0.001)'
           }
             </span>`;
           agg.warnings.forEach((w) => {
@@ -3707,7 +3707,7 @@ async function executeImport() {
                 <td>${r.lambdaMax.toFixed(3)}</td>
                 <td>${r.ci.toFixed(4)}</td>
                 <td class="${crOk ? '' : 'kamet-diff-flag'}">${r.cr.toFixed(4)} ${
-                crOk ? '✅' : '❌'
+                crOk ? '<i class="fa-solid fa-check-circle ic-ok"></i>' : '<i class="fa-solid fa-xmark ic-no"></i>'
               }</td>
               </tr>`;
             })
@@ -3813,7 +3813,7 @@ async function executeImport() {
 
             showToast(
               'success',
-              `Đã lưu trọng số toàn cục cho ${rows.length} tiêu chí!`
+              `Đã lưu trọng số toàn cục cho ${rows.length} tiêu chí.`
             );
           } catch (err) {
             console.error('❌ Lỗi lưu criteria_weights:', err);
@@ -3822,7 +3822,7 @@ async function executeImport() {
             if (btn) {
               btn.disabled = false;
               btn.innerHTML =
-                '<i class="fa-solid fa-floppy-disk"></i> LƯU TRỌNG SỐ TOÀN CỤC';
+                '<i class="fa-solid fa-floppy-disk"></i> Lưu trọng số toàn cục';
             }
           }
         }
@@ -3964,13 +3964,13 @@ async function executeImport() {
 
             const nKhongDat = points.filter((p) => p.khong_dat === 1).length;
             setScoringProgress(
-              `✅ Hoàn tất Bước 1: <b>${points.length}</b> điểm giám sát (từ ${allSamples.length} mẫu), trong đó <b>${nKhongDat}</b> điểm có ≥1 mẫu không đạt (${((nKhongDat / points.length) * 100).toFixed(1)}%).`
+              `<i class="fa-solid fa-check-circle ic-ok"></i> Hoàn tất Bước 1: <b>${points.length}</b> điểm giám sát (từ ${allSamples.length} mẫu), trong đó <b>${nKhongDat}</b> điểm có ≥1 mẫu không đạt (${((nKhongDat / points.length) * 100).toFixed(1)}%).`
             );
-            showToast('success', `Đã gộp ${allSamples.length} mẫu thành ${points.length} điểm giám sát!`);
+            showToast('success', `Đã gộp ${allSamples.length} mẫu thành ${points.length} điểm giám sát.`);
             return true;
           } catch (err) {
             console.error('❌ Lỗi gộp mẫu -> điểm:', err);
-            setScoringProgress(`❌ Lỗi: ${err.message}`);
+            setScoringProgress(`<i class="fa-solid fa-xmark ic-no"></i> Lỗi: ${err.message}`);
             showToast('error', 'Lỗi khi gộp mẫu thành điểm: ' + err.message);
             return false;
           } finally {
@@ -4035,7 +4035,7 @@ async function executeImport() {
 
             if (!weightRows || weightRows.length === 0) {
               setScoringProgress(
-                '⚠️ Chưa có trọng số nào trong <code>criteria_weights</code>. Vui lòng hoàn tất Module 2 (Tổng hợp trọng số AHP) trước khi chấm điểm.'
+                '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Chưa có trọng số nào trong <code>criteria_weights</code>. Vui lòng hoàn tất Module 2 (Tổng hợp trọng số AHP) trước khi chấm điểm.'
               );
               showToast('warning', 'Chưa có trọng số toàn cục để chấm điểm.');
               return;
@@ -4057,7 +4057,7 @@ async function executeImport() {
 
             if (!points || points.length === 0) {
               setScoringProgress(
-                '⚠️ Chưa có điểm giám sát nào. Vui lòng chạy "Bước 1: Gộp mẫu → điểm" trước.'
+                '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Chưa có điểm giám sát nào. Vui lòng chạy "Bước 1: Gộp mẫu → điểm" trước.'
               );
               showToast('warning', 'Chưa có điểm giám sát để chấm điểm.');
               return;
@@ -4079,7 +4079,7 @@ async function executeImport() {
 
             if (attrRows.length === 0) {
               setScoringProgress(
-                '⚠️ <b>Chưa đủ dữ liệu thuộc tính để chấm điểm</b>: bảng <code>point_attributes</code> hiện chưa có dữ liệu (đang chờ import). Bước "Gộp mẫu → điểm" vẫn đã hoàn tất, nhưng điểm nguy cơ R sẽ được tính sau khi có thuộc tính GIS/hạ tầng.'
+                '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> <b>Chưa đủ dữ liệu thuộc tính để chấm điểm</b>: bảng <code>point_attributes</code> hiện chưa có dữ liệu (đang chờ import). Bước "Gộp mẫu → điểm" vẫn đã hoàn tất, nhưng điểm nguy cơ R sẽ được tính sau khi có thuộc tính GIS/hạ tầng.'
               );
               showToast(
                 'warning',
@@ -4092,7 +4092,7 @@ async function executeImport() {
             return true;
           } catch (err) {
             console.error('❌ Lỗi chấm điểm nguy cơ:', err);
-            setScoringProgress(`❌ Lỗi: ${err.message}`);
+            setScoringProgress(`<i class="fa-solid fa-xmark ic-no"></i> Lỗi: ${err.message}`);
             showToast('error', 'Lỗi khi chấm điểm: ' + err.message);
             return false;
           } finally {
@@ -4174,7 +4174,7 @@ async function executeImport() {
           // Lưu xong (R=null cho điểm bị loại, xóa R/hạng cũ) mới báo nếu không điểm nào có R
           if (withR.length === 0) {
             setScoringProgress(
-              '⚠️ <b>Chưa đủ dữ liệu thuộc tính để chấm điểm</b>: không điểm nào có đủ ít nhất 1 tiêu chí khớp dữ liệu trong point_attributes.'
+              '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> <b>Chưa đủ dữ liệu thuộc tính để chấm điểm</b>: không điểm nào có đủ ít nhất 1 tiêu chí khớp dữ liệu trong point_attributes.'
             );
             showToast('warning', 'Không đủ dữ liệu thuộc tính hợp lệ để tính R.');
             return;
@@ -4231,9 +4231,9 @@ async function executeImport() {
           renderScoringTable(ranked);
 
           setScoringProgress(
-            `✅ Hoàn tất Bước 2: đã tính R cho <b>${withR.length}/${ranked.length}</b> điểm. Đã lưu vào monitoring_points và ghi 1 analysis_run.`
+            `<i class="fa-solid fa-check-circle ic-ok"></i> Hoàn tất Bước 2: đã tính R cho <b>${withR.length}/${ranked.length}</b> điểm. Đã lưu vào monitoring_points và ghi 1 analysis_run.`
           );
-          showToast('success', `Đã chấm điểm nguy cơ cho ${withR.length} điểm!`);
+          showToast('success', `Đã chấm điểm nguy cơ cho ${withR.length} điểm.`);
         }
 
         function renderScoringSummary(ranked, normParams, weightsVersion) {
@@ -4290,7 +4290,7 @@ async function executeImport() {
                 <td>${p.point_code}</td>
                 <td>${p.khu_vuc || '—'}</td>
                 <td>${p.n_mau}</td>
-                <td>${p.khong_dat === 1 ? '❌' : '✅'}</td>
+                <td>${p.khong_dat === 1 ? '<i class="fa-solid fa-xmark ic-no"></i>' : '<i class="fa-solid fa-check-circle ic-ok"></i>'}</td>
                 <td>${p.R.toFixed(4)}</td>
                 <td>${p.nhom_uu_tien}</td>
               </tr>`
@@ -4850,8 +4850,8 @@ async function executeImport() {
             const div = L.DomUtil.create('div', 'tab1-legend-box');
             div.innerHTML = `
               <span id="tab1-legend-all" class="tab1-legend-item active" title="Bấm để lọc">Tất cả</span>
-              <span id="tab1-legend-dat" class="tab1-legend-item" title="Bấm để lọc">🟢 Đạt (n=${nDat})</span>
-              <span id="tab1-legend-khongdat" class="tab1-legend-item" title="Bấm để lọc">🔴 Không đạt ≥1 mẫu (n=${nKhongDat})</span>
+              <span id="tab1-legend-dat" class="tab1-legend-item" title="Bấm để lọc"><span class="dot dot-pass"></span> Đạt (n=${nDat})</span>
+              <span id="tab1-legend-khongdat" class="tab1-legend-item" title="Bấm để lọc"><span class="dot dot-fail"></span> Không đạt ≥1 mẫu (n=${nKhongDat})</span>
             `;
             L.DomEvent.disableClickPropagation(div);
             div.querySelector('#tab1-legend-all').addEventListener('click', () => setTab1MapFilter('all'));
@@ -4995,7 +4995,7 @@ async function executeImport() {
               const crOk = avgCr <= 0.1;
               return `<tr><td>${key}</td><td>${crs.length}</td><td class="${
                 crOk ? '' : 'kamet-diff-flag'
-              }">${avgCr.toFixed(4)} ${crOk ? '✅' : '⚠️'}</td></tr>`;
+              }">${avgCr.toFixed(4)} ${crOk ? '<i class="fa-solid fa-check-circle ic-ok"></i>' : '<i class="fa-solid fa-triangle-exclamation ic-warn"></i>'}</td></tr>`;
             })
             .join('');
 
@@ -5016,7 +5016,7 @@ async function executeImport() {
               </span>
               <span class="kamet-summary-chip ${sumOk ? 'kamet-chip-giu' : 'kamet-chip-loai'}">
                 Tổng trọng số toàn cục: ${sumW.toFixed(4)} ${
-            sumOk ? '✅' : weights.length === 0 ? '(chưa có dữ liệu)' : '❌ lệch ≥0.001'
+            sumOk ? '<i class="fa-solid fa-check-circle ic-ok"></i>' : weights.length === 0 ? '(chưa có dữ liệu)' : '<i class="fa-solid fa-xmark ic-no"></i> lệch ≥0.001'
           }
               </span>
             </div>
@@ -5174,7 +5174,7 @@ async function executeImport() {
             }
 
             pdf.save(`Bao_cao_ket_qua_nghien_cuu_${new Date().toISOString().slice(0, 10)}.pdf`);
-            showToast('success', 'Đã xuất báo cáo tổng PDF!');
+            showToast('success', 'Đã xuất báo cáo tổng PDF.');
           } catch (err) {
             console.error('Lỗi xuất báo cáo tổng:', err);
             showToast('error', 'Lỗi khi xuất báo cáo: ' + err.message);
@@ -5343,7 +5343,7 @@ async function executeImport() {
 
             if (!points || points.length < 10) {
               progressEl.innerHTML =
-                '⚠️ Cần tối thiểu 10 điểm đã có điểm R (chạy Module 3 trước).';
+                '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Cần tối thiểu 10 điểm đã có điểm R (chạy Module 3 trước).';
               return;
             }
 
@@ -5407,18 +5407,18 @@ async function executeImport() {
             await saveValidationAnalysisRun(result, payloadPoints);
 
             renderValidationResult(result);
-            progressEl.innerHTML = `✅ Hoàn tất (N=${result.metadata.n_points}, ${result.metadata.elapsed_seconds}s).`;
-            showToast('success', 'Đã chạy kiểm chứng thống kê thành công!');
+            progressEl.innerHTML = `<i class="fa-solid fa-check-circle ic-ok"></i> Hoàn tất (N=${result.metadata.n_points}, ${result.metadata.elapsed_seconds}s).`;
+            showToast('success', 'Đã chạy kiểm chứng thống kê thành công.');
             return true;
           } catch (err) {
             console.error('❌ Lỗi chạy kiểm chứng:', err);
-            progressEl.innerHTML = `❌ Lỗi: ${err.message}`;
+            progressEl.innerHTML = `<i class="fa-solid fa-xmark ic-no"></i> Lỗi: ${err.message}`;
             showToast('error', 'Lỗi khi chạy kiểm chứng: ' + err.message);
             return false;
           } finally {
             if (btn) {
               btn.disabled = false;
-              btn.innerHTML = '<i class="fa-solid fa-vial-circle-check"></i> CHẠY KIỂM CHỨNG THỐNG KÊ';
+              btn.innerHTML = '<i class="fa-solid fa-vial"></i> Chạy kiểm chứng thống kê';
             }
           }
         }
@@ -5710,7 +5710,7 @@ async function executeImport() {
           link.href = URL.createObjectURL(blob);
           link.download = `Kiem_chung_thong_ke_${new Date().toISOString().slice(0, 10)}.csv`;
           link.click();
-          showToast('success', 'Đã xuất file CSV!');
+          showToast('success', 'Đã xuất file CSV.');
         }
 
         async function exportValidationPDF() {
@@ -5733,7 +5733,7 @@ async function executeImport() {
             pdf.text('Kết quả kiểm chứng thống kê - Module 4', 10, 12);
             pdf.addImage(imgData, 'PNG', 0, 18, pageWidth, imgHeight);
             pdf.save(`Kiem_chung_thong_ke_${new Date().toISOString().slice(0, 10)}.pdf`);
-            showToast('success', 'Đã xuất file PDF!');
+            showToast('success', 'Đã xuất file PDF.');
           } catch (err) {
             console.error('Lỗi xuất PDF:', err);
             showToast('error', 'Lỗi khi xuất PDF: ' + err.message);
@@ -5800,13 +5800,13 @@ async function executeImport() {
           // Kiểm tra khớp mật khẩu
           if (newPw !== confirmPw) {
             msg.style.color = '#ff4d4d';
-            msg.innerText = '❌ Mật khẩu xác nhận không khớp!';
+            msg.innerText = 'Mật khẩu xác nhận không khớp.';
             return;
           }
 
           if (newPw.length < 6) {
             msg.style.color = '#ff4d4d';
-            msg.innerText = '⚠️ Mật khẩu phải từ 6 ký tự.';
+            msg.innerText = 'Mật khẩu phải từ 6 ký tự.';
             return;
           }
 
@@ -5824,7 +5824,7 @@ async function executeImport() {
             msg.style.color = '#00ff00';
 
             const timer = setInterval(() => {
-              msg.innerHTML = `✅ Thành công! Đăng xuất sau <b>${timeLeft}s</b>`;
+              msg.innerHTML = `<i class="fa-solid fa-check-circle ic-ok"></i> Thành công. Đăng xuất sau <b>${timeLeft}s</b>`;
               timeLeft--;
               if (timeLeft < 0) {
                 clearInterval(timer);
@@ -5835,7 +5835,7 @@ async function executeImport() {
             msg.style.color = '#ff4d4d';
             msg.innerText = 'Lỗi: ' + err.message;
             submitBtn.disabled = false;
-            submitBtn.value = 'Change Password';
+            submitBtn.value = 'Đổi mật khẩu';
           }
         }
 
@@ -5858,13 +5858,13 @@ async function executeImport() {
           // Kiểm tra mật khẩu mới
           if (newPassword !== confirmPassword) {
             messageElement.style.color = '#ff4d4d';
-            messageElement.innerText = '❌ Mật khẩu xác nhận không khớp!';
+            messageElement.innerText = 'Mật khẩu xác nhận không khớp.';
             return;
           }
 
           if (newPassword.length < 6) {
             messageElement.style.color = '#ff4d4d';
-            messageElement.innerText = '⚠️ Mật khẩu phải có ít nhất 6 ký tự!';
+            messageElement.innerText = 'Mật khẩu phải có ít nhất 6 ký tự.';
             return;
           }
 
@@ -5907,7 +5907,7 @@ async function executeImport() {
             // 4. THÔNG BÁO THÀNH CÔNG VÀ ĐẾM NGƯỢC
             messageElement.style.color = '#f26522';
             messageElement.innerHTML =
-              '✅ Đổi mật khẩu thành công! Tự động đăng xuất sau <span id="countdown">5</span> giây...';
+              '<i class="fa-solid fa-check-circle ic-ok"></i> Đổi mật khẩu thành công. Tự động đăng xuất sau <span id="countdown">5</span> giây...';
 
             // Đếm ngược và đăng xuất
             let countdown = 5;
@@ -5933,7 +5933,7 @@ async function executeImport() {
             const submitBtn = document.querySelector(
               '.form input[type="submit"]'
             );
-            submitBtn.value = 'Change Password';
+            submitBtn.value = 'Đổi mật khẩu';
             submitBtn.disabled = false;
           }
         }
@@ -6068,7 +6068,7 @@ async function executeImport() {
             let html = `
       <div style="margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px dashed #ddd;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-           <small style="color:#666; font-weight:600;">📅 ${
+           <small style="color:#666; font-weight: 500;"><i class="fa-solid fa-calendar-alt"></i> ${
              escapeHtml(item.prediction_date)
            }</small>
            <span class="risk-badge ${
@@ -6088,7 +6088,7 @@ async function executeImport() {
               if (sec.type === 'action_timeline') {
                 // --- VẼ TIMELINE HÀNH ĐỘNG ---
                 html += `<div style="margin: 20px 0 10px; border-left: 4px solid #00796b; padding-left: 12px;text-align:justify">
-                    <b style="color: #00796b; text-transform: uppercase; font-size: 0.9rem;">${escapeHtml(sec.title)}</b>
+                    <b style="color: #00796b; font-size: 0.9rem;">${escapeHtml(sec.title)}</b>
                  </div>`;
 
                 for (let [timeframe, tasks] of Object.entries(sec.data)) {
@@ -6107,7 +6107,7 @@ async function executeImport() {
 
                   html += `
             <div style="margin-bottom: 12px; padding: 12px; background: ${bgColor}; border-radius: 8px; border: 1px solid ${color}33;">
-              <div style="color: ${color}; font-weight: bold; font-size: 0.8rem; margin-bottom: 8px; display: flex; align-items: center; text-transform: uppercase;">
+              <div style="color: ${color}; font-weight: 500; font-size: 0.8rem; margin-bottom: 8px; display: flex; align-items: center; ">
                 <i class="fa-solid fa-bolt-lightning" style="margin-right: 8px;"></i> ${timeframe}
               </div>
               <ul style="margin: 0; padding-left: 18px; color: #333; font-size: 0.85rem; line-height: 1.6;text-align: justify;">
@@ -6123,8 +6123,8 @@ async function executeImport() {
                 if (sec.title) {
                   const isBracket = /^\[.*?\]/.test(sec.title);
                   const titleStyle = isBracket
-                    ? 'color:#00796b; font-weight:bold; margin-top:18px;'
-                    : 'font-weight:700; margin-top:15px; color:#333;';
+                    ? 'color:#00796b; font-weight: 500; margin-top:18px;'
+                    : 'font-weight: 500; margin-top:15px; color:#333;';
                   html += `<div style="${titleStyle} margin-bottom:10px; font-size:0.95rem;">${sec.title}</div>`;
                 }
 
@@ -6198,7 +6198,7 @@ async function executeImport() {
             if (hexLayer) {
               map.removeLayer(hexLayer);
             }
-            btn.innerHTML = '<i class="fa-solid fa-layer-group"></i> CẢNH BÁO';
+            btn.innerHTML = '<i class="fa-solid fa-layer-group"></i> Cảnh báo';
             btn.classList.remove('active-alert');
             isAlertActive = false;
             return;
@@ -6331,7 +6331,7 @@ async function executeImport() {
                     }),
                   }).bindPopup(`
                             <div style="text-align:justify;">
-                                <b style="color:#e74c3c;">⚠️ VỊ TRÍ RỦI RO</b><br>
+                                <b style="color:#e74c3c;"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> Vị trí rủi ro</b><br>
                                 <b>${escapeHtml(loc.name)}</b><br>
                                 <small>Địa bàn: ${
                                   loc.maphuong || 'Đang cập nhật'
@@ -6371,7 +6371,7 @@ async function executeImport() {
               await loadRiskHexGrid();
               // Cập nhật giao diện nút bấm
               btn.innerHTML =
-                '<i class="fa-solid fa-circle-stop"></i> TẮT CẢNH BÁO';
+                '<i class="fa-solid fa-circle-stop"></i> Tắt cảnh báo';
               btn.classList.add('active-alert');
               isAlertActive = true;
 
@@ -6463,7 +6463,7 @@ async function executeImport() {
                 const alertBadge =
                   p.cases > 0 && p.water === 0
                     ? `<div style="background:#f26522; color:#eee; padding:2px 5px; font-size:10px; border-radius:3px; margin-bottom:5px; text-align:center;">
-                      ❗️GỢI Ý KHU VỰC GIÁM SÁT LẤY MẪU
+                      <i class="fa-solid fa-triangle-exclamation ic-warn"></i>Gợi ý khu vực giám sát lấy mẫu
                        </div>`
                     : '';
 
@@ -6475,14 +6475,14 @@ async function executeImport() {
                         <span style="color:#d73027; font-size:12px;">${p.params}</span>
                        </div>`
                     : `<div style="margin-top:8px; padding:5px; background:#f0f9f0; border-radius:4px;">
-                        <small style="color:#008b99;">✔️ Thông số giám sát hiện đang đạt chuẩn</small>
+                        <small style="color:#008b99;"><i class="fa-solid fa-check-circle ic-ok"></i> Thông số giám sát hiện đang đạt chuẩn</small>
                        </div>`;
 
                 l.bindPopup(`
                     <div style="min-width:220px;">
                         ${alertBadge}
-                        <div style="font-weight:bold; border-bottom:2px solid #eee; margin-bottom:10px; padding-bottom:5px; color:#2c3e50;">
-                          🛑 Hexagonal Risk Grid
+                        <div style="font-weight: 500; border-bottom:2px solid #eee; margin-bottom:10px; padding-bottom:5px; color:#2c3e50;">
+                          <i class="fa-solid fa-draw-polygon"></i> Hexagonal Risk Grid
                         </div>
                         
                         <table style="width:100%; font-size:13px;">
@@ -6677,7 +6677,7 @@ async function executeImport() {
             if (selectedWards.length === 0) {
               showToast(
                 'warning',
-                'Sếp ơi, chọn ít nhất một Phường/Xã đã nhé!'
+                'Chọn ít nhất một phường/xã.'
               );
               console.groupEnd();
               return;
@@ -6713,7 +6713,7 @@ async function executeImport() {
             if (!data || data.length === 0) {
               showToast(
                 'warning',
-                'Không tìm thấy điểm nào phù hợp. Sếp kiểm tra lại ranh giới phường nhé!'
+                'Không tìm thấy điểm nào phù hợp. Kiểm tra lại ranh giới phường.'
               );
               console.groupEnd();
               return;
@@ -6781,8 +6781,8 @@ async function executeImport() {
                 }),
               }).bindPopup(`
                 <div style="min-width: 240px;">
-                    <div style="background:${riskColor}; color:white; padding:10px; text-align:center; font-weight:bold; border-radius:6px 6px 0 0;">
-                        🚨 RỦI RO: ${riskLabel}
+                    <div style="background:${riskColor}; color:white; padding:10px; text-align:center; font-weight: 500; border-radius:6px 6px 0 0;">
+                        <i class="fa-solid fa-triangle-exclamation ic-warn"></i> Rủi ro: ${riskLabel}
                     </div>
                     <div style="padding:14px; background:#fff; border:1px solid #eee; border-top:none; border-radius:0 0 6px 6px;">
                         <p style="margin:0 0 8px;"><b>Đơn vị:</b> ${
@@ -6815,7 +6815,7 @@ async function executeImport() {
 
             if (btnOptimal) {
               btnOptimal.innerHTML =
-                '<i class="fa-solid fa-circle-stop"></i> TẮT GỢI Ý';
+                '<i class="fa-solid fa-circle-stop"></i> Tắt gợi ý';
               btnOptimal.classList.add('active-alert');
             }
 
@@ -6853,7 +6853,7 @@ async function executeImport() {
 
           if (error) return console.error(error);
           if (wards.length === 0)
-            return showToast('success', 'Tất cả địa chỉ đã được cập nhật!');
+            return showToast('success', 'Tất cả địa chỉ đã được cập nhật.');
 
           for (const ward of wards) {
             // Gọi API giải mã (Reverse Geocoding)
@@ -6881,13 +6881,13 @@ async function executeImport() {
               console.error(`Lỗi tại mã xã ${ward.maXa}:`, e);
             }
           }
-          showToast('success', 'Đã hoàn tất nạp địa chỉ vào Database!');
+          showToast('success', 'Đã hoàn tất nạp địa chỉ vào cơ sở dữ liệu.');
         }
         async function fastExportExcel() {
           if (!currentOptimalData || currentOptimalData.length === 0) {
             return showToast(
               'warning',
-              'Sếp ơi, phải chạy "Tối ưu hóa" trên bản đồ trước khi xuất file!'
+              'Cần chạy "Tối ưu hóa" trên bản đồ trước khi xuất file.'
             );
           }
 
@@ -6940,7 +6940,7 @@ async function executeImport() {
               .replace(/-/g, '');
             XLSX.writeFile(workbook, `HCDC_Sentinel_Plan_${dateStr}.xlsx`);
 
-            showToast('success', 'Đã tải xuống danh sách vị trí lấy mẫu!');
+            showToast('success', 'Đã tải xuống danh sách vị trí lấy mẫu.');
           } catch (err) {
             showToast('error', 'Lỗi xuất file: ' + err.message);
           }
@@ -7059,12 +7059,12 @@ async function executeImport() {
             const result = await response.json();
 
             if (result.success) {
-              showToast('success', 'Xuất báo cáo thành công!');
+              showToast('success', 'Xuất báo cáo thành công.');
               if (btn) {
                 btn.disabled = false;
                 btn.className = 'btn-success'; // Đổi màu nút cho rực rỡ
                 btn.innerHTML =
-                  '<i class="fas fa-external-link-alt"></i> MỞ BÁO CÁO';
+                  '<i class="fas fa-external-link-alt"></i> Mở báo cáo';
                 btn.onclick = () => window.open(result.url, '_blank');
               }
             } else {
@@ -7075,7 +7075,7 @@ async function executeImport() {
             showToast('error', 'Lỗi: ' + error.message);
             if (btn) {
               btn.disabled = false;
-              btn.innerHTML = '<i class="fas fa-file-word"></i> THỬ LẠI';
+              btn.innerHTML = '<i class="fas fa-file-word"></i> Thử lại';
             }
           }
         }
@@ -7417,7 +7417,7 @@ async function executeImport() {
           const templateSelect = document.getElementById('templateSelect');
 
           if (!modal || !loading || !content) {
-            alert('Thiếu cấu trúc HTML Modal sếp ơi!');
+            alert('Thiếu cấu trúc HTML của modal.');
             return;
           }
 
@@ -7520,7 +7520,7 @@ async function executeImport() {
             const w = [];
             w.push(`Tổng mẫu trong kỳ: <b>${tags['TONG_MAU_KY'] || 0}</b> (nội kiểm ${tags['INT_MAU_TONG'] || 0} + ngoại kiểm ${tags['TOTAL_MAU_TONG'] || 0}).`);
             if (tags['MAU_CHUA_PHAN_LOAI'] > 0)
-              w.push(`<span style="color:#c0392b">⚠️ ${tags['MAU_CHUA_PHAN_LOAI']} mẫu có đơn vị lấy mẫu không có trong danh mục đơn vị nên không được tính vào nội/ngoại kiểm.</span>`);
+              w.push(`<span style="color:#c0392b"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> ${tags['MAU_CHUA_PHAN_LOAI']} mẫu có đơn vị lấy mẫu không có trong danh mục đơn vị nên không được tính vào nội/ngoại kiểm.</span>`);
             w.push('Báo cáo tính theo khoảng thời gian đã chọn, không áp dụng các bộ lọc khác.');
             warnEl.innerHTML = w.join('<br>');
           }
