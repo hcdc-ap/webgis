@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã triển khai (chờ push) |
+| Trạng thái | Đã triển khai |
 | Ngày lập / cập nhật | 2026-12-14 |
 | Người đề xuất | Claude (theo yêu cầu của người dùng, sau phát hiện ở SPEC-010) |
 | Người duyệt | Người dùng, 2026-12-14 (giữ mặc định mục 9) |
@@ -128,7 +128,9 @@ Lưu ý đã biết: `renderDetailTable` nằm trong `app.js` (không có test �
 - Kết quả kiểm thử: nhóm 1 đạt hết (có `test/water_params_test.js` mới: 5 test; `init_core_test` 19 test, danh sách lệch rỗng); `diff stats_core.py` sạch. Thử đột biến (trả khóa `2_4_d`, bỏ mục 2,4,6-TCP) đều làm test thất bại. Test `renderDetailTable` chạy hàm thật trích từ `app.js` trong `vm`, xác nhận đọc đúng 10 chỉ tiêu.
 - Khác biệt so với spec: mục 2,4,6-Triclorophenol đặt trong nhóm THUỐC BVTV ngay sau Trifuralin (mặc định ⚠ 2); đơn vị `µg/L` là của `threshold_configs`, bảng chi tiết hiện không có cột đơn vị nên không đổi. 10 cột ngưỡng bỏ khỏi `FIXED_REPORT_COLUMNS` (nay đến từ `WATER_PARAMS`). `?v=`: `app.js` 20261214f, `init-core.js` 20261214c.
 - Review chéo (Codex): 1 phát hiện [THẤP], `app.js:2798` huy hiệu tỷ lệ đạt tô xanh khi làm tròn thành 100,0% dù có mẫu không đạt. Đúng, nhưng là hành vi có sẵn với mọi chỉ tiêu, ngoài phạm vi: để lại.
-- Việc còn mở / nợ kỹ thuật: chưa thử tay bảng "Chỉ tiêu chi tiết" trên bản đã triển khai (cần sau khi push); sửa màu huy hiệu 100,0% nếu muốn.
+- Kiểm chứng trên GitHub Pages (admin, chỉ đọc, bản `4036699`): bảng "Chỉ tiêu chi tiết" có 99 dòng; 10 chỉ tiêu `t_...` có số mẫu đo 1297, 1297, 1297, 1298, 1297, 1297, 1297, 1297, 1297 và 1307 (thứ tự 9 chỉ tiêu lệch rồi 2,4,6-TCP), bằng số đếm không null trên DB; đều đạt hết, không có mẫu không đạt. Kiểm bằng cách gọi `renderDetailTable` với `allData` và `threshold_configs` thật trên trang, chưa bấm tay qua tab giao diện.
+- Theo yêu cầu sau duyệt: chuyển `2,4,6-Triclorophenol` sang nhóm Phenol (ngay sau Pentachlorophenol); test cập nhật theo.
+- Việc còn mở / nợ kỹ thuật: huy hiệu tỷ lệ đạt tô xanh khi làm tròn thành 100,0% dù có mẫu không đạt (có sẵn với mọi chỉ tiêu, ngoài phạm vi).
 
 ## 12. Duyệt
 Đã duyệt. Người dùng ghi "duyệt SPEC-011" (ngày, phạm vi; kèm trả lời các câu ⚠ 1 đến 5 nếu muốn đổi mặc định). Thay đổi phạm vi sau duyệt phải cập nhật spec và xin duyệt lại.

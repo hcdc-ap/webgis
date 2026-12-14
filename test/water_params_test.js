@@ -42,10 +42,10 @@ t('WATER_PARAMS khớp ĐÚNG tập 99 mã của threshold_configs (không thi�
   assert.deepStrictEqual(thrCodes.filter((c) => !keys.has(c)), [], 'mã ngưỡng chưa có trong WATER_PARAMS');
   assert.deepStrictEqual([...keys].filter((k) => !thrCodes.includes(k)), [], 'WATER_PARAMS có key không có ngưỡng');
 });
-t('10 chỉ tiêu t_... có trong WATER_PARAMS; 2,4,6-Triclorophenol nằm trong nhóm thuốc BVTV (ngay sau Trifuralin, cùng nhóm 2,4-D)', () => {
+t('10 chỉ tiêu t_... có trong WATER_PARAMS; 2,4,6-Triclorophenol nằm trong nhóm Phenol (ngay sau Pentachlorophenol)', () => {
   T10.forEach((k) => assert.ok(WP.some((p) => p.key === k), 'thiếu ' + k));
   assert.strictEqual(WP.find((p) => p.key === 't_2_4_6_triclorophenol').name, '2,4,6-Triclorophenol');
-  const i = WP.findIndex((p) => p.key === 'trifuralin');
+  const i = WP.findIndex((p) => p.key === 'pentachlorophenol');
   assert.strictEqual(WP[i + 1].key, 't_2_4_6_triclorophenol');
   assert.ok(!WP.some((p) => /^\d/.test(p.key)), 'không còn key bắt đầu bằng chữ số');
 });

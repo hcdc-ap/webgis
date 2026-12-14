@@ -169,6 +169,7 @@
 
           // ================= PHENOL & DẪN XUẤT =================
           { name: 'Pentachlorophenol', key: 'pentachlorophenol' },
+          { name: '2,4,6-Triclorophenol', key: 't_2_4_6_triclorophenol' }, // SPEC-011: key = tên cột của view = threshold_configs.param_code
 
           // ================= CLOROBENZEN =================
           { name: '1,2-Diclorobenzen', key: 't_1_2_diclorobenzen' },
@@ -211,7 +212,6 @@
           { name: 'Propanil', key: 'propanil' },
           { name: 'Simazine', key: 'simazine' },
           { name: 'Trifuralin', key: 'trifuralin' },
-          { name: '2,4,6-Triclorophenol', key: 't_2_4_6_triclorophenol' }, // SPEC-011: key = tên cột của view = threshold_configs.param_code
 
           // ================= PHỤ PHẨM KHỬ TRÙNG =================
           { name: 'Bromat', key: 'bromat' },
