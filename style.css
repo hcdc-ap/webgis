@@ -2458,3 +2458,5 @@
       .plan-suggested { background: #fef9c3; border: 1px solid #eab308; }
       .plan-prev th { background: #f1f5f9; padding: 6px 8px; box-shadow: 0 1px 0 #cbd5e1; }
       .plan-prev td { padding: 4px 8px; }
+      #plan-quota th, #plan-tiers th { background: #f8fafc; z-index: 2; box-shadow: 0 1px 0 #cbd5e1; padding: 6px 8px; }
+      #plan-quota td { padding: 4px 8px; }
