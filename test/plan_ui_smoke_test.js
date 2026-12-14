@@ -489,6 +489,28 @@ const PL2 = [
     assert.ok(el('plan-status').innerHTML.includes('2 định mức năm 2027') && !el('plan-status').innerHTML.includes('0 định mức'), el('plan-status').innerHTML);
     el('plan-quota').querySelectorAll = () => []; tables.sampling_quota_config = orig; teardown9();
   });
+  await t('Bản đồ nền: OSM lỗi 3 lần liên tiếp thì chuyển một lần sang CartoDB; OSM tải được thì không chuyển', async () => {
+    const run = async (loadFirst, n = 5) => {
+      const layers = [], removed = [];
+      const L2 = Object.assign({}, L, {
+        map: () => { const m = noop(); m.setView = () => m; m.removeLayer = (l) => removed.push(l); return m; },
+        tileLayer: (url, opts) => { const l = { url, opts, h: {}, on(e, f) { this.h[e] = f; return this; }, addTo() { layers.push(this); return this; } }; return l; },
+      });
+      const sb2 = Object.assign({}, sandbox, { L: L2, window: {} }); vm.createContext(sb2);
+      vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'plan-ui.js'), 'utf8'), sb2);
+      el('plan-mode').value = 'A'; await sb2.window.openPlanModal(); await sb2.window.runPlan();
+      const osm = layers.find((l) => l.url.includes('tile.openstreetmap.org'));
+      assert.ok(osm && osm.h.tileerror, 'phải gắn tileerror cho lớp OSM');
+      if (loadFirst) osm.h.tileload();
+      for (let i = 0; i < n; i++) osm.h.tileerror();
+      return { layers, removed, osm };
+    };
+    let r = await run(false);
+    assert.deepStrictEqual(r.removed, [r.osm], 'gỡ OSM đúng một lần'); assert.strictEqual(r.layers.filter((l) => l.url.includes('basemaps.cartocdn.com')).length, 1, 'thêm CartoDB đúng một lần');
+    r = await run(false, 2); assert.strictEqual(r.removed.length, 0, 'mới 2 lỗi thì chưa chuyển');
+    r = await run(true);
+    assert.strictEqual(r.removed.length, 0, 'OSM đã tải được ô nào thì không chuyển'); assert.ok(!r.layers.some((l) => l.url.includes('cartocdn')));
+  });
   await t('SPEC-008: đã có định mức lưu thì dùng định mức lưu, không biểu ngữ', async () => {
     tables.sampling_quota_config = savedQuota; el('plan-mode').value = 'A'; await W.openPlanModal(); calls.length = 0;
     await W.runPlan(); await W.savePlanRun();

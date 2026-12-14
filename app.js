@@ -322,6 +322,26 @@
             attribution: '© OpenStreetMap',
           }
         );
+        // Lớp nền dự phòng khi OpenStreetMap bị chặn: CartoDB Positron (sáng, rõ điểm giám sát) và Esri World Street Map
+        const cartoMap = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+          subdomains: 'abcd',
+          maxZoom: 20,
+          attribution: '© OpenStreetMap, © CARTO',
+        });
+        const esriMap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 19,
+          attribution: 'Tiles © Esri',
+        });
+        // Nếu OSM lỗi tải ngay từ đầu (chưa tải được ô nào, 3 lỗi liên tiếp) thì tự gỡ OSM và chuyển sang lớp dự phòng; chỉ chuyển một lần (không lặp vô hạn khi mất mạng)
+        window.hcdcOsmFallback = function (osm, fallback, targetMap) {
+          let loaded = false, errors = 0, switched = false;
+          osm.on('tileload', () => { loaded = true; });
+          osm.on('tileerror', () => {
+            if (switched || loaded || ++errors < 3) return;
+            switched = true;
+            if (targetMap.hasLayer(osm)) { targetMap.removeLayer(osm); fallback.addTo(targetMap); }
+          });
+        };
         const satelliteMap = L.tileLayer(
           'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
           {
@@ -341,6 +361,7 @@
           zoom: 11,
           layers: [streetMap], // Lớp hiện lên đầu tiên
         });
+        window.hcdcOsmFallback(streetMap, cartoMap, map);
         // --- 3. CÁC LỚP DỮ LIỆU CHUYÊN MÔN (OVERLAYS) ---
         const markers = L.markerClusterGroup();
         const monitoringPointsLayer = L.layerGroup();
@@ -391,6 +412,8 @@
         // --- 5. QUẢN LÝ LỚP (LAYER CONTROL) ---
         const baseMaps = {
           "<i class='fas fa-map'></i> OpenStreetMap": streetMap,
+          "<i class='fas fa-map-location-dot'></i> CartoDB Positron": cartoMap,
+          "<i class='fas fa-road'></i> Esri World Street Map": esriMap,
           "<i class='fas fa-satellite'></i> Google Maps": satelliteMap,
           "<i class='fas fa-globe-asia'></i> Satellite": hybridMap,
         };
@@ -4348,9 +4371,10 @@ async function executeImport() {
 
             if (!riskMapLeaflet) {
               riskMapLeaflet = L.map('risk-map-container').setView([10.78, 106.7], 11);
-              L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              const riskOsm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '© OpenStreetMap',
               }).addTo(riskMapLeaflet);
+              if (window.hcdcOsmFallback) window.hcdcOsmFallback(riskOsm, L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap, © CARTO' }), riskMapLeaflet);
             }
             // Xóa layer điểm cũ (nếu mở lại modal nhiều lần)
             if (riskMapLeaflet._riskLayerGroup) {
@@ -4788,9 +4812,10 @@ async function executeImport() {
             tab1Map = null;
           }
           tab1Map = L.map('tab1-map-container').setView([10.78, 106.7], 10);
-          L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          const tab1Osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '© OpenStreetMap',
           }).addTo(tab1Map);
+          if (window.hcdcOsmFallback) window.hcdcOsmFallback(tab1Osm, L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap, © CARTO' }), tab1Map);
 
           drawTab1BoundaryOverlay();
           setupTab1MapLegend(validPoints);

@@ -360,7 +360,15 @@
   }
 
   function drawMap(items) {
-    if (!map) { map = L.map('plan-map').setView([10.78, 106.7], 10); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map); }
+    if (!map) { map = L.map('plan-map').setView([10.78, 106.7], 10); const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+      // OSM bị chặn (ERR_CONNECTION_REFUSED): sau 3 lỗi liên tiếp khi chưa tải được ô nào thì chuyển một lần sang CartoDB Positron
+      if (osm.on && L.tileLayer) {
+        const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap, © CARTO' });
+        let loaded = false, errors = 0, switched = false;
+        osm.on('tileload', () => { loaded = true; });
+        osm.on('tileerror', () => { if (switched || loaded || ++errors < 3) return; switched = true; map.removeLayer(osm); carto.addTo(map); });
+      }
+    }
     if (layer) map.removeLayer(layer);
     layer = L.layerGroup().addTo(map);
     items.forEach(([p, color, label]) => L.circleMarker([p.lat, p.lng], { radius: 6, color, fillColor: color, fillOpacity: 0.8, weight: 1 })
