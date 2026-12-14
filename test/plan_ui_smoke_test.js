@@ -91,6 +91,16 @@ async function t(name, fn) { try { await fn(); pass++; console.log('  ✓ ' + na
     assert.ok(el('plan-result').innerHTML.includes('đủ định mức'));
     assert.ok(el('plan-actions').style.display === '');
   });
+  await t('vùng kết quả: hiện bản đồ + cuộn khi chạy, ẩn lại khi xóa bộ nhớ đệm', async () => {
+    let scrolled = 0; el('plan-result').scrollIntoView = (o) => { if (o && o.behavior === 'smooth') scrolled++; };
+    el('plan-mode').value = 'A'; await W.runPlan();
+    assert.ok(el('plan-result').innerHTML.length > 0 && el('plan-map').style.display === 'block', 'phải hiện kết quả và bản đồ');
+    assert.strictEqual(scrolled, 1, 'phải cuộn mượt tới kết quả');
+    W.clearPlanCache();
+    assert.strictEqual(el('plan-result').innerHTML, ''); assert.strictEqual(el('plan-map').style.display, 'none'); assert.strictEqual(el('plan-actions').style.display, 'none');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    assert.ok(/#modal-plan #plan-result:empty\s*\{\s*display:\s*none/.test(html) && /id="plan-map"[^>]*display: none/.test(html) && /#modal-plan \.gis-modal-content\s*\{[^}]*max-height:\s*90vh/.test(html), 'CSS ôm sát nội dung');
+  });
   await t('chế độ A: không có định mức thì báo lỗi rõ ràng', async () => {
     const keep = tables.sampling_quota_config; tables.sampling_quota_config = [];
     await W.openPlanModal(); await W.runPlan();

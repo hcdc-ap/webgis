@@ -15,6 +15,7 @@
   window.clearPlanCache = function () {
     try { Object.keys(localStorage).filter((k) => k.indexOf(CK) === 0).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* bỏ qua */ }
     if (ctx) { ctx.cache = { t: Date.now(), assign: {}, enrich: {} }; ctx.pool = null; }
+    last = null; $('plan-result').innerHTML = ''; $('plan-map').style.display = 'none'; $('plan-actions').style.display = 'none'; // ẩn lại vùng kết quả
     showToast('success', 'Đã xóa bộ nhớ đệm kế hoạch');
   };
 
@@ -239,6 +240,7 @@
       last = { st, ov: Object.assign({}, overrides), params, res, notes, input: params.che_do === 'B' ? inputText : null,
         snap: { weightRows: c.weightRows, normParams: c.normParams, normSource: c.normSource, nam: Y } };
       render(c, last); $('plan-actions').style.display = '';
+      const rs = $('plan-result'); if (rs.scrollIntoView) rs.scrollIntoView({ behavior: 'smooth', block: 'start' });
       status('Xong.');
     } catch (e) { if (!e.stale) { console.error(e); status('<i class="fa-solid fa-xmark ic-no"></i> ' + esc(hint(e))); } }
     finally { btn.disabled = false; }
@@ -360,6 +362,7 @@
   }
 
   function drawMap(items) {
+    $('plan-map').style.display = 'block'; // bản đồ chỉ hiện khi đã có kết quả
     if (!map) { map = L.map('plan-map').setView([10.78, 106.7], 10); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(map); }
     if (layer) map.removeLayer(layer);
     layer = L.layerGroup().addTo(map);

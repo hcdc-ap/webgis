@@ -982,7 +982,7 @@
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
       <script defer src="planner-core.js?v=20261214c"></script>
-      <script defer src="plan-ui.js?v=20261214n"></script>
+      <script defer src="plan-ui.js?v=20261214o"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">
@@ -1841,6 +1841,10 @@
         #modal-plan .plan-badge { display: inline-block; background: #fff3cd; color: #7a5b00; border-radius: 8px; padding: 0 6px; font-size: 11px; }
         #modal-plan .plan-warn { background: #fff8e1; border-left: 3px solid #f1c40f; padding: 6px 10px; margin: 6px 0; font-size: 12.5px; }
         #modal-plan details { margin: 8px 0; }
+        /* Khung ôm sát nội dung: chân modal nằm ngay dưới dòng trạng thái khi chưa có kết quả */
+        #modal-plan .gis-modal-content { height: auto; min-height: 0; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+        #modal-plan .gis-modal-body { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding-bottom: 8px; }
+        #modal-plan #plan-result:empty { display: none; }
       </style>
       <div class="gis-modal-content wide" style="max-width: 1200px">
         <div class="gis-modal-header">
@@ -1902,7 +1906,7 @@
           </div>
           <div id="plan-status" style="font-size: 12.5px; margin-bottom: 6px"></div>
           <div id="plan-result"></div>
-          <div id="plan-map" style="height: 380px; width: 100%; margin-top: 8px"></div>
+          <div id="plan-map" style="height: 380px; width: 100%; margin-top: 8px; display: none"></div>
         </div>
         <div class="gis-modal-footer">
           <button id="plan-run" class="btn-execute" style="margin: 0" onclick="runPlan()">Chạy đề xuất</button>
