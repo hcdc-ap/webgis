@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã triển khai (chờ commit) |
+| Trạng thái | Đã triển khai |
 | Ngày lập / cập nhật | 2026-12-14 |
 | Người đề xuất | Claude (theo yêu cầu của người dùng sau đợt đo tốc độ ngày 2026-12-14) |
 | Người duyệt | Người dùng, 2026-12-14: duyệt toàn bộ (Phần A và Phần B), mốc mục tiêu khởi động ≤ 4,5 giây và mở Module 6 lần đầu ≤ 2,0 giây |
@@ -150,7 +150,7 @@ Mỗi lỗi sửa kèm test hồi quy; kiểm tra test **fail** khi gỡ bản s
 - [ ] Mục 11 đã điền
 
 ## 11. Trạng thái triển khai
-- Commit: chưa commit (chờ người dùng cho phép).
+- Commit: `7e98fb1` (triển khai) và bản vá ngay sau đó (cột ngưỡng, xem "Sai sót phát hiện sau triển khai"), đã push `origin/main`.
 - Tệp: mới `init-core.js`, `test/init_core_test.js`, `test/fixtures/view_report_results_columns.json` (chỉ tên cột); sửa `app.js` (`fetchReportRows`, `initInternal`), `plan-ui.js` (`loadContext`, cache, `clearPlanCache`), `index.html` (`init-core.js?v=20261214a`, `app.js?v=20261214e`, `plan-ui.js?v=20261214p`), `README.md`, `CLAUDE.md` (thêm test vào nhóm 1; số spec tiếp theo là SPEC-011), `test/plan_ui_smoke_test.js`.
 - Kết quả kiểm thử: `init_core_test.js` 18/18; `plan_ui_smoke_test.js` 54/54; toàn bộ nhóm 1 thoát 0; `diff stats_core.py` sạch. Kiểm tra đột biến (gỡ từng bản sửa): đều bị test bắt, trừ việc `clone` kết quả cache (biện pháp phòng thủ, chưa có test quan sát được).
 - Review chéo (Codex logic, agy bảo mật): agy "OK" (không phát hiện). Codex 5 phát hiện, đã kiểm chứng từng cái: (1) `units` chỉ gửi khi được await (builder Supabase lười): ĐÚNG, đã sửa bằng `Promise.resolve(...)` và có test; (2) đối chiếu số lượng không phát hiện được chèn-và-đẩy dòng: ĐÚNG nhưng là giới hạn đã nêu ở mục 5/9 (không có snapshot phía server); giữ nguyên, Realtime bù các dòng mới; (3) lượt tải cũ ghi đè cache sau khi vô hiệu hóa: ĐÚNG, đã sửa kèm test; (4) "Xóa bộ nhớ đệm" vẫn để `ctx` cũ: ĐÚNG, nay tải lại ngữ cảnh ngay (giữ ô định mức đang nhập) kèm test; (5) `point_attributes` còn tải tuần tự 2 trang: ĐÚNG, giữ nguyên có chủ đích (xem "Khác biệt").
@@ -162,6 +162,10 @@ Mỗi lỗi sửa kèm test hồi quy; kiểm tra test **fail** khi gỡ bản s
   4. `analysis_runs`: đường dẫn JSON `ket_qua_kiem_dinh->normalization_params` và `->roc_auc->youden->threshold` khớp với nơi Module 3/4 ghi (`app.js:4247`, `app.js:5494`), tên cột `ket_qua_kiem_dinh`, `run_time`, `mo_ta` đã đối chiếu `information_schema`; bảng 0 dòng nên chưa chạy thật được, có nhánh rơi về cách cũ nếu máy chủ từ chối cú pháp.
   5. "Xóa bộ nhớ đệm" nay còn tải lại ngữ cảnh Module 6 ngay (kết quả review).
   6. Thêm `window.planCatalogCache` (để test/chẩn đoán).
+- **Sai sót phát hiện sau triển khai (đã vá):** `renderSummaryTable` (`app.js:2634`) duyệt `Object.keys(hàng)` rồi đối chiếu `thresholdMap.has(key)`, nghĩa là nó đọc cả các cột có mã ngưỡng nhưng không có trong `WATER_PARAMS` (10 cột `t_...`). Bản `7e98fb1` không chọn các cột này nên vi phạm ngưỡng của chúng sẽ không được đếm trong bảng tổng hợp (dữ liệu hiện tại không có mẫu nào vượt các ngưỡng đó nên chưa lệch số, nhưng là lỗi tiềm ẩn). Test quét mã của tôi chỉ bắt truy cập theo tên cột nên không thấy việc duyệt khóa động. Bản vá: thêm 10 cột vào `FIXED_REPORT_COLUMNS`, thêm tệp mẫu `test/fixtures/threshold_param_codes.json` (99 mã, chỉ tên) và test "mọi mã ngưỡng đều được chọn" (đã thử gỡ một cột thì test fail). Số cột chọn: 112.
+- **Số đo trên GitHub Pages sau triển khai (Chrome thật, admin, đọc, bản `7e98fb1`):**
+  - Dữ liệu sẵn sàng (đo bằng bộ hẹn giờ trong trang, từ lúc bắt đầu điều hướng): 3,4 và 3,5 giây (có Service Worker, 2 lần) → đạt ≤ 4,5 giây; từ lúc `profiles` xong đến khi dữ liệu sẵn sàng: 2,5 và 2,8 giây (trước đây 6,5 giây). Lần chạy nguội (xóa cache, tải lại cứng): khoảng 7,2 giây vì chính các tệp tĩnh tải chậm (`profiles` chỉ bắt đầu ở giây 3,0), không phải do bước tải dữ liệu.
+  - Mở Module 6: lần đầu 0,59 giây với 15 lượt gọi (trước 4,5 giây), lần hai (cache) 0,41 giây với 3 lượt gọi (`sampling_quota_config`, hai `analysis_runs`), lần ba 0,23 giây → đạt ≤ 2,0 giây. Lưu ý: độ trễ mỗi lượt gọi lúc đo thấp hơn lần đo gốc (0,15–0,4 giây so với 0,3–2,2 giây), nên một phần cải thiện là do mạng; phần còn lại do bỏ chuỗi tuần tự.
 - Việc còn mở / nợ kỹ thuật: (a) đo lại trên bản đã triển khai; (b) quyết định có sửa 9 khóa lệch `t_` (xem 2); (c) không có snapshot nhất quán phía server khi dữ liệu đổi giữa các trang (giới hạn đã chấp nhận); (d) `profiles` 2,2 giây vẫn chặn khởi động (ngoài phạm vi).
 
 ## 12. Duyệt

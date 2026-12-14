@@ -15,6 +15,9 @@
   const FIXED_REPORT_COLUMNS = [
     'id', 'sample_code', 'sampling_date', 'lat', 'lng', 'csccn_name', 'maphuong_temp', 'maquan',
     'danh_gia_tu_dong', 'vs', 'hl_xn', 'hl_mt', 'hl_vs',
+    // Cột ngưỡng (threshold_configs.param_code) không có trong WATER_PARAMS: renderSummaryTable duyệt Object.keys(hàng) đối chiếu thresholdMap,
+    // nên thiếu các cột này thì vi phạm ngưỡng của chúng không được tính (test đối chiếu với test/fixtures/threshold_param_codes.json)
+    't_1_1_1_tricloroetan', 't_1_2_dibromo_3_cloropropan', 't_1_2_diclorobenzen', 't_1_2_dicloroetan', 't_1_2_dicloroeten', 't_1_2_dicloropropan', 't_1_3_dichloropropen', 't_2_4_6_triclorophenol', 't_2_4_d', 't_2_4_db',
   ];
 
   /** Danh sách cột cho .select(): cột cố định + khóa chỉ tiêu hợp lệ, khử trùng, sắp xếp ổn định.

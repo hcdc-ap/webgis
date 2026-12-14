@@ -31,6 +31,13 @@ const KNOWN_MISMATCH = ['1_1_1_tricloroetan', '1_2_dicloroetan', '1_2_dicloroete
     const missing = r.columns.filter((c) => !viewCols.includes(c));
     assert.deepStrictEqual(missing, []);
   });
+  await t('mọi mã ngưỡng của threshold_configs đều được chọn (renderSummaryTable duyệt Object.keys(hàng) đối chiếu ngưỡng)', () => {
+    const codes = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'threshold_param_codes.json'), 'utf8'));
+    const sel = new Set(C.buildReportSelect(waterKeys).columns);
+    assert.deepStrictEqual(codes.filter((c) => !sel.has(c)), [], 'mã ngưỡng chưa được chọn cột');
+    assert.deepStrictEqual(codes.filter((c) => !viewCols.includes(c)), [], 'mã ngưỡng không phải cột của view');
+    assert.ok(/Object\.keys\(r\)\.forEach\(\(key\) => \{[\s\S]{0,200}thresholdMap\.has\(key\)/.test(appSrc), 'nếu duyệt khóa theo ngưỡng đã bị bỏ thì có thể nới lại test này');
+  });
   await t('buildReportSelect: khử trùng, từ chối tên không hợp lệ, đầu vào không phải mảng', () => {
     const r = C.buildReportSelect(['ph', 'ph', 'id', 'a b', 'x;drop', 'Ph', '1abc', null]);
     assert.ok(r.columns.includes('ph') && r.columns.filter((c) => c === 'ph').length === 1);
