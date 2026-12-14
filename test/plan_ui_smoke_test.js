@@ -437,6 +437,19 @@ const PL2 = [
     assert.ok(st.includes('Cảnh báo') && st.includes('u3') && !st.includes('Đã phân bổ mẫu mạng'), st);
     teardown9();
   });
+  await t('Nút "Điền theo gợi ý": nạp lại toàn bộ số đề xuất lên ô nhập, tô vàng; không có gợi ý thì báo', async () => {
+    setup9(); await W.openPlanModal();
+    const mk = (u, k, v) => ({ dataset: { u, k }, value: v, type: 'number', classList: { added: [], add(c) { this.added.push(c); } } });
+    const a = mk('u3', 'tong_mau_dinh_muc', '99'), b = mk('u1', 'min_dau', '99'), c = mk('zzz', 'min_dau', '55');
+    el('plan-quota').querySelectorAll = () => [a, b, c];
+    W.planFillSuggestion();
+    assert.strictEqual(a.value, 1, 'u3 nhận 1 mẫu cấp sỉ'); assert.strictEqual(b.value, 1, 'u1 min_dau = số bể'); assert.strictEqual(c.value, '55', 'khu vực không có gợi ý giữ nguyên');
+    assert.deepStrictEqual(a.classList.added, ['plan-suggested']);
+    el('plan-quota').querySelectorAll = () => [];
+    toasts.length = 0; tables.sampling_capacity_tiers = []; await W.openPlanModal(); W.planFillSuggestion();
+    assert.ok(toasts.some((m) => m.includes('Chưa có gợi ý')), JSON.stringify(toasts));
+    tables.sampling_capacity_tiers = PL2; teardown9();
+  });
   await t('SPEC-008: đã có định mức lưu thì dùng định mức lưu, không biểu ngữ', async () => {
     tables.sampling_quota_config = savedQuota; el('plan-mode').value = 'A'; await W.openPlanModal(); calls.length = 0;
     await W.runPlan(); await W.savePlanRun();
@@ -467,7 +480,8 @@ const PL2 = [
     assert.ok(el('plan-quota').innerHTML.includes('plan-suggested'), 'đối chứng: chưa lưu gì thì u1, u2 được tô đề xuất');
     tables.sampling_quota_config = [savedQuota[0]]; await W.openPlanModal(); // chỉ u1 đã lưu
     h = el('plan-quota').innerHTML;
-    assert.ok(!h.includes('plan-suggested'), 'đã lưu một phần thì kế hoạch chỉ dùng định mức lưu: không tô đề xuất cho khu vực chưa lưu');
+    assert.ok(h.includes('plan-suggested'), 'đã lưu một phần: khu vực chưa lưu vẫn được tô sẵn gợi ý');
+    assert.ok(el('plan-quota-status').innerHTML.includes('chưa lưu được điền sẵn gợi ý') && el('plan-quota-status').innerHTML.includes('Lưu định mức'), el('plan-quota-status').innerHTML);
     tables.v_csccn[5].capacity = c6; tables.sampling_quota_config = [];
   });
   await t('SPEC-008 review: sau khi đổi bảng bậc, ô còn nguyên màu đề xuất KHÔNG được chép lại giá trị cũ', async () => {
