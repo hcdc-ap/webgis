@@ -65,7 +65,7 @@ Migration `sql/capacity_tiers_seed_20261214.sql` (idempotent; **chỉ thêm cộ
 ### 4.3 Giao diện (`plan-ui.js`, `index.html`)
 - Mở Module 6 (và đổi năm): tự gọi nạp `v_csccn` + `hcm_ward_stats` (đã có đường dẫn từ SPEC-007), ghép, tổng hợp theo khu vực, **không ghi DB**. Trạm đã lưu (`water_source_stations`) vẫn dùng như cũ; đề xuất tự động tính từ `v_csccn` trực tiếp, không cần admin nạp trước.
 - Bảng định mức: ô đề xuất tô màu (lớp `plan-suggested` đã có); dòng đã lưu thắng đề xuất. Bỏ nút "Điền sẵn" (thay bằng tự điền), giữ nút "Lưu định mức". **Chỉ tô sẵn đề xuất khi năm chưa lưu định mức nào** (đã lưu một phần thì kế hoạch chỉ dùng phần đã lưu; bảng vẫn hiện cột "Gợi ý số mẫu" cho khu vực chưa lưu). Khu vực có cơ sở thiếu bậc/thiếu công suất không được tô sẵn (admin tự nhập). Nguồn điều khoản của dòng đề xuất lấy từ bộ bậc đang áp dụng.
-- Biểu ngữ trên bảng và trên kết quả khi chạy bằng đề xuất: `Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024 (chưa lưu cấu hình riêng)`.
+- Biểu ngữ trên bảng và trên kết quả khi chạy bằng đề xuất: `Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024/TT-BYT (chưa lưu cấu hình riêng)`.
 - Cơ sở không khớp phường (ngoài danh mục) hiện danh sách riêng "Chưa tính vào định mức" kèm số mẫu bị bỏ; admin gán tay đơn vị rồi mới tính.
 - Đổi nhãn "Đơn vị cấp nước" → "Khu vực cấp nước" ở Module 6 (cột `ten_don_vi` giữ nguyên).
 - Tải lỗi (mạng, thiếu migration): hiện lỗi, **không** chạy bằng đề xuất rỗng.

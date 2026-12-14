@@ -21,7 +21,7 @@ Ngoài phạm vi: ghi điểm vào `point_attributes`/`monitoring_points`; thay 
 
 | # | Quyết định |
 |---|---|
-| 1 | **Định mức** do admin nhập trong `sampling_quota_config` theo (năm, đơn vị): `tong_mau_dinh_muc`, `min_dau`, `min_giua`, `min_cuoi`, `cong_suat_m3_ngay`, `nguon_dieu_khoan`. Không có số mặc định trong mã. **Cập nhật SPEC-008:** nếu năm kế hoạch chưa có dòng nào, kế hoạch chạy bằng định mức đề xuất tự động tính từ `v_csccn` và bảng bậc `sampling_capacity_tiers` (số trong DB, không trong mã), kèm biểu ngữ và ghi nguồn vào `sampling_plans`. Điều khoản TT 52/2024 cụ thể (bậc công suất) **chưa được đối chiếu nguyên văn**; admin tự điền cột "điều khoản áp dụng". |
+| 1 | **Định mức** do admin nhập trong `sampling_quota_config` theo (năm, đơn vị): `tong_mau_dinh_muc`, `min_dau`, `min_giua`, `min_cuoi`, `cong_suat_m3_ngay`, `nguon_dieu_khoan`. Không có số mặc định trong mã. **Cập nhật SPEC-008:** nếu năm kế hoạch chưa có dòng nào, kế hoạch chạy bằng định mức đề xuất tự động tính từ `v_csccn` và bảng bậc `sampling_capacity_tiers` (số trong DB, không trong mã), kèm biểu ngữ và ghi nguồn vào `sampling_plans`. Điều khoản TT 52/2024/TT-BYT cụ thể (bậc công suất) **chưa được đối chiếu nguyên văn**; admin tự điền cột "điều khoản áp dụng". |
 | 2 | **Vị trí mạng** ưu tiên: `vi_tri_mang` khai báo → **kế thừa** từ điểm nền → **tam phân theo khoảng cách** tới trạm nguồn cùng đơn vị (nhãn "Tạm phân loại", chỉ cho điểm thiếu vị trí, đơn vị có trạm) → "Chưa xác định vị trí mạng" (chọn tay). **Không** dùng `water_age_gio`. Đơn vị dưới 6 điểm tham chiếu không tam phân. |
 | 3 | **Kế thừa thuộc tính** năm mới: điểm chỉ có lat/lng được khớp điểm nền trong **dung sai 30–50 m (mặc định 40 m)**; chỉ kế thừa trường ổn định `vi_tri_mang, ap_luc_yeu, qua_be_chua, nguon_gieng, diem_bat_loi, moi_dau_noi, vat_lieu_ong`. **Không** kế thừa `water_age_gio`, `co_khieu_nai`, `tuoi_ong_nam`, trường suy ra từ GIS. Giá trị người dùng nhập thắng; chọn điểm nền gần nhất, rồi bản có `valid_year` mới nhất ≤ Y, rồi `point_code` nhỏ nhất. Bỏ qua tọa độ `thap`/`khong_tim_thay`. Cập nhật hạ tầng sau 2025 ghi ở `point_attribute_versions(valid_year ≥ 2026)`. |
 | 4 | **Ngưỡng "đáp ứng"** (chế độ B): mặc định **Youden** của lần chạy Module 4 (`ket_qua_kiem_dinh.roc_auc.youden.threshold`); nếu chưa có (hoặc `null`/vô hạn) thì **lùi về Q2** và báo rõ. Người dùng chọn Youden / Q2 / Q3. **Q2/Q3 tính trên chính tập điểm đã làm giàu của năm Y** (ghi số điểm trên màn hình). Chọn Youden mà cao hơn Q3 của năm Y thì hiện **cảnh báo lệch phân bố**. |
@@ -62,7 +62,7 @@ Migration `sql/sampling_plan_20261213.sql` + seed sinh tự động `sql/water_u
 
 ## 6. Bảo mật
 
-RLS admin-only; RPC tự kiểm admin; mọi chuỗi đưa vào HTML qua `escapeHtml`; xuất Excel qua `csvSafe`; kế hoạch không ghi vào bảng nghiên cứu nền. Địa chỉ giám sát công khai theo TT 52/2024 là chủ đích (INV-05); module này không đưa dữ liệu cá nhân vào.
+RLS admin-only; RPC tự kiểm admin; mọi chuỗi đưa vào HTML qua `escapeHtml`; xuất Excel qua `csvSafe`; kế hoạch không ghi vào bảng nghiên cứu nền. Địa chỉ giám sát công khai theo TT 52/2024/TT-BYT là chủ đích (INV-05); module này không đưa dữ liệu cá nhân vào.
 
 ## 7. Kiểm thử (đã chạy)
 
@@ -78,7 +78,7 @@ RLS admin-only; RPC tự kiểm admin; mọi chuỗi đưa vào HTML qua `escape
 - **Đã làm:** migration + seed áp thật (22 vùng, 192 liên kết); lõi, giao diện, test; hiệu năng `plan_enrich_points` viết lại trên UTM 48N (400 điểm: 2,8 giây so với 18,8 giây; lệch ≤ 2,5 m so với `geography`); review chéo Codex/agy 2 vòng, đã kiểm chứng từng phát hiện (vòng sửa cuối chưa qua reviewer thứ ba, chỉ qua test).
 - **Thứ tự chạy khi dựng môi trường mới:** `sql/sampling_plan_20261213.sql` → `node tools/gen_water_zones.mjs` → `sql/water_units_seed_20261213.sql` → admin nhập định mức và trạm nguồn.
 - **Chưa làm / còn mở:**
-  - Điều khoản TT 52/2024 (bậc công suất → N_i, đầu/giữa/cuối tính theo đơn vị hay hệ thống) chưa đối chiếu nguyên văn.
+  - Điều khoản TT 52/2024/TT-BYT (bậc công suất → N_i, đầu/giữa/cuối tính theo đơn vị hay hệ thống) chưa đối chiếu nguyên văn.
   - Chưa có lần chạy Module 3/4 trong `analysis_runs` → chuẩn hóa tính lại tại chỗ, ngưỡng Youden chưa dùng được.
   - Chưa thử bằng tài khoản không phải admin trên giao diện (mới kiểm ở mức SQL).
   - Đổi vùng ở phường giáp ranh chưa tính lại tập tham chiếu tam phân của vùng mới (chỉ phân loại lại theo trạm).
@@ -164,7 +164,7 @@ create table sampling_quota_config (
 );
 ```
 
-⚠ Con số N_i và các số tối thiểu do admin nhập theo bậc công suất của TT 52/2024. Tôi **chưa đối chiếu nguyên văn Thông tư**, chỉ ghi nhận mô tả của chủ đề tài: lấy mẫu đại diện theo từng hệ thống hoặc đơn vị cấp nước tại ba vị trí (sau xử lý, trên mạng phân phối, cuối mạng hoặc nơi sử dụng). Cần xác nhận "theo từng đơn vị" hay "theo từng hệ thống".
+⚠ Con số N_i và các số tối thiểu do admin nhập theo bậc công suất của TT 52/2024/TT-BYT. Tôi **chưa đối chiếu nguyên văn Thông tư**, chỉ ghi nhận mô tả của chủ đề tài: lấy mẫu đại diện theo từng hệ thống hoặc đơn vị cấp nước tại ba vị trí (sau xử lý, trên mạng phân phối, cuối mạng hoặc nơi sử dụng). Cần xác nhận "theo từng đơn vị" hay "theo từng hệ thống".
 
 #### 2.3 `plan_points` (ứng viên và điểm kế hoạch)
 
@@ -316,7 +316,7 @@ Mẫu `test/sql/` hiện có chạy trong giao dịch rồi `ROLLBACK`, nhưng v
 
 ### 10. Điểm cần quyết định hoặc xác nhận (⚠)
 
-1. Điều khoản TT 52/2024 về số mẫu và ba vị trí: tính theo đơn vị cấp nước hay theo hệ thống; bảng bậc công suất.
+1. Điều khoản TT 52/2024/TT-BYT về số mẫu và ba vị trí: tính theo đơn vị cấp nước hay theo hệ thống; bảng bậc công suất.
 2. Có bảng tọa độ nhà máy hoặc trạm nguồn không, hay phải bổ sung (cần cho tam phân tạm).
 3. Ngưỡng "đáp ứng bộ tiêu chí" ở chế độ B: Youden hay Q2.
 4. `d_min` mặc định (đề xuất tham chiếu: ngưỡng vùng mù D = 1.000 m trong `idw-blind`, nhưng khoảng cách tối thiểu giữa điểm lấy mẫu cần chọn riêng) và giới hạn K số lần đổi.

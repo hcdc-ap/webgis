@@ -23,7 +23,7 @@ Mục tiêu đo được: admin nạp được tối đa 89 cơ sở vào `water
 
 **Ngoài phạm vi:**
 - Sửa `v_csccn` hoặc bảng `units` (chỉ đọc).
-- Tự quyết số mẫu đầu/giữa/cuối (`min_dau`, `min_giua`, `min_cuoi`): TT 52/2024 không cho công thức rõ trong nguồn tôi tra được, nên để admin nhập.
+- Tự quyết số mẫu đầu/giữa/cuối (`min_dau`, `min_giua`, `min_cuoi`): TT 52/2024/TT-BYT không cho công thức rõ trong nguồn tôi tra được, nên để admin nhập.
 - Ghép bằng tọa độ (không dùng `plan_assign_wards`) cho các cơ sở không khớp tên phường: các dòng đó chọn tay.
 - Tự đồng bộ định kỳ khi `v_csccn` thay đổi.
 
@@ -117,7 +117,7 @@ Test hồi quy: kiểm tra test **fail** khi gỡ bản sửa. Review chéo: có
 
 | # | Câu hỏi / rủi ro | Phương án đề xuất | Người quyết |
 |---|---|---|---|
-| 1 | Bậc công suất → số mẫu trong TT 52/2024 chưa đối chiếu nguyên văn. Tra nhanh (chỉ đoạn trích) thấy: dưới 1.000 m³/ngày đêm: 1 mẫu bể + 1 mẫu vòi cuối; 1.000 đến dưới 15.000: 1 mẫu bể + 2 mẫu vòi; từ 30.000 trở lên: nhiều mẫu hơn; bậc 15.000–30.000 chưa rõ. **Chưa đủ để seed.** | Bảng bậc để admin tự nhập theo văn bản gốc (Điều 5); không hard-code | Chủ đề tài |
+| 1 | Bậc công suất → số mẫu trong TT 52/2024/TT-BYT chưa đối chiếu nguyên văn. Tra nhanh (chỉ đoạn trích) thấy: dưới 1.000 m³/ngày đêm: 1 mẫu bể + 1 mẫu vòi cuối; 1.000 đến dưới 15.000: 1 mẫu bể + 2 mẫu vòi; từ 30.000 trở lên: nhiều mẫu hơn; bậc 15.000–30.000 chưa rõ. **Chưa đủ để seed.** | Bảng bậc để admin tự nhập theo văn bản gốc (Điều 5); không hard-code | Chủ đề tài |
 | 2 | Áp bậc theo từng cơ sở rồi cộng, hay theo tổng công suất của đơn vị (22 đơn vị là công ty/chi nhánh, nhiều cơ sở) | Theo từng cơ sở rồi cộng, kèm hiển thị cách tính để admin sửa | Chủ đề tài |
 | 3 | Số "tổng mẫu" trong thông tư có thể chia mẫu bể/vòi, không đồng nghĩa mẫu đầu/giữa/cuối của Module 6 | Chỉ gợi ý "tổng mẫu"; `min_dau/giữa/cuối` admin nhập | Chủ đề tài |
 | 4 | 3 cơ sở không khớp tên phường (có thể do chính tả `Phú Gíáo`) | Chọn tay đơn vị trong xem trước; không sửa dữ liệu nguồn | Admin |
@@ -143,7 +143,7 @@ Test hồi quy: kiểm tra test **fail** khi gỡ bản sửa. Review chéo: có
 - Kết quả kiểm thử: lõi `planner_core_test.js` 64/64 (thêm 10 ca); giao diện `plan_ui_smoke_test.js` 30/30 (thêm 11 ca); SQL `ROLLBACK` 21/21; toàn bộ nhóm 1 ở `CLAUDE.md` mục 5 exit 0. Kiểm chứng tắt thử bản sửa: lõi 14 biến đổi đều bị test bắt; giao diện 16 biến đổi đều bị bắt sau khi bổ sung ca.
 - Review chéo: vòng 1 (Codex + agy): Codex 8 phát hiện, agy OK; sửa 6 (giữ ô định mức đang nhập, giữ bản nháp bảng bậc, không điền gợi ý khi thiếu bậc, không chặn cả Module 6 khi chưa áp migration, cho xóa hết bậc, script test SQL trả mã lỗi đúng) và test SQL cô lập theo năm 2090. Vòng 2 (Codex): sửa thêm 3 (không chép ô định mức sang năm khác, lỗi mạng khi đọc bảng bậc không bị coi là rỗng, không ghi đè chỉnh sửa trong lúc chờ lưu).
 - Khác biệt so với spec: chỉ mục duy nhất không một phần (đã ghi ở 4.1); không có nút riêng "Điền công suất" mà gộp vào nút "Điền sẵn từ trạm đã nạp và bảng bậc"; ô điền sẵn chỉ điền ô đang trống.
-- Việc còn mở / nợ kỹ thuật: (1) lưu bảng bậc là upsert rồi xóa, **không nguyên tử**: hai admin lưu cùng năm cùng lúc có thể làm rỗng bảng (thấy ngay khi tải lại); (2) chưa thử bằng tài khoản admin thật trên trình duyệt (mới kiểm bằng DB giả và SQL); (3) chưa nạp thử thật 89 cơ sở (chờ admin duyệt xem trước); (4) bảng bậc chưa có số: admin nhập theo Điều 5 TT 52/2024; (5) `README.md` chỉ thêm 1 dòng migration.
+- Việc còn mở / nợ kỹ thuật: (1) lưu bảng bậc là upsert rồi xóa, **không nguyên tử**: hai admin lưu cùng năm cùng lúc có thể làm rỗng bảng (thấy ngay khi tải lại); (2) chưa thử bằng tài khoản admin thật trên trình duyệt (mới kiểm bằng DB giả và SQL); (3) chưa nạp thử thật 89 cơ sở (chờ admin duyệt xem trước); (4) bảng bậc chưa có số: admin nhập theo Điều 5 TT 52/2024/TT-BYT; (5) `README.md` chỉ thêm 1 dòng migration.
 
 ## 12. Duyệt
 Người dùng ghi "duyệt SPEC-007" (ngày, phạm vi được duyệt). Thay đổi phạm vi sau duyệt phải cập nhật spec và xin duyệt lại.

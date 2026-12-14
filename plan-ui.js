@@ -369,8 +369,8 @@
   }
 
   // ---------- định mức & trạm nguồn ----------
-  // ---------- SPEC-008: định mức đề xuất tự động (TT 52/2024/BYT), tính trong bộ nhớ, KHÔNG ghi DB ----------
-  const BANNER = 'Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024 (chưa lưu cấu hình riêng)';
+  // ---------- SPEC-008: định mức đề xuất tự động (TT 52/2024/TT-BYT), tính trong bộ nhớ, KHÔNG ghi DB ----------
+  const BANNER = 'Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024/TT-BYT (chưa lưu cấu hình riêng)';
   function computeSuggestion(c) {
     c.sugg = null;
     if (c.tiersLegacy) { c.csccn = { err: new Error('so_mau_be: bảng bậc chưa có cột SPEC-008') }; return; } // không tính đề xuất bằng cấu hình cũ

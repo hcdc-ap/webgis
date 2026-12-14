@@ -343,7 +343,7 @@ const PL2 = [
     assert.ok(h.includes('0 trạm nguồn (vùng phân phối)'), 'khu vực không có cơ sở phải được nêu');
     assert.ok(h.includes('Bể (Đầu) 1 + hộ dân (mạng) 1 = <b>2</b>'), h.slice(0, 600)); // u1: 1 cơ sở 500 m3
     assert.ok(h.includes('Bể (Đầu) 2 + hộ dân (mạng) 4 = <b>6</b>') && h.includes('thiếu bậc cho 1 cơ sở'), 'u2: 20000 (4) + 800 (2) + 1 cơ sở không có công suất');
-    assert.ok(st.includes('Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024 (chưa lưu cấu hình riêng)'), st);
+    assert.ok(st.includes('Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024/TT-BYT (chưa lưu cấu hình riêng)'), st);
     assert.ok(st.includes('2 cơ sở chưa tính'), 'c3 (ngoài danh mục) + c5 (tọa độ lỗi): ' + st);
     assert.ok(!calls.some((c) => c[0] === 'upsert' || c[0] === 'insert'), 'đề xuất tự động không được ghi DB');
   });
@@ -358,7 +358,7 @@ const PL2 = [
     tables.sampling_quota_config = []; el('plan-mode').value = 'A'; await W.openPlanModal(); calls.length = 0;
     await W.runPlan();
     const r = el('plan-result').innerHTML;
-    assert.ok(r.includes('Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024 (chưa lưu cấu hình riêng)'), el('plan-status').innerHTML + ' | ' + r.slice(0, 300));
+    assert.ok(r.includes('Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024/TT-BYT (chưa lưu cấu hình riêng)'), el('plan-status').innerHTML + ' | ' + r.slice(0, 300));
     assert.ok(r.includes('u3'), 'cảnh báo khu vực không có cơ sở phải nêu mã u3');
     await W.savePlanRun();
     const ins = calls.find((c) => c[0] === 'insert' && c[1] === 'sampling_plans');
