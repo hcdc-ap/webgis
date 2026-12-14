@@ -35,16 +35,23 @@ const tables = {
   water_reports: [], v_csccn: [], hcm_ward_stats: [], sampling_capacity_tiers: [],
   analysis_runs: [{ run_time: 'x', ket_qua_kiem_dinh: { normalization_params: { KN03: { min: 0, max: 40, n: 24 } }, roc_auc: { youden: { threshold: 0.4 } } } }],
 };
-const calls = [], failTables = {}, selects = [];
+const calls = [], failTables = {}, selects = [], hold = {};
 function query(table) {
   const q = { _t: table };
   ['eq', 'like', 'order', 'limit', 'gte', 'lte', 'not'].forEach((m) => (q[m] = () => q));
-  q.select = (cols) => { selects.push([table, cols]); return q; };
+  q.select = (cols) => { selects.push([table, cols]); q._sel = cols; return q; };
   q.range = (a, b) => ({ then: (ok) => ok({ data: (tables[table] || []).slice(a, b + 1), error: null }) });
   q.insert = async (rows) => { calls.push(['insert', table, rows]); return { error: null }; };
   q.upsert = async (rows, opts) => { calls.push(['upsert', table, rows, opts]); return { error: null }; };
   q.delete = () => { calls.push(['delete', table]); return q; };
-  q.then = (ok) => ok(failTables[table] ? { data: null, error: new Error(failTables[table]) } : { data: tables[table] || [], error: null });
+  q.then = (ok) => {
+    if (hold[table] && !q._released) return hold[table].then(() => { q._released = true; return q.then(ok); }); // giữ truy vấn đến khi test nhả
+    if (failTables[table]) return ok({ data: null, error: new Error(failTables[table]) });
+    let rows = tables[table] || [];
+    const m = table === 'analysis_runs' && /(\w+):ket_qua_kiem_dinh->([\w>-]+)/.exec(q._sel || ''); // giả lập đường dẫn JSON của PostgREST
+    if (m) rows = rows.map((r) => ({ run_time: r.run_time, [m[1]]: m[2].split('->').reduce((o, k) => (o == null ? null : o[k] === undefined ? null : o[k]), r.ket_qua_kiem_dinh) }));
+    return ok({ data: rows, error: null });
+  };
   return q;
 }
 const supabaseClient = {
@@ -62,7 +69,7 @@ const L = { map: noop, tileLayer: noop, layerGroup: noop, circleMarker: noop, fe
 async function fetchAllRows(t, s, f) { selects.push([t, s]); if (failTables[t]) throw new Error(failTables[t]); const q = query(t); if (typeof f === 'function') f(q); const { data } = await new Promise((r) => q.range(0, 999).then(r)); return data; }
 
 const sandbox = {
-  document, supabaseClient, L, ScoringCore, PlannerCore, fetchAllRows, console,
+  document, supabaseClient, L, ScoringCore, PlannerCore, InitCore: require('../init-core.js'), fetchAllRows, console,
   escapeHtml: (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
   showToast: (k, m) => { if (k === 'error') toasts.push(m); else okToasts.push(m); },
   stableStringify: JSON.stringify, sha256Hex: async (s) => 'sha256:' + s.length, loadLib: async () => {}, setTimeout: (f) => f(),
@@ -73,9 +80,11 @@ const toasts = [], okToasts = [];
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'plan-ui.js'), 'utf8'), sandbox);
 const W = sandbox.window;
+// Các test cũ giả định mỗi lần mở modal đọc lại DB: bọc để xóa cache danh mục trước mỗi lần mở. Test cache dùng W.openPlanModalCached (hàm thật).
+W.openPlanModalCached = W.openPlanModal; W.openPlanModal = (...a) => { W.planCatalogCache.clear(); return W.openPlanModalCached(...a); };
 
 let pass = 0, fail = 0;
-async function t(name, fn) { try { await fn(); pass++; console.log('  ✓ ' + name); } catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + String(e.message).split('\n')[0]); } }
+async function t(name, fn) { try { W.planCatalogCache.clear(); await fn(); pass++; console.log('  ✓ ' + name); } catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + String(e.message).split('\n')[0]); } }
 
 (async () => {
   el('plan-year').value = '2027'; el('plan-dmin').value = '500'; el('plan-tol').value = '40'; el('plan-lambda').value = '0'; el('plan-th').value = 'youden'; el('plan-k').value = '';
@@ -507,6 +516,62 @@ const PL2 = [
     el('plan-mode').value = 'A'; await sb2.window.openPlanModal(); await sb2.window.runPlan();
     assert.ok(urls.some((u) => u.includes('arcgisonline.com')), 'phải có lớp Esri');
     assert.ok(!urls.some((u) => u.includes('openstreetmap.org')), 'không được gọi OSM');
+  });
+  const CATALOG_TABLES = ['criteria_weights', 'water_units', 'ward_water_unit', 'water_source_stations', 'point_attribute_versions', 'sampling_capacity_tiers', 'v_csccn', 'hcm_ward_stats', 'water_wholesale_links', 'water_facility_adjustments', 'point_attributes'];
+  await t('SPEC-010: mọi truy vấn Module 6 bắt đầu cùng đợt (analysis_runs treo vẫn không chặn các bảng khác), analysis_runs chỉ lấy nhánh JSON cần', async () => {
+    let release; hold.analysis_runs = new Promise((r) => { release = r; });
+    selects.length = 0; const p = W.openPlanModalCached();
+    await new Promise((r) => setTimeout(r, 20));
+    const seen = new Set(selects.map((x) => x[0]));
+    CATALOG_TABLES.concat(['sampling_quota_config', 'analysis_runs']).forEach((tb) => assert.ok(seen.has(tb), 'chưa gọi sớm: ' + tb));
+    release(); hold.analysis_runs = null; await p;
+    const ar = selects.filter((x) => x[0] === 'analysis_runs');
+    assert.strictEqual(ar.length, 2, 'hai lượt (Module 3, Module 4)');
+    ar.forEach((x) => assert.ok(/->/.test(x[1]) && !/^ket_qua_kiem_dinh/.test(x[1]) && /run_time/.test(x[1]), 'không tải nguyên cột JSON: ' + x[1]));
+    assert.ok(el('plan-status').innerHTML.includes('Đã tải'), el('plan-status').innerHTML);
+  });
+  await t('SPEC-010: lần mở thứ hai dùng cache danh mục (chỉ đọc lại định mức năm và analysis_runs); hiện giờ tải danh mục', async () => {
+    await W.openPlanModalCached(); selects.length = 0; await W.openPlanModalCached();
+    const tb = new Set(selects.map((x) => x[0]));
+    assert.deepStrictEqual([...tb].sort(), ['analysis_runs', 'sampling_quota_config'], JSON.stringify([...tb]));
+    assert.ok(/Danh mục tải lúc \d\d:\d\d/.test(el('plan-status').innerHTML), el('plan-status').innerHTML);
+  });
+  await t('SPEC-010: lưu bảng bậc xóa cache bậc; lưu trạm xóa cache trạm; "Xóa bộ nhớ đệm" xóa toàn bộ', async () => {
+    const keepTiers = tables.sampling_capacity_tiers; tables.sampling_capacity_tiers = [];
+    await W.openPlanModalCached(); calls.length = 0;
+    W.planTierAdd(); W.planTierEdit(0, 'tu', '0'); W.planTierEdit(0, 'den', ''); W.planTierEdit(0, 'n', '2'); await W.savePlanTiers();
+    assert.ok(calls.some((c) => c[0] === 'upsert' && c[1] === 'sampling_capacity_tiers'), 'bảng bậc phải được ghi: ' + JSON.stringify(toasts));
+    selects.length = 0; await W.openPlanModalCached();
+    assert.ok(selects.some((x) => x[0] === 'sampling_capacity_tiers'), 'sau khi lưu bậc phải đọc lại bậc');
+    assert.ok(!selects.some((x) => x[0] === 'criteria_weights'), 'bảng không liên quan vẫn dùng cache');
+    await W.loadCsccnPreview(); calls.length = 0; selects.length = 0; await W.saveCsccnStations();
+    assert.ok(calls.some((c) => c[0] === 'upsert' && c[1] === 'water_source_stations'), 'trạm từ v_csccn phải được ghi');
+    assert.ok(selects.some((x) => x[0] === 'water_source_stations'), 'sau khi lưu trạm từ v_csccn phải đọc lại trạm (không dùng cache cũ)');
+    await W.openPlanModalCached();
+    el('plan-stations').value = 'u1,Trạm A,10.8,106.7'; selects.length = 0; await W.savePlanStations();
+    assert.ok(selects.some((x) => x[0] === 'water_source_stations'), 'sau khi lưu trạm phải đọc lại trạm');
+    assert.ok(!selects.some((x) => x[0] === 'water_units'), 'bảng không liên quan vẫn dùng cache');
+    selects.length = 0; W.clearPlanCache(); await new Promise((r) => setTimeout(r, 100)); // Xóa bộ nhớ đệm tự tải lại ngữ cảnh
+    const tb = new Set(selects.map((x) => x[0])); CATALOG_TABLES.forEach((x) => assert.ok(tb.has(x), 'sau Xóa bộ nhớ đệm phải đọc lại ' + x));
+    tables.sampling_capacity_tiers = keepTiers;
+    await W.openPlanModalCached(); selects.length = 0; W.clearPlanCache(); await new Promise((r) => setTimeout(r, 100));
+    assert.ok(CATALOG_TABLES.every((x) => selects.some((y) => y[0] === x)), 'Xóa bộ nhớ đệm phải tải lại ngay ngữ cảnh (ctx) từ DB, không giữ danh mục cũ');
+  });
+  await t('SPEC-010: lỗi một nhánh bắt buộc làm hỏng cả lần mở và KHÔNG được lưu vào cache; nhánh SPEC-008/009 chỉ cảnh báo', async () => {
+    failTables.water_units = 'mạng hỏng'; await W.openPlanModalCached();
+    assert.ok(/mạng hỏng|Failed|ic-no/.test(el('plan-status').innerHTML), el('plan-status').innerHTML);
+    delete failTables.water_units; await W.openPlanModalCached();
+    assert.ok(el('plan-status').innerHTML.includes('Đã tải'), 'lần sau phải tải lại được, không dính lỗi cũ: ' + el('plan-status').innerHTML);
+    failTables.v_csccn = 'v_csccn hỏng'; W.planCatalogCache.clear(); await W.openPlanModalCached();
+    assert.ok(el('plan-status').innerHTML.includes('Đã tải'), 'lỗi nhánh gợi ý không chặn cả module: ' + el('plan-status').innerHTML);
+    delete failTables.v_csccn;
+  });
+  await t('SPEC-010: analysis_runs trống (chưa có lần chạy Module 3/4) vẫn chạy: chuẩn hóa tính lại, Youden null', async () => {
+    const keep = tables.analysis_runs; tables.analysis_runs = [];
+    await W.openPlanModalCached(); assert.ok(el('plan-status').innerHTML.includes('Đã tải'), el('plan-status').innerHTML);
+    el('plan-mode').value = 'A'; await W.runPlan();
+    assert.ok(el('plan-result').innerHTML.includes('chưa có lần chạy Module 3'), el('plan-result').innerHTML.slice(0, 300));
+    tables.analysis_runs = keep;
   });
   await t('SPEC-008: đã có định mức lưu thì dùng định mức lưu, không biểu ngữ', async () => {
     tables.sampling_quota_config = savedQuota; el('plan-mode').value = 'A'; await W.openPlanModal(); calls.length = 0;

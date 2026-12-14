@@ -14,9 +14,12 @@
   const cacheSave = (Y, o) => { try { localStorage.setItem(CK + Y, JSON.stringify(o)); } catch (e) { /* đầy bộ nhớ: bỏ qua */ } };
   window.clearPlanCache = function () {
     try { Object.keys(localStorage).filter((k) => k.indexOf(CK) === 0).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* bỏ qua */ }
+    catalog.clear(); // SPEC-010: bỏ cả cache danh mục trong phiên; lần mở/làm mới sau sẽ tải lại từ DB
     if (ctx) { ctx.cache = { t: Date.now(), assign: {}, enrich: {} }; ctx.pool = null; }
     last = null; $('plan-result').innerHTML = ''; $('plan-map').style.display = 'none'; $('plan-actions').style.display = 'none'; // ẩn lại vùng kết quả
     showToast('success', 'Đã xóa bộ nhớ đệm kế hoạch');
+    // tải lại ngữ cảnh ngay để lần chạy kế tiếp không dùng danh mục cũ trong ctx (giữ nguyên các ô định mức đang nhập)
+    if (ctx) loadContext(ctx.year, true).then(() => { renderQuotaKeep(); }).catch((e) => { if (!e.stale) status('<i class="fa-solid fa-xmark ic-no"></i> ' + esc(hint(e))); });
   };
 
   const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
@@ -50,26 +53,50 @@
   async function one(q) { const { data, error } = await q; if (error) throw error; return data || []; }
 
   let loadSeq = 0;
+  // SPEC-010: cache danh mục trong bộ nhớ trang (không localStorage), hết hạn sau 30 phút; quota/analysis_runs KHÔNG cache.
+  const CATALOG_TTL_MS = 30 * 60e3;
+  const catalog = InitCore.createCache(CATALOG_TTL_MS);
+  const clone = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+  window.planCatalogCache = catalog; // chỉ để kiểm thử/chẩn đoán (xem test/plan_ui_smoke_test.js)
+  const cg = (key, loader) => catalog.getOrLoad(key, loader).then(clone); // trả bản sao: mã phía sau được phép sửa mà không làm bẩn cache
+  // Lấy một nhánh JSON của analysis_runs mới nhất theo tiền tố mô tả; chỉ tải đúng nhánh cần (không tải cả ket_qua_kiem_dinh).
+  // Cú pháp đường dẫn bị máy chủ từ chối thì rơi về cách cũ (tải nguyên cột) để không mất chức năng.
+  async function latestRunValue(prefix, alias, path, legacyPick) {
+    const base = () => supabaseClient.from('analysis_runs');
+    try {
+      const rows = await one(base().select('run_time, ' + alias + ':ket_qua_kiem_dinh->' + path).like('mo_ta', prefix + '%').order('run_time', { ascending: false }).limit(1));
+      return rows[0] ? rows[0][alias] : null;
+    } catch (e) {
+      if (!/PGRST100|parse|syntax|unexpected/i.test((e && (e.code + ' ' + e.message)) || '')) throw e;
+      console.warn('analysis_runs: đường dẫn JSON bị từ chối, dùng cách tải cũ', e.message);
+      const rows = await one(base().select('ket_qua_kiem_dinh, run_time').like('mo_ta', prefix + '%').order('run_time', { ascending: false }).limit(1));
+      return rows[0] ? legacyPick(rows[0].ket_qua_kiem_dinh) : null;
+    }
+  }
   const stale = () => Object.assign(new Error('stale'), { stale: true });
-  const loadedMsg = (c) => 'Đã tải: ' + c.baseRows.length + ' điểm nền, ' + c.units.length + ' đơn vị, ' + c.quotas.length + ' định mức năm ' + c.year + '.';
+  const catalogAt = () => { const t = catalog.oldest(); if (t === null) return ''; const d = new Date(t), p2 = (n) => (n < 10 ? '0' : '') + n; return ' Danh mục tải lúc ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + '.'; };
+  const loadedMsg = (c) => 'Đã tải: ' + c.baseRows.length + ' điểm nền, ' + c.units.length + ' đơn vị, ' + c.quotas.length + ' định mức năm ' + c.year + '.' + catalogAt();
   async function loadContext(Y, force) {
     if (ctx && ctx.year === Y && !force) return ctx;
     const seq = ++loadSeq; let tiersMissing = false;
     status('⏳ Đang tải trọng số, thuộc tính và cấu hình…');
-    const [weightRows, units, wu, quotas, stations, versions, tierRows0, csccn, wholesale] = await Promise.all([
-      one(supabaseClient.from('criteria_weights').select('*')),
-      one(supabaseClient.from('water_units').select('*').order('unit_code')),
-      one(supabaseClient.from('ward_water_unit').select('*')),
-      one(supabaseClient.from('sampling_quota_config').select('*').eq('nam_ke_hoach', Y)),
-      one(supabaseClient.from('water_source_stations').select('*')),
-      fetchAllRows('point_attribute_versions', '*', (q) => q.order('point_code').order('valid_year')),
-      one(supabaseClient.from('sampling_capacity_tiers').select('*').lte('nam_ke_hoach', Y)).catch((e) => { if (!/does not exist|Could not find the table/i.test(e.message || '')) throw e; tiersMissing = true; return []; }), // chỉ bỏ qua khi CHƯA áp station_source_20261214.sql; lỗi khác phải dừng để không coi bảng bậc là rỗng
+    const [weightRows, units, wu, quotas, stations, versions, tierRows0, csccn, wholesale, baseRows, normFromRun, yv] = await Promise.all([
+      cg('criteria_weights', () => one(supabaseClient.from('criteria_weights').select('*'))),
+      cg('water_units', () => one(supabaseClient.from('water_units').select('*').order('unit_code'))),
+      cg('ward_water_unit', () => one(supabaseClient.from('ward_water_unit').select('*'))),
+      one(supabaseClient.from('sampling_quota_config').select('*').eq('nam_ke_hoach', Y)), // theo năm, admin sửa trong modal: không cache
+      cg('water_source_stations', () => one(supabaseClient.from('water_source_stations').select('*'))),
+      cg('point_attribute_versions', () => fetchAllRows('point_attribute_versions', '*', (q) => q.order('point_code').order('valid_year'))),
+      cg('tiers:' + Y, () => one(supabaseClient.from('sampling_capacity_tiers').select('*').lte('nam_ke_hoach', Y))).catch((e) => { if (!/does not exist|Could not find the table/i.test(e.message || '')) throw e; tiersMissing = true; return []; }), // chỉ bỏ qua khi CHƯA áp station_source_20261214.sql; lỗi khác phải dừng để không coi bảng bậc là rỗng
       // SPEC-008: danh sách cơ sở + tên phường để đề xuất định mức tự động. Lỗi ở đây KHÔNG làm hỏng cả module; chỉ khóa đề xuất.
-      Promise.all([fetchAllRows('v_csccn', 'id,csccn_name,capacity,ward_commune,lat,lng', (q) => q.order('id')), fetchAllRows('hcm_ward_stats', 'tenXa,maXa,danSo', (q) => q.order('maXa'))])
+      Promise.all([cg('v_csccn', () => fetchAllRows('v_csccn', 'id,csccn_name,capacity,ward_commune,lat,lng', (q) => q.order('id'))), cg('hcm_ward_stats', () => fetchAllRows('hcm_ward_stats', 'tenXa,maXa,danSo', (q) => q.order('maXa')))])
         .then(([rows, wards]) => ({ rows, wards, wardIndex: PlannerCore.buildWardNameIndex(wards) }), (err) => ({ err })),
       // SPEC-009: liên kết cấp sỉ + ngoại lệ. Thiếu bảng/lỗi đọc KHÔNG chặn: chạy theo SPEC-008 kèm cảnh báo.
-      Promise.all([fetchAllRows('water_wholesale_links', '*', (q) => q.order('csccn_id').order('unit_code')), fetchAllRows('water_facility_adjustments', '*', (q) => q.order('csccn_id'))])
+      Promise.all([cg('wholesale_links', () => fetchAllRows('water_wholesale_links', '*', (q) => q.order('csccn_id').order('unit_code'))), cg('facility_adjustments', () => fetchAllRows('water_facility_adjustments', '*', (q) => q.order('csccn_id')))])
         .then(([links, adj]) => ({ links, adj }), (err) => ({ err })),
+      cg('point_attributes', () => fetchAllRows('point_attributes', '*', (q) => q.order('point_code'))),
+      latestRunValue('Module 3', 'normalization_params', 'normalization_params', (r) => r && r.normalization_params), // không cache
+      latestRunValue('Module 4', 'youden_threshold', 'roc_auc->youden->threshold', (r) => (r && r.roc_auc && r.roc_auc.youden ? r.roc_auc.youden.threshold : null)),
     ]);
     const tiers = PlannerCore.selectTiersForYear(tierRows0, Y);
     const tiersLegacy = tiers.some((t) => !('so_mau_be' in t) || !('mang_vao_cuoi' in t)); // chưa áp capacity_tiers_seed_20261214.sql
@@ -82,13 +109,9 @@
     const stationsByUnit = {};
     stations.forEach((s) => (stationsByUnit[s.unit_code] = (stationsByUnit[s.unit_code] || []).concat([{ lat: Number(s.lat), lng: Number(s.lng) }])));
 
-    const baseRows = await fetchAllRows('point_attributes', '*', (q) => q.order('point_code'));
     if (!baseRows.length) throw new Error('point_attributes trống.');
-    const runs = async (prefix) => one(supabaseClient.from('analysis_runs').select('ket_qua_kiem_dinh, run_time').like('mo_ta', prefix + '%').order('run_time', { ascending: false }).limit(1));
-    const r3 = (await runs('Module 3'))[0], r4 = (await runs('Module 4'))[0];
-    let normParams = r3 && r3.ket_qua_kiem_dinh && r3.ket_qua_kiem_dinh.normalization_params, normSource = 'analysis_runs Module 3';
+    let normParams = normFromRun, normSource = 'analysis_runs Module 3';
     if (!normParams) { normParams = ScoringCore.computeNormalizationParams(baseRows, weightRows.map((w) => w.ma_tieu_chi)); normSource = 'tính lại từ point_attributes (chưa có lần chạy Module 3)'; }
-    const yv = r4 && r4.ket_qua_kiem_dinh && r4.ket_qua_kiem_dinh.roc_auc && r4.ket_qua_kiem_dinh.roc_auc.youden ? r4.ket_qua_kiem_dinh.roc_auc.youden.threshold : null;
     const youden = yv !== null && yv !== undefined && yv !== '' && isFinite(Number(yv)) ? Number(yv) : null; // null/∞ không được thành 0
 
     if (seq !== loadSeq) throw stale();
@@ -495,7 +518,7 @@
       // xóa bậc không còn trong bảng (bảng rỗng = xóa hết bậc của năm). Hai bước không nguyên tử: hai admin lưu cùng lúc có thể làm rỗng bảng, sẽ thấy ngay khi tải lại.
       let del = supabaseClient.from('sampling_capacity_tiers').delete().eq('nam_ke_hoach', Y);
       if (rows.length) del = del.not('cong_suat_tu', 'in', '(' + rows.map((r) => r.cong_suat_tu).join(',') + ')');
-      const d = await del; if (d && d.error) throw d.error;
+      const d = await del; catalog.invalidatePrefix('tiers:'); if (d && d.error) throw d.error; // bảng bậc đã đổi: bỏ cache bậc (mọi năm, vì tải theo nam_ke_hoach ≤ Y)
       c0.tiers = PlannerCore.selectTiersForYear(await one(supabaseClient.from('sampling_capacity_tiers').select('*').lte('nam_ke_hoach', Y)), Y);
       computeSuggestion(c0);
       if (ctx === c0) { renderQuotaKeep(); if (JSON.stringify(tierRows) === snap) renderTiers(true); } // đã sửa tiếp trong lúc chờ thì giữ bản đang sửa
@@ -556,6 +579,7 @@
       if (nul.length) throw new Error('Còn ' + nul.length + ' cơ sở được chọn nhưng chưa chọn đơn vị (' + String(nul[0].ten).slice(0, 40) + '…).');
       const out = pick.map((x) => ({ csccn_id: x.csccn_id, unit_code: x.unit, station_name: String(x.ten || 'Cơ sở').slice(0, 120), lat: x.lat, lng: x.lng, cong_suat_m3_ngay: x.cong_suat }));
       const { error } = await supabaseClient.from('water_source_stations').upsert(out, { onConflict: 'csccn_id' });
+      catalog.invalidate('water_source_stations');
       if (error) throw error;
       await loadContext(year(), true); renderQuotaKeep(); if (csRaw) buildCsccn();
       showToast('success', 'Đã lưu ' + out.length + ' trạm nguồn từ v_csccn');
@@ -614,6 +638,7 @@
       });
       if (!out.length) throw new Error('Chưa có dòng nào.');
       const { error } = await supabaseClient.from('water_source_stations').insert(out);
+      catalog.invalidate('water_source_stations');
       if (error) throw error;
       $('plan-stations').value = ''; await loadContext(year(), true); showToast('success', 'Đã thêm ' + out.length + ' trạm nguồn');
     } catch (e) { showToast('error', hint(e)); }

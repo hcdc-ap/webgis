@@ -975,36 +975,36 @@
           });
           return initPromise;
         }
+        // SPEC-010: tải view_report_results song song. Trang 0 trả về tổng số dòng (count exact), các trang còn lại chạy đồng thời
+        // (tối đa MAX_CONCURRENT_PAGES). Thứ tự toàn cục xác định nhờ khóa id; ghép theo chỉ số trang; lệch tổng thì thử lại 1 lần.
+        async function fetchReportRows() {
+          const { select, skipped } = InitCore.buildReportSelect(WATER_PARAMS.map((p) => p.key));
+          if (skipped.length) console.warn('Khóa chỉ tiêu không phải cột của view (bỏ qua):', skipped.join(', '));
+          const page = (from, to, withCount) =>
+            supabaseClient
+              .from('view_report_results')
+              .select(select, withCount ? { count: 'exact' } : undefined)
+              .order('sampling_date', { ascending: false })
+              .order('sample_code', { ascending: true })
+              .order('id', { ascending: true }) // khóa phân xử duy nhất khi trùng ngày và mã mẫu
+              .range(from, to);
+          return InitCore.loadAllReportRows(page);
+        }
         async function initInternal() {
           try {
             console.log('🚀 Đang khởi tạo hệ thống Sentinel-AI...');
             const thresholdsReady = loadThresholdConfigs();
             loadLib('chartjs').catch(() => {}); // tải sẵn Chart.js song song với dữ liệu; lỗi thì các hàm vẽ biểu đồ tự báo
-            let allFetchedData = [];
-            let from = 0;
-            let to = 999;
-            let hasMore = true;
+            // SPEC-010: bắt đầu NGAY và song song: units, ranh giới HCM, nguồn nguy cơ (bản đồ phụ tự nuốt lỗi như trước)
+            // Truy vấn Supabase chỉ chạy khi được await/then: Promise.resolve(...) gọi then ngay nên yêu cầu được gửi tức thì
+            const unitsPromise = Promise.resolve(supabaseClient.from('units').select('*'));
+            const mapExtrasReady = Promise.all([loadHCMBoundary(), loadRiskLocations()]);
+            mapExtrasReady.catch(() => {}); // tránh cảnh báo promise bị bỏ rơi nếu bước tải mẫu lỗi trước; lỗi thật vẫn nổi lên ở bước await bên dưới
 
-            // 1. Tải toàn bộ dữ liệu từ quá khứ đến hiện tại (Chiến thuật Chia để trị)
-            while (hasMore) {
-              const { data: batch, error } = await supabaseClient
-                .from('view_report_results')
-                .select('*')
-                .order('sampling_date', { ascending: false })
-                .order('sample_code', { ascending: true }) // khóa phụ: tránh sót/trùng dòng giữa các trang khi nhiều mẫu cùng ngày
-                .range(from, to);
-
-              if (error) throw error;
-
-              allFetchedData = allFetchedData.concat(batch);
-
-              if (batch.length < 1000) {
-                hasMore = false; // Đã lấy hết sạch dữ liệu
-              } else {
-                from += 1000;
-                to += 1000;
-              }
-            }
+            // 1. Tải toàn bộ mẫu: trang 0 kèm tổng số dòng, các trang còn lại song song (giới hạn đồng thời), chỉ gán khi ĐỦ
+            const allFetchedData = await fetchReportRows();
+            const { data: unitData, error: unitError } = await unitsPromise;
+            if (unitError) throw unitError;
 
             // Tiền xử lý dữ liệu: Ép kiểu Date ngay từ đầu để tránh lỗi "Invalid Date"
             allData = allFetchedData
@@ -1017,18 +1017,11 @@
               .filter(
                 (d) => d.sampling_date && !isNaN(d.sampling_date.getTime())
               )
-              .sort((a, b) => a.sampling_date - b.sampling_date);
+              .sort((a, b) => a.sampling_date - b.sampling_date || (a.id > b.id ? 1 : a.id < b.id ? -1 : 0));
 
             console.log(`📊 Tổng kho: ${allData.length} mẫu. Năm tìm thấy:`, [
               ...new Set(allData.map((d) => d.sampling_date.getFullYear())),
             ]);
-            // 📊 TẢI DANH SÁCH ĐƠN VỊ (UNITS)
-            const { data: unitData, error: unitError } = await supabaseClient
-              .from('units')
-              .select('*');
-
-            if (unitError) throw unitError;
-
             // ✅ QUAN TRỌNG: Gán vào biến toàn cục đã khai báo ở đầu file
             allUnits = unitData;
 
@@ -1066,7 +1059,7 @@
             });
 
             // 3. Tải ranh giới & bản đồ phụ
-            await Promise.all([loadHCMBoundary(), loadRiskLocations()]);
+            await mapExtrasReady;
 
             await thresholdsReady;
             // 4. Cấu hình Slider (Tầm nhìn từ 2024, Tiêu điểm 2026)
