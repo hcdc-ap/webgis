@@ -64,12 +64,12 @@ async function fetchAllRows(t, s, f) { selects.push([t, s]); if (failTables[t]) 
 const sandbox = {
   document, supabaseClient, L, ScoringCore, PlannerCore, fetchAllRows, console,
   escapeHtml: (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
-  showToast: (k, m) => { if (k === 'error') toasts.push(m); },
+  showToast: (k, m) => { if (k === 'error') toasts.push(m); else okToasts.push(m); },
   stableStringify: JSON.stringify, sha256Hex: async (s) => 'sha256:' + s.length, loadLib: async () => {}, setTimeout: (f) => f(),
   window: {}, MIN_CRITERIA_COVERAGE: 0.5, XLSX: null,
   localStorage: (() => { const m = {}; const d = (n, f) => Object.defineProperty(m, n, { value: f, enumerable: false }); d('getItem', (k) => (Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null)); d('setItem', (k, v) => { m[k] = String(v); }); d('removeItem', (k) => { delete m[k]; }); return m; })(),
 };
-const toasts = [];
+const toasts = [], okToasts = [];
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'plan-ui.js'), 'utf8'), sandbox);
 const W = sandbox.window;
@@ -291,7 +291,7 @@ async function t(name, fn) { try { await fn(); pass++; console.log('  ✓ ' + na
     W.planTierAdd(); W.planTierEdit(0, 'tu', '7');
     const rowsHtml = el('plan-tiers').innerHTML; assert.ok(!rowsHtml.includes('Chưa có bậc nào'));
     let n = 0; const draft = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '123' }, fresh = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '' };
-    el('plan-quota').querySelectorAll = () => (++n % 2 === 1 ? [draft] : [fresh]);
+    el('plan-quota').querySelectorAll = () => (++n === 1 ? [draft] : n === 2 ? [] : [fresh]);
     await W.saveCsccnStations();
     assert.strictEqual(fresh.value, '123', 'ô đang nhập phải được giữ lại sau khi dựng lại bảng');
     W.planTierAdd(); // vẽ lại từ bản nháp hiện có
@@ -450,6 +450,45 @@ const PL2 = [
     assert.ok(toasts.some((m) => m.includes('Chưa có gợi ý')), JSON.stringify(toasts));
     tables.sampling_capacity_tiers = PL2; teardown9();
   });
+  await t('Bố cục: chỉ khối số mẫu mở sẵn, Chạy đề xuất/Xóa đệm nằm ở chân modal, bảng cao 400px, hướng dẫn 1 dòng', async () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), m = html.slice(html.indexOf('id="modal-plan"'));
+    const det = m.match(/<details[^>]*>/g); assert.strictEqual(det.length, 3); assert.deepStrictEqual(det.map((d) => d.includes('open')), [true, false, false]);
+    const foot = m.slice(m.indexOf('gis-modal-footer')); assert.ok(foot.includes('id="plan-run"') && foot.includes('clearPlanCache()') && foot.includes('closePlanModal()'));
+    assert.ok(!m.slice(0, m.indexOf('gis-modal-footer')).includes('id="plan-run"'), 'nút chạy không còn trong thân modal');
+    assert.ok(m.includes('id="plan-quota" style="max-height: 400px'));
+    assert.ok(m.includes('Hệ thống tự tính đề xuất từ v_csccn và phân bổ mẫu mạng theo dân số (ô nền vàng là chưa lưu). Bạn có thể sửa trực tiếp rồi bấm Lưu định mức.') && !m.includes('Mỗi dòng là một khu vực cấp nước'));
+  });
+  await t('Tổng số mẫu: bảng có tfoot, cột công suất nhập tay ẩn, tổng tính lại theo ô đang nhập', async () => {
+    setup9(); await W.openPlanModal();
+    const h = el('plan-quota').innerHTML;
+    assert.ok(h.includes('<tfoot>') && h.includes('id="qt-tong"') && h.includes('Tổng cộng'));
+    assert.ok(h.includes('<th class="plan-col-cs">') && h.includes('<td class="plan-col-cs"><input'), 'cột công suất ẩn bằng CSS nhưng ô vẫn còn để lưu');
+    assert.ok(el('plan-quota-status').innerHTML.includes('id="plan-quota-total"'));
+    assert.ok(h.includes('<td class="plan-col-cs"></td><td></td></tr></tfoot>'), 'tfoot khớp số cột'); assert.ok(h.includes('planQuotaTotals()'));
+    tables.sampling_quota_config = savedQuota; await W.openPlanModal();
+    assert.ok(el('plan-quota').innerHTML.includes(' oninput="planQuotaTotals()"'), 'ô đã lưu cũng phải cập nhật tổng khi sửa');
+    tables.sampling_quota_config = [];
+    const mk = (u, k, v) => ({ dataset: { u, k }, value: String(v) });
+    el('plan-quota').querySelectorAll = () => [mk('u1', 'tong_mau_dinh_muc', 5), mk('u2', 'tong_mau_dinh_muc', 4), mk('u1', 'min_dau', 2), mk('u2', 'min_dau', 1), mk('u2', 'min_giua', 1), mk('u1', 'min_cuoi', 3), mk('u1', 'cong_suat_m3_ngay', 999), mk('u2', 'min_cuoi', ''), mk('u2', 'min_dau', 'abc'), mk('u1', 'min_dau', -4)];
+    const r = W.planQuotaTotals();
+    assert.strictEqual(JSON.stringify(r), JSON.stringify({ tong_mau_dinh_muc: 9, min_dau: 3, min_giua: 1, min_cuoi: 3 }));
+    assert.strictEqual(el('plan-quota-total').textContent, ' — Tổng: 9 mẫu (Đầu: 3 | Giữa: 1 | Cuối: 3)');
+    assert.deepStrictEqual(['qt-tong', 'qt-dau', 'qt-giua', 'qt-cuoi'].map((i) => el(i).textContent), [9, 3, 1, 3]);
+    el('plan-quota').querySelectorAll = () => []; teardown9();
+  });
+  await t('Lưu định mức: thông báo ghi tổng mẫu đã lưu và dòng trạng thái cuối modal cập nhật số định mức', async () => {
+    setup9(); tables.sampling_quota_config = []; await W.openPlanModal();
+    assert.ok(el('plan-status').innerHTML.includes('0 định mức'), el('plan-status').innerHTML);
+    const mk = (u, k, v) => ({ dataset: { u, k }, value: String(v), classList: { contains: () => false } });
+    el('plan-quota').querySelectorAll = () => ['u1', 'u2'].reduce((o, u) => o.concat([mk(u, 'tong_mau_dinh_muc', u === 'u1' ? 5 : 4), mk(u, 'min_dau', 1), mk(u, 'min_giua', ''), mk(u, 'min_cuoi', ''), mk(u, 'cong_suat_m3_ngay', ''), mk(u, 'nguon_dieu_khoan', '')]), []);
+    const saved = [{ nam_ke_hoach: 2027, unit_code: 'u1', tong_mau_dinh_muc: 5, min_dau: 1, min_giua: 0, min_cuoi: 0 }, { nam_ke_hoach: 2027, unit_code: 'u2', tong_mau_dinh_muc: 4, min_dau: 1, min_giua: 0, min_cuoi: 0 }];
+    const orig = tables.sampling_quota_config; okToasts.length = 0;
+    const realUpsert = supabaseClient.from; supabaseClient.from = (tb) => { const q = realUpsert(tb); if (tb === 'sampling_quota_config') { const u = q.upsert; q.upsert = async (...a) => { const r = await u(...a); tables.sampling_quota_config = saved; return r; }; } return q; };
+    try { await W.savePlanQuota(); } finally { supabaseClient.from = realUpsert; }
+    assert.ok(okToasts.some((m) => m === 'Đã lưu định mức 2/3 khu vực (năm 2027) — Tổng cộng 9 mẫu.'), JSON.stringify(okToasts) + JSON.stringify(toasts));
+    assert.ok(el('plan-status').innerHTML.includes('2 định mức năm 2027') && !el('plan-status').innerHTML.includes('0 định mức'), el('plan-status').innerHTML);
+    el('plan-quota').querySelectorAll = () => []; tables.sampling_quota_config = orig; teardown9();
+  });
   await t('SPEC-008: đã có định mức lưu thì dùng định mức lưu, không biểu ngữ', async () => {
     tables.sampling_quota_config = savedQuota; el('plan-mode').value = 'A'; await W.openPlanModal(); calls.length = 0;
     await W.runPlan(); await W.savePlanRun();
@@ -488,7 +527,7 @@ const PL2 = [
     tables.sampling_quota_config = []; await W.openPlanModal(); await W.loadCsccnPreview();
     let n = 0; const stale = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '2', classList: { contains: () => true } }, edited = { dataset: { u: 'u1', k: 'min_dau' }, value: '9', classList: { contains: () => false } };
     const fresh = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '' }, fresh2 = { dataset: { u: 'u1', k: 'min_dau' }, value: '' };
-    el('plan-quota').querySelectorAll = () => (++n % 2 === 1 ? [stale, edited] : [fresh, fresh2]);
+    el('plan-quota').querySelectorAll = () => (++n === 1 ? [stale, edited] : n === 2 ? [] : [fresh, fresh2]);
     await W.saveCsccnStations();
     assert.strictEqual(fresh.value, '', 'ô đề xuất chưa sửa phải lấy lại từ đề xuất mới'); assert.strictEqual(fresh2.value, '9', 'ô admin đã sửa phải được giữ');
     el('plan-quota').querySelectorAll = () => [];
@@ -506,7 +545,7 @@ const PL2 = [
     tables.sampling_quota_config = []; tables.sampling_capacity_tiers = PL2.map((r) => Object.assign({}, r, { nguon_dieu_khoan: 'Quy định nội bộ X' }));
     await W.openPlanModal(); await W.loadCsccnPreview();
     let n = 0; const blank = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '', classList: { contains: () => false } }, fresh = { dataset: { u: 'u1', k: 'tong_mau_dinh_muc' }, value: '3' };
-    el('plan-quota').querySelectorAll = () => (++n % 2 === 1 ? [blank] : [fresh]);
+    el('plan-quota').querySelectorAll = () => (++n === 1 ? [blank] : n === 2 ? [] : [fresh]);
     await W.saveCsccnStations();
     assert.strictEqual(fresh.value, '3', 'ô trống cũ không được ghi đè đề xuất mới');
     el('plan-quota').querySelectorAll = () => [];
