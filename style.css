@@ -2460,3 +2460,8 @@
       .plan-prev td { padding: 4px 8px; }
       #plan-quota th, #plan-tiers th { background: #f8fafc; z-index: 2; box-shadow: 0 1px 0 #cbd5e1; padding: 6px 8px; }
       #plan-quota td { padding: 4px 8px; }
+      #modal-plan #plan-quota input.plan-suggested { background: #fef9c3; border-color: #eab308; } /* thắng quy tắc .gis-modal input (nền trắng) */
+      #plan-quota .plan-col-cs { display: none; } /* cột công suất nhập tay ẩn: giá trị vẫn nằm trong ô để Lưu định mức dùng */
+      #plan-quota tfoot td { position: sticky; bottom: 0; background: #f8fafc; font-weight: 600; box-shadow: 0 -1px 0 #cbd5e1; }
+      #modal-plan .gis-modal-footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      #modal-plan .gis-modal-footer .btn-cancel { margin-left: auto; }

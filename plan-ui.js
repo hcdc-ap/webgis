@@ -50,6 +50,7 @@
 
   let loadSeq = 0;
   const stale = () => Object.assign(new Error('stale'), { stale: true });
+  const loadedMsg = (c) => 'Đã tải: ' + c.baseRows.length + ' điểm nền, ' + c.units.length + ' đơn vị, ' + c.quotas.length + ' định mức năm ' + c.year + '.';
   async function loadContext(Y, force) {
     if (ctx && ctx.year === Y && !force) return ctx;
     const seq = ++loadSeq; let tiersMissing = false;
@@ -92,7 +93,7 @@
     if (seq !== loadSeq) throw stale();
     ctx = { year: Y, weightRows, units, wardMap, stationsByUnit, stationRows: stations, wuRows: wu, tiers, tiersMissing, tiersLegacy, csccn, wholesale, quotas, versions, baseRows, normParams, normSource, youden, cache: cacheLoad(Y), pool: null };
     computeSuggestion(ctx);
-    status('Đã tải: ' + baseRows.length + ' điểm nền, ' + units.length + ' đơn vị, ' + quotas.length + ' định mức năm ' + Y + '.');
+    status(loadedMsg(ctx));
     return ctx;
   }
 
@@ -368,7 +369,7 @@
   }
 
   // ---------- định mức & trạm nguồn ----------
-  // ---------- SPEC-008: định mức đề xuất tự động (Phụ lục II TT 52/2024), tính trong bộ nhớ, KHÔNG ghi DB ----------
+  // ---------- SPEC-008: định mức đề xuất tự động (TT 52/2024/BYT), tính trong bộ nhớ, KHÔNG ghi DB ----------
   const BANNER = 'Đang dùng định mức đề xuất tự động theo Phụ lục II / TT 52/2024 (chưa lưu cấu hình riêng)';
   function computeSuggestion(c) {
     c.sugg = null;
@@ -407,13 +408,13 @@
     quotaYear = ctx.year;
     const q = {}; ctx.quotas.forEach((r) => (q[r.unit_code] = r));
     const sg = {}; if (ctx.sugg) ctx.sugg.rows.forEach((r) => (sg[r.unit_code] = r)); // khu vực chưa lưu luôn được tô sẵn gợi ý; kế hoạch chỉ dùng phần đã lưu cho tới khi bấm Lưu định mức
-    const inp = (u, k, v, auto) => `<input type="number" min="0" data-u="${esc(u)}" data-k="${k}" value="${v === null || v === undefined ? '' : esc(v)}" style="width:${k === 'cong_suat_m3_ngay' ? 110 : 62}px"${auto ? ' class="plan-suggested" title="Đề xuất tự động, chưa lưu: bấm Lưu định mức để kế hoạch dùng" oninput="this.classList.remove(\'plan-suggested\')"' : ''}>`;
+    const inp = (u, k, v, auto) => `<input type="number" min="0" data-u="${esc(u)}" data-k="${k}" value="${v === null || v === undefined ? '' : esc(v)}" style="width:${k === 'cong_suat_m3_ngay' ? 110 : 62}px"${auto ? ' class="plan-suggested" title="Đề xuất tự động, chưa lưu: bấm Lưu định mức để kế hoạch dùng" oninput="this.classList.remove(\'plan-suggested\'); planQuotaTotals()"' : ' oninput="planQuotaTotals()"'}>`;
     const done = ctx.units.filter((u) => q[u.unit_code] && q[u.unit_code].tong_mau_dinh_muc > 0).length;
     const nUnsaved = ctx.quotas.length && ctx.sugg ? ctx.sugg.rows.filter((r) => !q[r.unit_code]).length : 0;
     const sgN = ctx.sugg ? ctx.sugg.rows.length : 0, sgNote = ctx.quotas.length ? (nUnsaved ? ' ' + nUnsaved + ' khu vực chưa lưu được điền sẵn gợi ý (ô vàng): <b>bấm “Lưu định mức” thì kế hoạch mới dùng</b>, nếu không các khu vực này sẽ không có điểm.' : '') : (ctx.csccn && ctx.csccn.err ? ' <b>Không đọc được v_csccn: ' + esc(hint(ctx.csccn.err)) + '</b>' : sgN ? ' <b>' + BANNER + '.</b> Ô tô vàng là đề xuất, bấm “Lưu định mức” để lưu.' : ' Chưa có đề xuất tự động (bảng bậc trống hoặc không có cơ sở).')
       + (ctx.quotas.length || !ctx.sugg ? '' : ctx.sugg.capSiErr ? ' <b>Chưa phân bổ mẫu cấp sỉ: ' + esc(hint(ctx.sugg.capSiErr)) + '</b>' : (ctx.sugg.chia.length ? ' Đã phân bổ mẫu mạng của ' + ctx.sugg.chia.length + ' nhà máy cấp sỉ theo dân số.' : '') + (ctx.sugg.canhBao.length ? ' <b>Cảnh báo:</b> ' + ctx.sugg.canhBao.map(esc).join('; ') : '') + (ctx.sugg.xung_dot.length ? ' <b>Tối thiểu đầu + cuối vượt tổng mẫu ở: ' + ctx.sugg.xung_dot.map(esc).join(', ') + ' (chỉnh trong bảng).</b>' : ''))
       + (ctx.sugg && ctx.sugg.unmatched.length ? ' ' + ctx.sugg.unmatched.length + ' cơ sở chưa tính vì không ghép được khu vực/tọa độ lỗi (' + ctx.sugg.unmatched.reduce((a, m) => a + (PlannerCore.facilityQuota(m.cong_suat, ctx.tiers) || { tong: 0 }).tong, 0) + ' mẫu).' : '');
-    $('plan-quota-status').innerHTML = (done === ctx.units.length ? 'Đã nhập đủ ' + done + '/' + ctx.units.length + ' khu vực (năm ' + ctx.year + ').' : '<b>Đã nhập ' + done + '/' + ctx.units.length + ' khu vực</b> (năm ' + ctx.year + ').') + sgNote;
+    $('plan-quota-status').innerHTML = (done === ctx.units.length ? 'Đã nhập đủ ' + done + '/' + ctx.units.length + ' khu vực (năm ' + ctx.year + ')<span id="plan-quota-total"></span>.' : '<b>Đã nhập ' + done + '/' + ctx.units.length + ' khu vực</b> (năm ' + ctx.year + ')<span id="plan-quota-total"></span>.') + sgNote;
     const sel = $('plan-st-unit');
     if (sel) sel.innerHTML = '<option value="">Chọn đơn vị để chèn mã…</option>' + ctx.units.map((u) => `<option value="${esc(u.unit_code)}">${esc(u.ten_don_vi)} (${esc(u.unit_code)})</option>`).join('');
     const agg = quotaAgg();
@@ -422,9 +423,19 @@
     renderTiers();
     const um = $('plan-unmatched');
     if (um) um.innerHTML = ctx.sugg && ctx.sugg.unmatched.length ? '<p><b>Chưa tính vào định mức (' + ctx.sugg.unmatched.length + ' cơ sở):</b> chọn khu vực ở mục “Nạp từ v_csccn” để tính, hoặc bỏ qua nếu nằm ngoài TP.HCM.</p><ul>' + ctx.sugg.unmatched.map((m) => '<li>' + esc(m.ten) + ' (' + esc(String(m.phuong || '').trim()) + ') — ' + (m.hop_le ? 'phường không khớp 168 phường' : 'tọa độ lỗi') + ' — ' + ((PlannerCore.facilityQuota(m.cong_suat, ctx.tiers) || { tong: 0 }).tong) + ' mẫu</li>').join('') + '</ul>' : '';
-    $('plan-quota').innerHTML = '<table><tr><th>Khu vực cấp nước</th><th title="Cộng công suất các cơ sở trong v_csccn thuộc khu vực">Tổng công suất cơ sở (m³/ngày)</th><th title="Số cơ sở trong v_csccn thuộc khu vực">Số cơ sở</th><th title="Cộng số mẫu của từng cơ sở theo bảng bậc, tách bể và hộ dân">Gợi ý số mẫu</th><th>Tổng số mẫu</th><th>Tối thiểu đầu</th><th>Tối thiểu giữa</th><th>Tối thiểu cuối</th><th>Công suất (m³/ngày)</th><th>Điều khoản áp dụng</th></tr>' +
-      ctx.units.map((u) => { const saved = q[u.unit_code], r = saved || sg[u.unit_code] || {}, a = !saved && !!sg[u.unit_code]; return `<tr><td>${esc(u.ten_don_vi)}</td>${aggCells(u)}<td>${inp(u.unit_code, 'tong_mau_dinh_muc', r.tong_mau_dinh_muc, a)}</td><td>${inp(u.unit_code, 'min_dau', r.min_dau, a)}</td><td>${inp(u.unit_code, 'min_giua', r.min_giua, a)}</td><td>${inp(u.unit_code, 'min_cuoi', r.min_cuoi, a)}</td><td>${inp(u.unit_code, 'cong_suat_m3_ngay', r.cong_suat_m3_ngay, a)}</td><td><input type="text" maxlength="200" data-u="${esc(u.unit_code)}" data-k="nguon_dieu_khoan" value="${esc(r.nguon_dieu_khoan || '')}" style="width:300px"></td></tr>`; }).join('') + '</table>';
+    $('plan-quota').innerHTML = '<table><tr><th>Khu vực cấp nước</th><th title="Cộng công suất các cơ sở trong v_csccn thuộc khu vực">Tổng công suất cơ sở (m³/ngày)</th><th title="Số cơ sở trong v_csccn thuộc khu vực">Số cơ sở</th><th title="Cộng số mẫu của từng cơ sở theo bảng bậc, tách bể và hộ dân">Gợi ý số mẫu</th><th>Tổng số mẫu</th><th>Tối thiểu đầu</th><th>Tối thiểu giữa</th><th>Tối thiểu cuối</th><th class="plan-col-cs">Công suất (m³/ngày)</th><th>Điều khoản áp dụng</th></tr>' +
+      ctx.units.map((u) => { const saved = q[u.unit_code], r = saved || sg[u.unit_code] || {}, a = !saved && !!sg[u.unit_code]; return `<tr><td>${esc(u.ten_don_vi)}</td>${aggCells(u)}<td>${inp(u.unit_code, 'tong_mau_dinh_muc', r.tong_mau_dinh_muc, a)}</td><td>${inp(u.unit_code, 'min_dau', r.min_dau, a)}</td><td>${inp(u.unit_code, 'min_giua', r.min_giua, a)}</td><td>${inp(u.unit_code, 'min_cuoi', r.min_cuoi, a)}</td><td class="plan-col-cs">${inp(u.unit_code, 'cong_suat_m3_ngay', r.cong_suat_m3_ngay, a)}</td><td><input type="text" maxlength="200" data-u="${esc(u.unit_code)}" data-k="nguon_dieu_khoan" value="${esc(r.nguon_dieu_khoan || '')}" title="${esc(r.nguon_dieu_khoan || '')}" style="width:130px"></td></tr>`; }).join('') + '<tfoot><tr><td colspan="4">Tổng cộng</td><td id="qt-tong">0</td><td id="qt-dau">0</td><td id="qt-giua">0</td><td id="qt-cuoi">0</td><td class="plan-col-cs"></td><td></td></tr></tfoot></table>';
+    window.planQuotaTotals();
   }
+
+  // tổng các ô đang nhập (kể cả chưa lưu); tự tính lại khi sửa
+  window.planQuotaTotals = function () {
+    const sum = { tong_mau_dinh_muc: 0, min_dau: 0, min_giua: 0, min_cuoi: 0 };
+    $('plan-quota').querySelectorAll('input').forEach((i) => { const k = i.dataset.k, v = Number(i.value); if (k in sum && i.value !== '' && isFinite(v) && v > 0) sum[k] += Math.round(v); });
+    $('qt-tong').textContent = sum.tong_mau_dinh_muc; $('qt-dau').textContent = sum.min_dau; $('qt-giua').textContent = sum.min_giua; $('qt-cuoi').textContent = sum.min_cuoi;
+    $('plan-quota-total').textContent = ' — Tổng: ' + sum.tong_mau_dinh_muc + ' mẫu (Đầu: ' + sum.min_dau + ' | Giữa: ' + sum.min_giua + ' | Cuối: ' + sum.min_cuoi + ')';
+    return sum;
+  };
 
   // ---------- SPEC-007: nạp trạm nguồn từ v_csccn, bảng bậc công suất, gợi ý số mẫu ----------
   // dựng lại bảng định mức nhưng giữ nguyên các ô admin đang nhập dở (chưa lưu)
@@ -585,7 +596,9 @@
       const saved = await one(supabaseClient.from('sampling_quota_config').select('*').eq('nam_ke_hoach', Y)); // đồng bộ cache từ dữ liệu đã lưu (ô trống = giữ nguyên cấu hình cũ)
       c0.quotas = saved; c0.pool = null;
       if (ctx === c0) renderQuotaTable();
-      showToast('success', 'Đã lưu ' + rowsOut.length + ' định mức năm ' + Y);
+      const tot = rowsOut.reduce((x, r) => x + r.tong_mau_dinh_muc, 0);
+      if (ctx === c0) status(loadedMsg(c0));
+      showToast('success', 'Đã lưu định mức ' + rowsOut.length + '/' + c0.units.length + ' khu vực (năm ' + Y + ') — Tổng cộng ' + tot + ' mẫu.');
     } catch (e) { showToast('error', hint(e)); }
   };
   window.savePlanStations = async function () {
