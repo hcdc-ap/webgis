@@ -983,7 +983,7 @@
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
       <script defer src="planner-core.js?v=20261214c"></script>
-      <script defer src="plan-ui.js?v=20261214h"></script>
+      <script defer src="plan-ui.js?v=20261214i"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">
@@ -1857,7 +1857,7 @@
                 <option value="B">B – Đánh giá danh sách nhập + hoán đổi</option>
               </select></div>
             <div><label for="plan-dmin" title="Khoảng cách tối thiểu giữa các điểm lấy mẫu (200–2000 m)">Khoảng cách tối thiểu (m)</label><input id="plan-dmin" type="number" min="200" max="2000" step="100" value="500" /></div>
-            <div><label for="plan-tol">Dung sai khớp điểm nền (m, 30–50)</label><input id="plan-tol" type="number" min="30" max="50" step="5" value="40" /></div>
+            <div><label for="plan-tol" title="Dung sai khớp điểm với điểm nền (30–50 m)">Dung sai khớp (m)</label><input id="plan-tol" type="number" min="30" max="50" step="5" value="40" /></div>
             <div><label for="plan-th">Ngưỡng đáp ứng</label>
               <select id="plan-th"><option value="youden">Youden (ROC)</option><option value="q2">Q2 (trung vị R)</option><option value="q3">Q3</option></select></div>
             <div><label for="plan-lambda" title="Hệ số λ (0–1): 0 = không ưu tiên, 1 = ưu tiên tối đa điểm không đạt năm trước">Ưu tiên điểm không đạt (0–1)</label><input id="plan-lambda" type="number" min="0" max="1" step="0.1" value="0" /></div>
