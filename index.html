@@ -25,7 +25,7 @@
     <link rel="preconnect" href="https://unpkg.com" crossorigin />
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
     <link rel="preconnect" href="https://yjtbvlydphuvuebsyavh.supabase.co" crossorigin />
-    <link rel="preconnect" href="https://tile.openstreetmap.org" />
+    <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin />
     <!-- Thư viện chuẩn: chỉ Leaflet CSS chặn hiển thị (cần cho bản đồ) -->
     <link
       rel="stylesheet"
@@ -160,7 +160,7 @@
               <h2>Đăng nhập</h2>
               <!-- THÊM THẺ FORM VỚI onsubmit -->
               <form class="form" onsubmit="handleLogin(event)">
-                <label class="form-lbl"><i class="fa-solid fa-circle-user"></i> Tên đăng nhập</label>
+                <label class="form-lbl" for="login-email"><i class="fa-solid fa-circle-user"></i> Tên đăng nhập</label>
                 <div class="inputBox">
                   <input
                     type="text"
@@ -169,7 +169,7 @@
                     autocomplete="username"
                   />
                 </div>
-                <label class="form-lbl"><i class="fa-solid fa-lock"></i> Mật khẩu</label>
+                <label class="form-lbl" for="login-password"><i class="fa-solid fa-lock"></i> Mật khẩu</label>
                 <div class="inputBox password-container">
                   <!-- THÊM CONTAINER CHO PASSWORD -->
                   <input
@@ -357,7 +357,7 @@
               class="btn-stats logout-btn admin-secret-btn"
               onclick="handleAdminSync()"
             >
-              <i class="fa-brands fa-adn"></i> Quản trị
+              <i class="fa-solid fa-user-shield"></i> Quản trị
             </button>
             <!-- Nút đổi mật khẩu -->
             <button
@@ -966,7 +966,6 @@
       <script defer src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" integrity="sha384-mFKkGiGvT5vo1fEyGCD3hshDdKmW3wzXW/x+fWriYJArD0R3gawT6lMvLboM22c0" crossorigin="anonymous"></script>
       <script defer src="vendor/turf/turf-6.5.0-custom.min.js?v=20261116a"></script>
       <script defer src="https://cdnjs.cloudflare.com/ajax/libs/noUiSlider/15.7.1/nouislider.min.js" integrity="sha384-/gBUOLHADjY2rp6bHB0IyW9AC28q4OsnirJScje4l1crgYW7Qarx3dH8zcqcUgmy" crossorigin="anonymous"></script>
-      <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
       <script defer src="https://unpkg.com/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
       <script defer src="https://unpkg.com/leaflet-control-geocoder@4.0.0/dist/Control.Geocoder.js" integrity="sha384-GwOxBPYQUJoAtZlP9zcDGxDFHdgRasiwmwj4JQoxhWpOBaETX1aOU/qm8fsP4Hf5" crossorigin="anonymous"></script>
       <script defer src="https://unpkg.com/leaflet.browser.print@2.0.2/dist/leaflet.browser.print.min.js" integrity="sha384-Ew157ulXB/iD4kg1NWyrQ1RU/ROFfBNeg5eSj6phTDE9xIbsbHSJboOcyC0R14IO" crossorigin="anonymous"></script>
@@ -975,7 +974,7 @@
       <script defer src="ahp-core.js?v=20261212b"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
       <script defer src="scoring-core.js?v=20261211d"></script>
-      <script defer src="app.js?v=20261214a"></script>
+      <script defer src="app.js?v=20261214d"></script>
       <script defer src="delphi-import-core.js?v=20261212e"></script>
       <script defer src="pipeline-core.js?v=20261212e"></script>
       <script defer src="pipeline.js?v=20261213a"></script>
@@ -983,7 +982,7 @@
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
       <script defer src="planner-core.js?v=20261214c"></script>
-      <script defer src="plan-ui.js?v=20261214l"></script>
+      <script defer src="plan-ui.js?v=20261214n"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
       <div id="import-modal" class="custom-modal" style="display: none">

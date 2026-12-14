@@ -42,6 +42,7 @@
         const LAZY_LIBS = {
           xlsx: { url: 'https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js', ready: () => window.XLSX },
           jspdf: { url: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', ready: () => window.jspdf },
+          chartjs: { url: 'https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js', sri: 'sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0', ready: () => window.Chart },
           html2canvas: { url: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', ready: () => window.html2canvas },
         };
         const lazyLibPromises = {};
@@ -53,6 +54,7 @@
               const el = document.createElement('script');
               el.src = lib.url;
               el.async = true;
+              if (lib.sri) { el.integrity = lib.sri; el.crossOrigin = 'anonymous'; }
               el.onload = () => resolve();
               el.onerror = () => {
                 delete lazyLibPromises[name];
@@ -322,26 +324,18 @@
             attribution: '© OpenStreetMap',
           }
         );
-        // Lớp nền dự phòng khi OpenStreetMap bị chặn: CartoDB Positron (sáng, rõ điểm giám sát) và Esri World Street Map
-        const cartoMap = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-          subdomains: 'abcd',
-          maxZoom: 20,
-          attribution: '© OpenStreetMap, © CARTO',
-        });
+        // Lớp nền dự phòng khi OpenStreetMap bị chặn: Esri World Street Map (CartoDB bị bỏ vì nay yêu cầu API key: ô tải về chỉ hiện chữ "API KEY REQUIRED")
         const esriMap = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
           maxZoom: 19,
           attribution: 'Tiles © Esri',
         });
-        // Nếu OSM lỗi tải ngay từ đầu (chưa tải được ô nào, 3 lỗi liên tiếp) thì tự gỡ OSM và chuyển sang lớp dự phòng; chỉ chuyển một lần (không lặp vô hạn khi mất mạng)
-        window.hcdcOsmFallback = function (osm, fallback, targetMap) {
-          let loaded = false, errors = 0, switched = false;
-          osm.on('tileload', () => { loaded = true; });
-          osm.on('tileerror', () => {
-            if (switched || loaded || ++errors < 3) return;
-            switched = true;
-            if (targetMap.hasLayer(osm)) { targetMap.removeLayer(osm); fallback.addTo(targetMap); }
-          });
-        };
+        // OSM hay bị chặn mạng (ERR_CONNECTION_REFUSED) nên Esri là nền mặc định; chọn OSM thủ công mà lỗi tải thì báo một lần
+        let osmWarned = false;
+        streetMap.on('tileerror', () => {
+          if (osmWarned) return;
+          osmWarned = true;
+          if (typeof showToast === 'function') showToast('warning', 'Không tải được OpenStreetMap trên mạng này, hãy chọn lớp Esri World Street Map');
+        });
         const satelliteMap = L.tileLayer(
           'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
           {
@@ -354,14 +348,13 @@
             attribution: '© Google Hybrid',
           }
         );
-        // 2.2. Khởi tạo bản đồ với lớp Street mặc định
+        // 2.2. Khởi tạo bản đồ với lớp Esri mặc định
         const map = L.map('map', {
           preferCanvas: true,
           center: [10.7626, 106.6602],
           zoom: 11,
-          layers: [streetMap], // Lớp hiện lên đầu tiên
+          layers: [esriMap], // Lớp hiện lên đầu tiên
         });
-        window.hcdcOsmFallback(streetMap, cartoMap, map);
         // --- 3. CÁC LỚP DỮ LIỆU CHUYÊN MÔN (OVERLAYS) ---
         const markers = L.markerClusterGroup();
         const monitoringPointsLayer = L.layerGroup();
@@ -405,14 +398,13 @@
           .browserPrint({
             title: 'In bản đồ giám sát',
             documentTitle: 'Báo cáo giám sát chất lượng nước HCDC',
-            printLayer: streetMap, // Sử dụng StreetMap làm nền in mặc định
+            printLayer: esriMap, // Sử dụng Esri làm nền in mặc định
             closePopupsOnPrint: false,
           })
           .addTo(map);
         // --- 5. QUẢN LÝ LỚP (LAYER CONTROL) ---
         const baseMaps = {
           "<i class='fas fa-map'></i> OpenStreetMap": streetMap,
-          "<i class='fas fa-map-location-dot'></i> CartoDB Positron": cartoMap,
           "<i class='fas fa-road'></i> Esri World Street Map": esriMap,
           "<i class='fas fa-satellite'></i> Google Maps": satelliteMap,
           "<i class='fas fa-globe-asia'></i> Satellite": hybridMap,
@@ -987,6 +979,7 @@
           try {
             console.log('🚀 Đang khởi tạo hệ thống Sentinel-AI...');
             const thresholdsReady = loadThresholdConfigs();
+            loadLib('chartjs').catch(() => {}); // tải sẵn Chart.js song song với dữ liệu; lỗi thì các hàm vẽ biểu đồ tự báo
             let allFetchedData = [];
             let from = 0;
             let to = 999;
@@ -1356,6 +1349,11 @@
         }
 
         function renderCharts() {
+          // Chart.js nạp lười: chưa có thì đợi tải xong rồi gọi lại đúng hàm này
+          if (typeof Chart === 'undefined') {
+            loadLib('chartjs').then(() => renderCharts()).catch((e) => showToast('error', e.message));
+            return;
+          }
           const total = statsData.length;
           // Tìm phần tử hiển thị thời gian trên Dashboard
           const displayElement = document.getElementById('dashboard-period');
@@ -4371,10 +4369,7 @@ async function executeImport() {
 
             if (!riskMapLeaflet) {
               riskMapLeaflet = L.map('risk-map-container').setView([10.78, 106.7], 11);
-              const riskOsm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '© OpenStreetMap',
-              }).addTo(riskMapLeaflet);
-              if (window.hcdcOsmFallback) window.hcdcOsmFallback(riskOsm, L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap, © CARTO' }), riskMapLeaflet);
+              L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(riskMapLeaflet);
             }
             // Xóa layer điểm cũ (nếu mở lại modal nhiều lần)
             if (riskMapLeaflet._riskLayerGroup) {
@@ -4743,6 +4738,11 @@ async function executeImport() {
         }
 
         function drawTab1Charts(paramGroups, samples, byKhuVuc) {
+          // Chart.js nạp lười: chưa có thì đợi tải xong rồi gọi lại đúng hàm này
+          if (typeof Chart === 'undefined') {
+            loadLib('chartjs').then(() => drawTab1Charts(paramGroups, samples, byKhuVuc)).catch((e) => showToast('error', e.message));
+            return;
+          }
           ['nhomts', 'khuvuc'].forEach((k) => {
             if (tab1Charts[k]) tab1Charts[k].destroy();
           });
@@ -4812,10 +4812,7 @@ async function executeImport() {
             tab1Map = null;
           }
           tab1Map = L.map('tab1-map-container').setView([10.78, 106.7], 10);
-          const tab1Osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '© OpenStreetMap',
-          }).addTo(tab1Map);
-          if (window.hcdcOsmFallback) window.hcdcOsmFallback(tab1Osm, L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap, © CARTO' }), tab1Map);
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(tab1Map);
 
           drawTab1BoundaryOverlay();
           setupTab1MapLegend(validPoints);
@@ -5108,6 +5105,11 @@ async function executeImport() {
         }
 
         function drawTab2Chart(weights) {
+          // Chart.js nạp lười: chưa có thì đợi tải xong rồi gọi lại đúng hàm này
+          if (typeof Chart === 'undefined') {
+            loadLib('chartjs').then(() => drawTab2Chart(weights)).catch((e) => showToast('error', e.message));
+            return;
+          }
           if (tab2Chart) tab2Chart.destroy();
           const canvas = document.getElementById('chart-tab2-weights');
           if (!canvas || weights.length === 0) return;
@@ -5668,6 +5670,11 @@ async function executeImport() {
         }
 
         function drawRocChart(rocData, aucData) {
+          // Chart.js nạp lười: chưa có thì đợi tải xong rồi gọi lại đúng hàm này
+          if (typeof Chart === 'undefined') {
+            loadLib('chartjs').then(() => drawRocChart(rocData, aucData)).catch((e) => showToast('error', e.message));
+            return;
+          }
           const canvas = document.getElementById('roc-chart-canvas');
           if (!canvas) return;
           if (rocChartInstance) rocChartInstance.destroy();
@@ -6307,7 +6314,7 @@ async function executeImport() {
                     </table>
                     <hr class="popup-divider">
                     <details class="ai-details-toggle">
-                        <summary><b><i class="fa-brands fa-openai"></i> HCDC WebGIS</b> More...</summary>
+                        <summary><b><i class="fa-solid fa-robot"></i> HCDC WebGIS</b> More...</summary>
                         <div class="ai-text-content">
                             ${aiAnalysis.replace(/\n/g, '<br>')}
                         </div>
