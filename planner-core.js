@@ -217,21 +217,108 @@
   }
 
   /**
+   * Dân số từng khu vực (SPEC-009): mỗi phường chia đều dân số cho TẤT CẢ khu vực khác nhau của phường đó trong ward_water_unit
+   * (1 khu vực -> trọn vẹn; chính + phối hợp -> 0,5 mỗi bên; 3 khu vực -> 1/3). Phường thiếu/không hợp lệ danSo bị bỏ qua và nằm trong `thieu`.
+   * wardRows: [{maXa, danSo}], wardUnitRows: [{ma_xa, unit_code}] -> { pop: {unit_code: số}, thieu: [ma_xa 8 số] }
+   */
+  function unitPopulation(wardRows, wardUnitRows) {
+    var ds = {}, byWard = {}, pop = {}, thieu = [];
+    (wardRows || []).forEach(function (w) {
+      if (!w || w.maXa === null || w.maXa === undefined || w.maXa === '') return;
+      var n = Number(w.danSo);
+      if (w.danSo !== null && w.danSo !== undefined && w.danSo !== '' && isFinite(n) && n > 0) ds[pad8(w.maXa)] = n;
+    });
+    (wardUnitRows || []).forEach(function (r) {
+      if (!r || r.ma_xa === null || r.ma_xa === undefined || r.ma_xa === '' || !r.unit_code) return;
+      var k = pad8(r.ma_xa), a = byWard[k] = byWard[k] || [];
+      if (a.indexOf(r.unit_code) < 0) a.push(r.unit_code);
+    });
+    Object.keys(byWard).sort().forEach(function (k) {
+      if (!(k in ds)) { thieu.push(k); return; }
+      byWard[k].forEach(function (u) { pop[u] = (pop[u] || 0) + ds[k] / byWard[k].length; });
+    });
+    return { pop: pop, thieu: thieu };
+  }
+
+  /**
+   * Chia `total` (số nguyên >= 0) theo trọng số bằng phương pháp số dư lớn nhất: tổng đúng bằng total.
+   * Hòa phần dư thì khóa nhỏ hơn (theo chuỗi) được trước, nên kết quả không phụ thuộc thứ tự đầu vào.
+   * weights: {khóa: số}; chỉ khóa có trọng số hữu hạn > 0 tham gia. Không có khóa hợp lệ hoặc total sai -> ném lỗi.
+   */
+  function largestRemainder(total, weights) {
+    if (typeof total !== 'number' || !isFinite(total) || total < 0 || Math.floor(total) !== total) throw new Error('largestRemainder: total phải là số nguyên >= 0');
+    var keys = Object.keys(weights || {}).filter(function (k) { var w = weights[k]; return typeof w === 'number' && isFinite(w) && w > 0; }).sort();
+    if (!keys.length) throw new Error('largestRemainder: không có trọng số hợp lệ');
+    var sum = keys.reduce(function (a, k) { return a + weights[k]; }, 0), out = {}, used = 0, rest = [];
+    keys.forEach(function (k) { var x = total * weights[k] / sum, f = Math.floor(x); out[k] = f; used += f; rest.push({ k: k, r: Math.round((x - f) * 1e9) / 1e9 }); });
+    rest.sort(function (a, b) { return b.r - a.r || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0); });
+    for (var i = 0; i < total - used; i++) out[rest[i % rest.length].k]++;
+    return out;
+  }
+
+  /**
+   * Gộp theo khu vực CÓ phân bổ cấp sỉ và ngoại lệ (SPEC-009). Cùng dạng đầu ra với aggregateByUnit, thêm `nhan` (mẫu nhận từ cơ sở cấp sỉ).
+   * stations: [{csccn_id, unit_code, cong_suat}]; cfg: {links:[{csccn_id,unit_code,trong_so}], pop:{unit:dân số}, adjustments:[{csccn_id,them_min_cuoi}]}.
+   * Cơ sở có liên kết: mẫu bể ở lại khu vực đặt, mẫu mạng chia cho khu vực nhận theo trong_so x dân số. Không có khu vực nhận hợp lệ thì
+   * giữ nguyên mẫu mạng ở khu vực đặt (không làm mất mẫu) và cảnh báo. them_min_cuoi chỉ cộng vào cuoi, không đổi tổng.
+   * Trả {agg, chia:[{csccn_id, unit_code, mang, chia:{unit:n}}], canh_bao:[chuỗi]}. Kết quả không phụ thuộc thứ tự stations.
+   */
+  function applyWholesale(stations, tiers, cfg) {
+    cfg = cfg || {};
+    var haveTiers = !!(tiers && tiers.length) && validateTiers(tiers).length === 0;
+    if (!haveTiers) return { agg: aggregateByUnit(stations, tiers), chia: [], canh_bao: [] };
+    var pop = cfg.pop || {}, linksBy = {}, adjBy = {}, out = {}, chia = [], warn = [];
+    (cfg.links || []).forEach(function (l) { if (l && l.csccn_id && l.unit_code) (linksBy[l.csccn_id] = linksBy[l.csccn_id] || {})[l.unit_code] = Number(l.trong_so); });
+    (cfg.adjustments || []).forEach(function (a) { var n = Number(a && a.them_min_cuoi); if (a && a.csccn_id && isFinite(n) && n > 0) adjBy[a.csccn_id] = n; });
+    function get(u) { return out[u] = out[u] || { so_co_so: 0, tong_cong_suat: 0, goi_y: 0, be: 0, mang: 0, cuoi: 0, thieu_bac: 0, nhan: 0 }; }
+    (stations || []).forEach(function (s) {
+      if (!s || !s.unit_code) return;
+      var u = get(s.unit_code), c = Number(s.cong_suat), g = facilityQuota(s.cong_suat, tiers);
+      u.so_co_so++;
+      if (isFinite(c) && c > 0) u.tong_cong_suat += c;
+      if (adjBy[s.csccn_id]) u.cuoi += adjBy[s.csccn_id];
+      if (g === null) { u.thieu_bac++; return; }
+      var links = linksBy[s.csccn_id], w = {};
+      if (links && g.mang > 0) {
+        Object.keys(links).forEach(function (k) {
+          var t = links[k], p = pop[k];
+          if (isFinite(t) && t > 0 && isFinite(p) && p > 0) w[k] = t * p; else warn.push('Bỏ khu vực nhận "' + k + '" của cơ sở ' + s.csccn_id + ': thiếu dân số hoặc trọng số không hợp lệ');
+        });
+      }
+      if (!links || g.mang <= 0 || !Object.keys(w).length) {
+        if (links && g.mang > 0) warn.push('Cơ sở cấp sỉ ' + s.csccn_id + ' không có khu vực nhận hợp lệ: giữ mẫu mạng ở khu vực đặt');
+        u.goi_y += g.tong; u.be += g.be; u.mang += g.mang; u.cuoi += g.cuoi;
+        return;
+      }
+      u.goi_y += g.be; u.be += g.be;
+      var share = largestRemainder(g.mang, w);
+      Object.keys(share).forEach(function (k) {
+        var r = get(k); r.goi_y += share[k]; r.mang += share[k]; r.nhan += share[k];
+        if (g.cuoi > 0) r.cuoi += share[k];
+      });
+      chia.push({ csccn_id: s.csccn_id, unit_code: s.unit_code, mang: g.mang, chia: share });
+    });
+    chia.sort(function (a, b) { return a.csccn_id < b.csccn_id ? -1 : a.csccn_id > b.csccn_id ? 1 : 0; });
+    return { agg: out, chia: chia, canh_bao: warn.sort() };
+  }
+
+  /**
    * Định mức đề xuất tự động (SPEC-008): dòng giống sampling_quota_config cho đơn vị có cơ sở và có gợi ý > 0.
    * min_dau = số mẫu bể, min_cuoi = mẫu mạng bậc nhỏ, min_giua = 0 (phần mạng còn lại chọn theo R). Trả thêm:
    * zero = đơn vị không có cơ sở nào (vùng phân phối, admin tự nhập), thieu_bac = đơn vị có cơ sở không rơi vào bậc nào (không sinh dòng).
    */
   function buildSuggestedQuota(units, agg, nguon) {
-    var rows = [], zero = [], thieu = [];
+    var rows = [], zero = [], thieu = [], xung = [];
     (units || []).forEach(function (u) {
       var g = agg && agg[u.unit_code];
-      if (!g || !g.so_co_so) { zero.push(u.unit_code); return; }
+      if (!g || (!g.so_co_so && !g.nhan)) { zero.push(u.unit_code); return; } // không có cơ sở và không nhận mẫu cấp sỉ
       if (g.thieu_bac) { thieu.push(u.unit_code); return; } // tổng mẫu thiếu thì KHÔNG điền sẵn: admin phải tự nhập định mức khu vực
       if (g.goi_y === null || !(g.goi_y > 0)) return;
+      if (g.be + g.cuoi > g.goi_y) xung.push(u.unit_code); // ngoại lệ làm tối thiểu vượt tổng: vẫn sinh dòng nhưng báo để cán bộ chỉnh
       rows.push({ unit_code: u.unit_code, tong_mau_dinh_muc: g.goi_y, min_dau: g.be, min_giua: 0, min_cuoi: g.cuoi,
-        cong_suat_m3_ngay: g.tong_cong_suat, nguon_dieu_khoan: nguon || null });
+        cong_suat_m3_ngay: g.so_co_so ? g.tong_cong_suat : null, nguon_dieu_khoan: nguon || null });
     });
-    return { rows: rows, zero: zero, thieu_bac: thieu };
+    return { rows: rows, zero: zero, thieu_bac: thieu, xung_dot: xung };
   }
 
   // ---------------- phân loại đầu / giữa / cuối ----------------
@@ -666,5 +753,8 @@
     selectTiersForYear: selectTiersForYear,
     facilityQuota: facilityQuota,
     buildSuggestedQuota: buildSuggestedQuota,
+    unitPopulation: unitPopulation,
+    largestRemainder: largestRemainder,
+    applyWholesale: applyWholesale,
   };
 });

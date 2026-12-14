@@ -35,10 +35,11 @@ const tables = {
   water_reports: [], v_csccn: [], hcm_ward_stats: [], sampling_capacity_tiers: [],
   analysis_runs: [{ run_time: 'x', ket_qua_kiem_dinh: { normalization_params: { KN03: { min: 0, max: 40, n: 24 } }, roc_auc: { youden: { threshold: 0.4 } } } }],
 };
-const calls = [], failTables = {};
+const calls = [], failTables = {}, selects = [];
 function query(table) {
   const q = { _t: table };
-  ['select', 'eq', 'like', 'order', 'limit', 'gte', 'lte', 'not'].forEach((m) => (q[m] = () => q));
+  ['eq', 'like', 'order', 'limit', 'gte', 'lte', 'not'].forEach((m) => (q[m] = () => q));
+  q.select = (cols) => { selects.push([table, cols]); return q; };
   q.range = (a, b) => ({ then: (ok) => ok({ data: (tables[table] || []).slice(a, b + 1), error: null }) });
   q.insert = async (rows) => { calls.push(['insert', table, rows]); return { error: null }; };
   q.upsert = async (rows, opts) => { calls.push(['upsert', table, rows, opts]); return { error: null }; };
@@ -58,7 +59,7 @@ const supabaseClient = {
 };
 const noop = () => ({ addTo: () => noop(), bindPopup: () => noop(), setView: () => noop(), removeLayer() {}, invalidateSize() {}, fitBounds() {}, getLayers: () => [], getBounds: () => ({ isValid: () => false }) });
 const L = { map: noop, tileLayer: noop, layerGroup: noop, circleMarker: noop, featureGroup: noop };
-async function fetchAllRows(t, s, f) { if (failTables[t]) throw new Error(failTables[t]); const q = query(t); if (typeof f === 'function') f(q); const { data } = await new Promise((r) => q.range(0, 999).then(r)); return data; }
+async function fetchAllRows(t, s, f) { selects.push([t, s]); if (failTables[t]) throw new Error(failTables[t]); const q = query(t); if (typeof f === 'function') f(q); const { data } = await new Promise((r) => q.range(0, 999).then(r)); return data; }
 
 const sandbox = {
   document, supabaseClient, L, ScoringCore, PlannerCore, fetchAllRows, console,
@@ -366,6 +367,75 @@ const PL2 = [
     assert.deepStrictEqual(ins[2].tham_so.dinh_muc.map((q) => q.unit_code).sort(), ['u1'], 'u2 có cơ sở thiếu công suất => không tự điền, phải nhập tay');
     assert.ok(r.includes('không rơi vào bậc công suất nào') && r.includes('u2'));
     assert.ok(ins[2].tham_so.bac_cong_suat.every((b) => 'mang_vao_cuoi' in b && b.hieu_luc_tu === 2026), 'bằng chứng phải ghi cờ mang_vao_cuoi và năm hiệu lực');
+  });
+  // ---------- SPEC-009 ----------
+  const setup9 = () => {
+    tables.sampling_quota_config = []; tables.sampling_capacity_tiers = PL2;
+    tables.hcm_ward_stats = [{ tenXa: 'Phường A', maXa: 70101063, danSo: 1000 }, { tenXa: 'Phường B', maXa: 70105069, danSo: 3000 }, { tenXa: 'Phường C', maXa: 70101999, danSo: 2000 }];
+    tables.ward_water_unit = tables.ward_water_unit.concat([{ ma_xa: '70101999', unit_code: 'u3', la_chinh: true }]);
+    tables.v_csccn[5].capacity = 100; // u2 không còn thiếu bậc
+    tables.water_wholesale_links = [{ csccn_id: 'c2', unit_code: 'u2', trong_so: 1, ghi_chu: 'x' }, { csccn_id: 'c2', unit_code: 'u3', trong_so: 1, ghi_chu: 'x' }];
+    tables.water_facility_adjustments = [{ csccn_id: 'c1', them_min_cuoi: 1, ghi_chu: 'x' }];
+  };
+  const teardown9 = () => {
+    tables.ward_water_unit.pop(); tables.hcm_ward_stats = [{ tenXa: 'Phường A', maXa: 70101063 }, { tenXa: 'Phường B', maXa: 70105069 }];
+    tables.v_csccn[5].capacity = null; delete tables.water_wholesale_links; delete tables.water_facility_adjustments; delete failTables.water_wholesale_links;
+    tables.sampling_quota_config = savedQuota;
+  };
+  await t('SPEC-009: khu vực không có cơ sở nhận mẫu cấp sỉ theo dân số, được điền sẵn; chạy được ngay, bằng chứng ghi phân bổ', async () => {
+    setup9(); el('plan-mode').value = 'A'; await W.openPlanModal();
+    assert.ok(selects.some((x) => x[0] === 'hcm_ward_stats' && /danSo/.test(x[1])), 'phải đọc cột danSo để chia theo dân số');
+    const h = el('plan-quota').innerHTML, row = (n) => h.slice(h.indexOf(n), h.indexOf('</tr>', h.indexOf(n)));
+    assert.ok(row('Khu 3 phân phối').includes('nhận 1 mẫu từ nhà máy cấp sỉ') && !row('Khu 3 phân phối').includes('tự nhập'), row('Khu 3 phân phối').replace(/<[^>]+>/g, ' ').slice(0, 300));
+    assert.ok(row('Khu 3 phân phối').includes('plan-suggested'));
+    assert.ok(el('plan-quota-status').innerHTML.includes('Đã phân bổ mẫu mạng của 1 nhà máy cấp sỉ theo dân số'), el('plan-quota-status').innerHTML);
+    calls.length = 0; await W.runPlan(); await W.savePlanRun();
+    const ins = calls.find((c) => c[0] === 'insert' && c[1] === 'sampling_plans'), th = ins[2].tham_so, dm = {}; th.dinh_muc.forEach((q) => (dm[q.unit_code] = q));
+    assert.deepStrictEqual([dm.u3.tong_mau_dinh_muc, dm.u3.min_dau], [1, 0], 'u3 nhận 1 mẫu mạng, không có bể');
+    assert.deepStrictEqual([dm.u2.tong_mau_dinh_muc, dm.u2.min_dau], [7, 3], 'u2: c2 (bể 1 + nhận 2) + c4 (2) + c6 (2); 3 bể');
+    assert.deepStrictEqual(th.phan_bo_cap_si.phan_bo[0].chia, { u2: 2, u3: 1 }); assert.strictEqual(th.phan_bo_cap_si.lien_ket.length, 2);
+    assert.ok(el('plan-result').innerHTML.includes('Đã phân bổ mẫu mạng của 1 nhà máy cấp sỉ'));
+    teardown9();
+  });
+  await t('SPEC-009: ngoại lệ chỉ cộng Tối thiểu cuối, không đổi tổng mẫu', async () => {
+    setup9(); await W.openPlanModal(); calls.length = 0; await W.runPlan(); await W.savePlanRun();
+    const ins = calls.find((c) => c[0] === 'insert' && c[1] === 'sampling_plans'), u1 = ins[2].tham_so.dinh_muc.find((q) => q.unit_code === 'u1');
+    assert.deepStrictEqual([u1.tong_mau_dinh_muc, u1.min_cuoi], [2, 2], 'c1 (500): tổng 2, cuối 1 theo bậc + 1 ngoại lệ');
+    assert.strictEqual(ins[2].tham_so.phan_bo_cap_si.dieu_chinh_co_so[0].them_min_cuoi, 1);
+    teardown9();
+  });
+  await t('SPEC-009: thiếu bảng cấp sỉ (chưa chạy migration) thì vẫn chạy như SPEC-008 kèm cảnh báo, không có phan_bo_cap_si', async () => {
+    setup9(); failTables.water_wholesale_links = 'relation "public.water_wholesale_links" does not exist';
+    await W.openPlanModal();
+    assert.ok(el('plan-quota-status').innerHTML.includes('wholesale_links_20261214.sql'), el('plan-quota-status').innerHTML);
+    assert.ok(el('plan-quota').innerHTML.includes('tự nhập'), 'u3 vẫn là vùng không cơ sở khi chưa phân bổ');
+    calls.length = 0; await W.runPlan(); await W.savePlanRun();
+    const ins = calls.find((c) => c[0] === 'insert' && c[1] === 'sampling_plans');
+    assert.ok(ins && !('phan_bo_cap_si' in ins[2].tham_so)); assert.ok(el('plan-result').innerHTML.includes('Chưa phân bổ mẫu của nhà máy cấp sỉ'));
+    teardown9();
+  });
+  await t('SPEC-009 review: cấu hình trỏ cơ sở đã mất, cảnh báo hiện cả khi không phân bổ được; nguồn điều khoản ghi phần nhận; ngoại lệ xung đột được báo', async () => {
+    setup9(); tables.water_wholesale_links = tables.water_wholesale_links.concat([{ csccn_id: 'cu-da-mat', unit_code: 'u3', trong_so: 1, ghi_chu: 'x' }]);
+    tables.water_facility_adjustments = [{ csccn_id: 'c1', them_min_cuoi: 2, ghi_chu: 'x' }];
+    await W.openPlanModal(); const st = el('plan-quota-status').innerHTML;
+    assert.ok(st.includes('1 cơ sở trong cấu hình cấp sỉ/ngoại lệ không còn trong v_csccn'), st);
+    assert.ok(st.includes('Tối thiểu đầu + cuối vượt tổng mẫu ở: u1'), st);
+    calls.length = 0; await W.runPlan(); await W.savePlanRun();
+    const ins = calls.find((c) => c[0] === 'insert' && c[1] === 'sampling_plans'), u3 = ins[2].tham_so.dinh_muc.find((q) => q.unit_code === 'u3');
+    assert.ok(el('plan-result').innerHTML.includes('vượt tổng mẫu'));
+    const sav = calls.length; assert.ok(sav > 0);
+    teardown9();
+    // nguồn điều khoản: kiểm trên hàng đề xuất hiển thị
+    setup9(); await W.openPlanModal();
+    assert.ok(el('plan-quota').innerHTML.includes('nhận 1 mẫu mạng từ nhà máy cấp sỉ (theo dân số)'), 'ô điều khoản phải ghi phần nhận');
+    teardown9();
+  });
+  await t('SPEC-009 review: không phân bổ được nhà máy nào (khu vực nhận thiếu dân số) vẫn hiện cảnh báo, mẫu giữ ở khu vực đặt', async () => {
+    setup9(); tables.hcm_ward_stats = [{ tenXa: 'Phường A', maXa: 70101063, danSo: 1000 }, { tenXa: 'Phường B', maXa: 70105069, danSo: 3000 }]; // u3 (Phường C) không có dân số
+    tables.water_wholesale_links = [{ csccn_id: 'c2', unit_code: 'u3', trong_so: 1, ghi_chu: 'x' }];
+    await W.openPlanModal(); const st = el('plan-quota-status').innerHTML;
+    assert.ok(st.includes('Cảnh báo') && st.includes('u3') && !st.includes('Đã phân bổ mẫu mạng'), st);
+    teardown9();
   });
   await t('SPEC-008: đã có định mức lưu thì dùng định mức lưu, không biểu ngữ', async () => {
     tables.sampling_quota_config = savedQuota; el('plan-mode').value = 'A'; await W.openPlanModal(); calls.length = 0;

@@ -589,5 +589,128 @@ t('định mức đề xuất: chưa có bảng bậc thì không sinh dòng nà
   assert.deepStrictEqual(r.rows, []);
 });
 
+// ---------- SPEC-009: dân số khu vực, chia số dư lớn nhất, phân bổ cấp sỉ ----------
+console.log('SPEC-009');
+const POP9 = { 'sawaco-thu-duc': 1685240, 'sawaco-ben-thanh': 406190, 'sawaco-gia-dinh': 844629, 'sawaco-phu-hoa-tan': 624655, 'sawaco-nuoc-ngam': 591655,
+  'sawaco-tan-hoa': 1055958, 'sawaco-trung-an': 1437855, 'sawaco-cho-lon': 1832208, 'saigon-water-cu-chi': 541441, 'bwaco-ba-ria': 142619, 'bwaco-long-dien': 157197 };
+const lk = (id, units) => units.map((u) => ({ csccn_id: id, unit_code: u, trong_so: 1 }));
+const LINKS9 = [].concat(
+  lk('td', ['sawaco-thu-duc', 'sawaco-ben-thanh', 'sawaco-gia-dinh', 'sawaco-phu-hoa-tan']), lk('boo', ['sawaco-thu-duc', 'sawaco-phu-hoa-tan']), lk('td3', ['sawaco-thu-duc', 'sawaco-phu-hoa-tan']),
+  lk('th', ['sawaco-nuoc-ngam', 'sawaco-gia-dinh', 'sawaco-tan-hoa', 'sawaco-trung-an', 'sawaco-cho-lon']), lk('th2', ['sawaco-nuoc-ngam', 'sawaco-gia-dinh', 'sawaco-tan-hoa', 'sawaco-trung-an', 'sawaco-cho-lon']),
+  lk('kd', ['saigon-water-cu-chi', 'sawaco-gia-dinh', 'sawaco-tan-hoa']), lk('hdd', ['bwaco-ba-ria', 'bwaco-long-dien']));
+const ST9 = [
+  { csccn_id: 'td', unit_code: 'sawaco-thu-duc', cong_suat: 700000 }, { csccn_id: 'boo', unit_code: 'sawaco-thu-duc', cong_suat: 300000 }, { csccn_id: 'td3', unit_code: 'sawaco-thu-duc', cong_suat: 300000 },
+  { csccn_id: 'th', unit_code: 'sawaco-nuoc-ngam', cong_suat: 300000 }, { csccn_id: 'th2', unit_code: 'sawaco-nuoc-ngam', cong_suat: 300000 },
+  { csccn_id: 'kd', unit_code: 'saigon-water-cu-chi', cong_suat: 150000 }, { csccn_id: 'hdd', unit_code: 'bwaco-ba-ria', cong_suat: 225000 },
+  { csccn_id: 'x1', unit_code: 'sawaco-can-gio', cong_suat: 24500 }, { csccn_id: 'x2', unit_code: 'sawaco-can-gio', cong_suat: 21500 }, { csccn_id: 'x3', unit_code: 'sawaco-can-gio', cong_suat: 950 },
+  { csccn_id: 'sg1', unit_code: 'sawaco-can-gio', cong_suat: 490 }, { csccn_id: 'sg2', unit_code: 'sawaco-can-gio', cong_suat: 460 }, { csccn_id: 'x4', unit_code: 'sawaco-can-gio', cong_suat: 300 }, { csccn_id: 'x5', unit_code: 'sawaco-can-gio', cong_suat: 200 }];
+const ADJ9 = [{ csccn_id: 'sg1', them_min_cuoi: 1 }, { csccn_id: 'sg2', them_min_cuoi: 1 }];
+const CFG9 = { links: LINKS9, pop: POP9, adjustments: ADJ9 };
+const totalOf = (agg) => Object.keys(agg).reduce((a, k) => a + agg[k].goi_y, 0);
+
+t('unitPopulation: 1 khu vực trọn vẹn, 2 khu vực chia 0,5, 3 khu vực chia 1/3', () => {
+  const r = P.unitPopulation([{ maXa: 1, danSo: 1000 }, { maXa: '00000002', danSo: 600 }, { maXa: 3, danSo: 90 }],
+    [{ ma_xa: '00000001', unit_code: 'a' }, { ma_xa: '00000002', unit_code: 'a' }, { ma_xa: '00000002', unit_code: 'b' }, { ma_xa: '00000003', unit_code: 'a' }, { ma_xa: '00000003', unit_code: 'b' }, { ma_xa: '00000003', unit_code: 'c' }]);
+  assert.strictEqual(r.pop.a, 1000 + 300 + 30); assert.strictEqual(r.pop.b, 300 + 30); assert.strictEqual(r.pop.c, 30); assert.deepStrictEqual(r.thieu, []);
+});
+t('unitPopulation: phường thiếu/không hợp lệ danSo bị bỏ qua và báo; dòng trùng không đếm hai lần; đầu vào rỗng/sai định dạng không ném lỗi', () => {
+  const r = P.unitPopulation([{ maXa: 1, danSo: 100 }, { maXa: 2, danSo: null }, { maXa: 3, danSo: 0 }, { maXa: 4, danSo: 'abc' }, null, { maXa: '', danSo: 5 }],
+    [{ ma_xa: '00000001', unit_code: 'a' }, { ma_xa: '00000001', unit_code: 'a' }, { ma_xa: '00000002', unit_code: 'a' }, { ma_xa: '00000003', unit_code: 'a' }, { ma_xa: '00000004', unit_code: 'a' }, { ma_xa: '00000009', unit_code: 'a' }, { ma_xa: '00000001' }, null]);
+  assert.deepStrictEqual(r.pop, { a: 100 }); assert.deepStrictEqual(r.thieu, ['00000002', '00000003', '00000004', '00000009']);
+  const d = P.unitPopulation([{ maXa: 1, danSo: 100 }], [{ ma_xa: '00000001', unit_code: 'a' }, { ma_xa: '00000001', unit_code: 'a' }, { ma_xa: '00000001', unit_code: 'b' }]);
+  assert.deepStrictEqual(d.pop, { a: 50, b: 50 }, 'dòng trùng không làm lệch tỉ lệ');
+  assert.deepStrictEqual(P.unitPopulation(null, undefined), { pop: {}, thieu: [] }); assert.deepStrictEqual(P.unitPopulation([], []), { pop: {}, thieu: [] });
+});
+t('largestRemainder: luôn bảo toàn tổng, kể cả với nhiều bộ trọng số ngẫu nhiên', () => {
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let i = 0; i < 300; i++) {
+    const total = Math.floor(rnd() * 80), w = {}; for (let j = 0; j < 1 + Math.floor(rnd() * 7); j++) w['k' + j] = 1 + Math.floor(rnd() * 1e6);
+    const r = P.largestRemainder(total, w);
+    assert.strictEqual(Object.values(r).reduce((a, b) => a + b, 0), total); Object.values(r).forEach((v) => assert.ok(Number.isInteger(v) && v >= 0));
+  }
+});
+t('largestRemainder: hòa phần dư thì khóa nhỏ hơn được trước và không phụ thuộc thứ tự khóa', () => {
+  assert.deepStrictEqual(P.largestRemainder(1, { b: 1, a: 1 }), { a: 1, b: 0 });
+  assert.deepStrictEqual(P.largestRemainder(2, { c: 1, b: 1, a: 1 }), { a: 1, b: 1, c: 0 });
+  const x = P.largestRemainder(7, { z: 3, a: 5, m: 2 }), y = P.largestRemainder(7, { m: 2, z: 3, a: 5 });
+  assert.deepStrictEqual(Object.entries(x).sort(), Object.entries(y).sort());
+  assert.deepStrictEqual(P.largestRemainder(0, { a: 1, b: 2 }), { a: 0, b: 0 });
+  assert.deepStrictEqual(P.largestRemainder(2, { a: 3, b: 10, c: 1 }), { a: 1, b: 1, c: 0 }, 'phần dư bằng nhau 3/7: sai số dấu phẩy động không được phá thế hòa');
+});
+t('largestRemainder: bỏ trọng số không hợp lệ; ném lỗi khi total sai hoặc không có trọng số hợp lệ', () => {
+  assert.deepStrictEqual(P.largestRemainder(5, { a: 1, b: 0, c: -1, d: NaN, e: Infinity, f: '3' }), { a: 5 });
+  [-1, 1.5, NaN, Infinity, '3', null, undefined].forEach((v) => assert.throws(() => P.largestRemainder(v, { a: 1 })));
+  assert.throws(() => P.largestRemainder(3, {})); assert.throws(() => P.largestRemainder(3, null)); assert.throws(() => P.largestRemainder(3, { a: 0, b: NaN }));
+});
+t('applyWholesale: ví dụ dân số thật — NMN Thủ Đức 47 mẫu mạng chia 22/6/11/8 và bể giữ ở Thủ Đức', () => {
+  const r = P.applyWholesale([ST9[0]], PL2, CFG9);
+  assert.deepStrictEqual(r.chia[0].chia, { 'sawaco-thu-duc': 22, 'sawaco-ben-thanh': 6, 'sawaco-gia-dinh': 11, 'sawaco-phu-hoa-tan': 8 });
+  assert.strictEqual(r.chia[0].mang, 47);
+  assert.deepStrictEqual([r.agg['sawaco-thu-duc'].be, r.agg['sawaco-thu-duc'].so_co_so, r.agg['sawaco-thu-duc'].goi_y], [1, 1, 1 + 22]);
+  assert.deepStrictEqual([r.agg['sawaco-ben-thanh'].be, r.agg['sawaco-ben-thanh'].so_co_so, r.agg['sawaco-ben-thanh'].goi_y, r.agg['sawaco-ben-thanh'].nhan], [0, 0, 6, 6]);
+});
+t('applyWholesale: đủ 7 cơ sở cấp sỉ đúng 23 giá trị đã đối chiếu với test SQL, tổng mẫu mạng 158', () => {
+  const r = P.applyWholesale(ST9.slice(0, 7), PL2, CFG9), got = {};
+  r.chia.forEach((c) => Object.keys(c.chia).forEach((u) => { got[c.csccn_id + '|' + u] = c.chia[u]; }));
+  const exp = { 'boo|sawaco-thu-duc': 15, 'boo|sawaco-phu-hoa-tan': 6, 'td3|sawaco-thu-duc': 15, 'td3|sawaco-phu-hoa-tan': 6,
+    'th|sawaco-nuoc-ngam': 2, 'th|sawaco-gia-dinh': 3, 'th|sawaco-tan-hoa': 4, 'th|sawaco-trung-an': 5, 'th|sawaco-cho-lon': 7,
+    'th2|sawaco-nuoc-ngam': 2, 'th2|sawaco-gia-dinh': 3, 'th2|sawaco-tan-hoa': 4, 'th2|sawaco-trung-an': 5, 'th2|sawaco-cho-lon': 7,
+    'kd|saigon-water-cu-chi': 2, 'kd|sawaco-gia-dinh': 4, 'kd|sawaco-tan-hoa': 5, 'hdd|bwaco-ba-ria': 8, 'hdd|bwaco-long-dien': 8,
+    'td|sawaco-thu-duc': 22, 'td|sawaco-ben-thanh': 6, 'td|sawaco-gia-dinh': 11, 'td|sawaco-phu-hoa-tan': 8 };
+  assert.deepStrictEqual(got, exp); assert.strictEqual(r.chia.reduce((a, c) => a + c.mang, 0), 158);
+});
+t('applyWholesale: trọng số điều tiết nhân vào dân số (trong_so 2 gấp đôi phần của khu vực đó)', () => {
+  const r = P.applyWholesale([{ csccn_id: 'h', unit_code: 'a', cong_suat: 225000 }], PL2, { links: [{ csccn_id: 'h', unit_code: 'a', trong_so: 1 }, { csccn_id: 'h', unit_code: 'b', trong_so: 2 }], pop: { a: 100, b: 100 } });
+  assert.deepStrictEqual(r.chia[0].chia, { a: 5, b: 11 }); // mạng 16 chia 1:2 -> 5,33 / 10,67
+});
+t('applyWholesale: bảo toàn tổng mẫu so với cách cộng từng cơ sở của SPEC-008 (22 khu vực nhận đủ)', () => {
+  const before = P.aggregateByUnit(ST9, PL2), r = P.applyWholesale(ST9, PL2, { links: LINKS9, pop: POP9 });
+  assert.strictEqual(totalOf(r.agg), totalOf(before)); assert.deepStrictEqual(r.canh_bao, []);
+});
+t('applyWholesale: kết quả bất biến khi xáo trộn thứ tự cơ sở và liên kết', () => {
+  const a = P.applyWholesale(ST9, PL2, CFG9);
+  const b = P.applyWholesale(ST9.slice().reverse(), PL2, { links: LINKS9.slice().reverse(), pop: POP9, adjustments: ADJ9.slice().reverse() });
+  assert.deepStrictEqual(a, b);
+});
+t('applyWholesale: xà lan Cần Giờ cộng +1 Tối thiểu cuối mỗi xà lan, tổng giữ 18', () => {
+  const r = P.applyWholesale(ST9, PL2, CFG9), base = P.aggregateByUnit(ST9, PL2)['sawaco-can-gio'], g = r.agg['sawaco-can-gio'];
+  assert.strictEqual(base.goi_y, 18); assert.strictEqual(g.goi_y, 18); assert.strictEqual(g.cuoi, base.cuoi + 2); assert.strictEqual(g.so_co_so, 7);
+  assert.strictEqual(P.applyWholesale(ST9, PL2, { links: LINKS9, pop: POP9, adjustments: [] }).agg['sawaco-can-gio'].cuoi, base.cuoi);
+});
+t('applyWholesale: cơ sở không có liên kết giữ nguyên như SPEC-008; không có bảng bậc thì giống aggregateByUnit', () => {
+  const only = [ST9[7], ST9[8]];
+  assert.deepStrictEqual(P.applyWholesale(only, PL2, { links: LINKS9, pop: POP9 }).agg['sawaco-can-gio'], Object.assign({ nhan: 0 }, P.aggregateByUnit(only, PL2)['sawaco-can-gio']));
+  assert.deepStrictEqual(P.applyWholesale(ST9, [], CFG9).agg, P.aggregateByUnit(ST9, []));
+  assert.deepStrictEqual(P.applyWholesale(ST9, null, CFG9).agg, P.aggregateByUnit(ST9, null));
+});
+t('applyWholesale: khu vực nhận thiếu dân số/trọng số hỏng bị bỏ và cảnh báo; không còn nơi nhận thì giữ mẫu mạng ở khu vực đặt', () => {
+  const pop = Object.assign({}, POP9); delete pop['sawaco-ben-thanh'];
+  const r = P.applyWholesale([ST9[0]], PL2, { links: LINKS9, pop });
+  assert.deepStrictEqual(Object.keys(r.chia[0].chia).sort(), ['sawaco-gia-dinh', 'sawaco-phu-hoa-tan', 'sawaco-thu-duc']);
+  assert.strictEqual(Object.values(r.chia[0].chia).reduce((a, b) => a + b, 0), 47); assert.ok(r.canh_bao.some((w) => w.includes('sawaco-ben-thanh')));
+  const none = P.applyWholesale([ST9[0]], PL2, { links: [{ csccn_id: 'td', unit_code: 'sawaco-ben-thanh', trong_so: 0 }, { csccn_id: 'td', unit_code: 'zzz', trong_so: 1 }], pop: POP9 });
+  assert.strictEqual(none.agg['sawaco-thu-duc'].goi_y, 48); assert.deepStrictEqual(none.chia, []); assert.ok(none.canh_bao.some((w) => w.includes('giữ mẫu mạng')));
+  assert.strictEqual(totalOf(none.agg), 48);
+});
+t('applyWholesale: đầu vào rỗng/sai định dạng không ném lỗi; cơ sở thiếu bậc không phân bổ', () => {
+  assert.deepStrictEqual(P.applyWholesale([], PL2, null).agg, {}); assert.deepStrictEqual(P.applyWholesale(null, PL2, {}).agg, {});
+  const r = P.applyWholesale([null, { csccn_id: 'a' }, { csccn_id: 'td', unit_code: 'sawaco-thu-duc', cong_suat: null }], PL2, { links: LINKS9, pop: POP9, adjustments: [null, { csccn_id: 'td', them_min_cuoi: 'x' }, { them_min_cuoi: 2 }] });
+  assert.strictEqual(r.agg['sawaco-thu-duc'].thieu_bac, 1); assert.strictEqual(r.agg['sawaco-thu-duc'].goi_y, 0); assert.deepStrictEqual(r.chia, []); assert.strictEqual(Object.keys(r.agg).length, 1);
+});
+t('buildSuggestedQuota: ngoại lệ làm min_dau + min_cuoi vượt tổng thì báo xung_dot (không đổi tổng)', () => {
+  const agg = P.applyWholesale([{ csccn_id: 'sg', unit_code: 'a', cong_suat: 500 }], PL2, { adjustments: [{ csccn_id: 'sg', them_min_cuoi: 1 }] }).agg;
+  const b = P.buildSuggestedQuota([{ unit_code: 'a' }], agg, 'x');
+  assert.deepStrictEqual(b.xung_dot, ['a']); assert.deepStrictEqual([b.rows[0].tong_mau_dinh_muc, b.rows[0].min_dau, b.rows[0].min_cuoi], [2, 1, 2]);
+  assert.deepStrictEqual(P.buildSuggestedQuota([{ unit_code: 'a' }], P.applyWholesale([{ csccn_id: 'sg', unit_code: 'a', cong_suat: 500 }], PL2, {}).agg, 'x').xung_dot, [], 'đúng bằng tổng (1 bể + 1 cuối = 2) chưa phải xung đột');
+  assert.deepStrictEqual(P.buildSuggestedQuota([{ unit_code: 'sawaco-can-gio' }], P.applyWholesale(ST9.slice(7), PL2, CFG9).agg, 'x').rows.length, 1); assert.deepStrictEqual(P.buildSuggestedQuota([{ unit_code: 'sawaco-can-gio' }], P.applyWholesale(ST9.slice(7), PL2, CFG9).agg, 'x').xung_dot, [], 'Cần Giờ thật không xung đột');
+});
+t('buildSuggestedQuota: khu vực chỉ nhận mẫu cấp sỉ vẫn có dòng đề xuất (min_dau 0), không còn khu vực "tự nhập"', () => {
+  const units = Object.keys(POP9).concat(['sawaco-can-gio']).map((u) => ({ unit_code: u })), agg = P.applyWholesale(ST9, PL2, CFG9).agg;
+  const b = P.buildSuggestedQuota(units, agg, 'x'), bt = b.rows.find((r) => r.unit_code === 'sawaco-ben-thanh'), cg = b.rows.find((r) => r.unit_code === 'sawaco-can-gio');
+  assert.deepStrictEqual(b.zero, []); assert.strictEqual(b.rows.length, units.length);
+  assert.deepStrictEqual([bt.tong_mau_dinh_muc, bt.min_dau, bt.min_cuoi, bt.cong_suat_m3_ngay], [6, 0, 0, null]);
+  assert.deepStrictEqual([cg.tong_mau_dinh_muc, cg.min_dau, cg.min_cuoi], [18, 7, 2 + 5]);
+});
+
 console.log('\n' + (fail === 0 ? '✅ TẤT CẢ ĐẠT' : '❌ CÓ LỖI') + ` — ${pass} đạt, ${fail} lỗi`);
 process.exit(fail === 0 ? 0 : 1);
