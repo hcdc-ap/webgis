@@ -520,7 +520,7 @@ t('gộp theo đơn vị: chưa có bảng bậc => goi_y null; cơ sở công s
   assert.deepStrictEqual(g, { so_co_so: 2, tong_cong_suat: 500, goi_y: 2, be: 1, mang: 1, cuoi: 0, thieu_bac: 1 });
 });
 
-// ---------- SPEC-008: Phụ lục II TT 52/2024, bể/mạng/Cuối, định mức đề xuất ----------
+// ---------- SPEC-008: TT 52/2024/BYT, bể/mạng/Cuối, định mức đề xuất ----------
 const PL2 = [
   { nam_ke_hoach: 2026, cong_suat_tu: 0, cong_suat_den: 1000, so_mau_goi_y: 2, so_mau_be: 1, moi_buoc_m3: null, them_moi_buoc: 0, lam_tron: 'xuong', mang_vao_cuoi: true },
   { nam_ke_hoach: 2026, cong_suat_tu: 1000, cong_suat_den: 15000, so_mau_goi_y: 3, so_mau_be: 1, moi_buoc_m3: null, them_moi_buoc: 0, lam_tron: 'xuong', mang_vao_cuoi: false },
