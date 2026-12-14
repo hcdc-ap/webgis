@@ -387,11 +387,11 @@
     quotaYear = ctx.year;
     const q = {}; ctx.quotas.forEach((r) => (q[r.unit_code] = r));
     const sg = {}; if (ctx.sugg && !ctx.quotas.length) ctx.sugg.rows.forEach((r) => (sg[r.unit_code] = r)); // đã lưu định mức thì kế hoạch chỉ dùng định mức lưu: không tô sẵn đề xuất cho khu vực chưa lưu
-    const inp = (u, k, v, auto) => `<input type="number" min="0" data-u="${esc(u)}" data-k="${k}" value="${v === null || v === undefined ? '' : esc(v)}" style="width:62px"${auto ? ' class="plan-suggested" title="Đề xuất tự động, chưa lưu" oninput="this.classList.remove(\'plan-suggested\')"' : ''}>`;
+    const inp = (u, k, v, auto) => `<input type="number" min="0" data-u="${esc(u)}" data-k="${k}" value="${v === null || v === undefined ? '' : esc(v)}" style="width:${k === 'cong_suat_m3_ngay' ? 110 : 62}px"${auto ? ' class="plan-suggested" title="Đề xuất tự động, chưa lưu" oninput="this.classList.remove(\'plan-suggested\')"' : ''}>`;
     const done = ctx.units.filter((u) => q[u.unit_code] && q[u.unit_code].tong_mau_dinh_muc > 0).length;
     const sgN = ctx.sugg ? ctx.sugg.rows.length : 0, sgNote = ctx.quotas.length ? '' : (ctx.csccn && ctx.csccn.err ? ' <b>Không đọc được v_csccn: ' + esc(hint(ctx.csccn.err)) + '</b>' : sgN ? ' <b>' + BANNER + '.</b> Ô tô vàng là đề xuất, bấm “Lưu định mức” để lưu.' : ' Chưa có đề xuất tự động (bảng bậc trống hoặc không có cơ sở).')
       + (ctx.sugg && ctx.sugg.unmatched.length ? ' ' + ctx.sugg.unmatched.length + ' cơ sở chưa tính vì không ghép được khu vực/tọa độ lỗi (' + ctx.sugg.unmatched.reduce((a, m) => a + (PlannerCore.facilityQuota(m.cong_suat, ctx.tiers) || { tong: 0 }).tong, 0) + ' mẫu).' : '');
-    $('plan-quota-status').innerHTML = (done === ctx.units.length ? 'Đã nhập đủ ' + done + '/' + ctx.units.length + ' đơn vị (năm ' + ctx.year + ').' : '<b>Đã nhập ' + done + '/' + ctx.units.length + ' đơn vị</b> (năm ' + ctx.year + '). Đơn vị chưa nhập sẽ không có điểm đề xuất.') + sgNote;
+    $('plan-quota-status').innerHTML = (done === ctx.units.length ? 'Đã nhập đủ ' + done + '/' + ctx.units.length + ' khu vực (năm ' + ctx.year + ').' : '<b>Đã nhập ' + done + '/' + ctx.units.length + ' khu vực</b> (năm ' + ctx.year + ').') + sgNote;
     const sel = $('plan-st-unit');
     if (sel) sel.innerHTML = '<option value="">Chọn đơn vị để chèn mã…</option>' + ctx.units.map((u) => `<option value="${esc(u.unit_code)}">${esc(u.ten_don_vi)} (${esc(u.unit_code)})</option>`).join('');
     const agg = quotaAgg();
@@ -428,7 +428,7 @@
     const box = $('plan-tiers'); if (!box) return;
     const cell = (i, k, v, w, type) => `<td><input type="${type || 'number'}" min="0" data-ti="${i}" data-tk="${k}" value="${v === null || v === undefined ? '' : esc(v)}" style="width:${w}px" onchange="planTierEdit(${i},'${k}',this.value)"></td>`;
     const from = ctx.tiers.length ? ctx.tiers[0].nam_ke_hoach : null;
-    const tsel = (i, v) => `<td><select onchange="planTierEdit(${i},'lt',this.value)"><option value="xuong"${v === 'len' ? '' : ' selected'}>xuống</option><option value="len"${v === 'len' ? ' selected' : ''}>lên</option></select></td>`;
+    const tsel = (i, v) => `<td><select style="min-width:90px" onchange="planTierEdit(${i},'lt',this.value)"><option value="xuong"${v === 'len' ? '' : ' selected'}>xuống</option><option value="len"${v === 'len' ? ' selected' : ''}>lên</option></select></td>`;
     const tchk = (i, v) => `<td><input type="checkbox" ${v ? 'checked' : ''} onchange="planTierEdit(${i},'cuoi',this.checked)"></td>`;
     box.innerHTML = '<div class="plan-hint">' + (from ? 'Đang áp dụng bộ bậc hiệu lực từ năm <b>' + esc(from) + '</b>. Lưu sẽ tạo/ghi đè bộ bậc hiệu lực từ năm <b>' + esc(ctx.year) + '</b> (các năm sau dùng bộ này cho đến khi có bộ mới).' : 'Chưa có bộ bậc nào hiệu lực cho năm ' + esc(ctx.year) + '.') + '</div><table><tr><th>Công suất từ (m³/ngày, tính cả mốc)</th><th>Đến (m³/ngày, không tính mốc; trống = không giới hạn)</th><th>Tổng mẫu mỗi cơ sở</th><th>Trong đó mẫu bể (Đầu)</th><th>Thêm mẫu mạng mỗi bước</th><th>Bước (m³/ngày)</th><th>Làm tròn bước</th><th>Mạng vào “Cuối”</th><th>Điều khoản</th><th></th></tr>' +
       (tierRows.length ? tierRows.map((r, i) => `<tr>${cell(i, 'tu', r.tu, 90)}${cell(i, 'den', r.den, 90)}${cell(i, 'n', r.n, 60)}${cell(i, 'be', r.be, 55)}${cell(i, 'them', r.them, 55)}${cell(i, 'buoc', r.buoc, 80)}${tsel(i, r.lt)}${tchk(i, r.cuoi)}${cell(i, 'nguon', r.nguon, 200, 'text')}<td><button class="btn-secondary" style="margin:0;padding:2px 8px" onclick="planTierDel(${i})">Xóa</button></td></tr>`).join('')
@@ -500,7 +500,7 @@
       '<div style="margin:4px 0">Bỏ chọn nhanh trạm dưới <input id="plan-csccn-min" type="number" min="0" value="1000" style="width:80px"> m³/ngày ' +
       '<button class="btn-secondary" style="margin:0;padding:2px 10px" onclick="csccnDeselectSmall()">Bỏ chọn</button> ' +
       '<button class="btn-secondary" style="margin:0 0 0 8px;padding:2px 10px" onclick="saveCsccnStations()">Lưu trạm đã chọn</button></div>' +
-      '<div style="max-height:260px;overflow:auto"><table><tr><th></th><th>Cơ sở</th><th>Công suất (m³/ngày)</th><th>Phường</th><th>Khớp</th><th>Đơn vị cấp nước</th></tr>' +
+      '<div style="max-height:260px;overflow:auto"><table class="plan-prev"><tr><th></th><th>Cơ sở</th><th>Công suất (m³/ngày)</th><th>Phường</th><th>Khớp</th><th>Khu vực cấp nước</th></tr>' +
       cs.map((x, i) => `<tr><td><input type="checkbox" ${x.sel ? 'checked' : ''} ${x.hop_le ? '' : 'disabled'} onchange="csccnSel(${i},this.checked)"></td><td>${esc(x.ten)}${x.da_nap ? ' <i>(đã nạp)</i>' : ''}${x.hop_le ? '' : ' <b>(tọa độ lỗi)</b>'}</td><td>${x.cong_suat === null ? '—' : esc(x.cong_suat)}</td><td>${esc(x.phuong)}</td><td>${TT[x.trang_thai]}</td><td><select onchange="csccnUnit(${i},this.value)">${opts(x.unit)}</select></td></tr>`).join('') + '</table></div>';
   }
   window.csccnSel = function (i, v) { if (cs[i]) cs[i].sel = !!v; };

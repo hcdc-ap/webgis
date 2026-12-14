@@ -2455,4 +2455,6 @@
       .plan-hint { font-size: 12.5px; color: #475569; margin: 6px 0; line-height: 1.5; }
       .plan-hint code { background: #f1f5f9; padding: 1px 4px; border-radius: 4px; word-break: break-all; }
       #plan-st-unit { max-width: 100%; margin: 4px 0; }
-      .plan-suggested { background: #fef9c3; }
+      .plan-suggested { background: #fef9c3; border: 1px solid #eab308; }
+      .plan-prev th { background: #f1f5f9; padding: 6px 8px; box-shadow: 0 1px 0 #cbd5e1; }
+      .plan-prev td { padding: 4px 8px; }
