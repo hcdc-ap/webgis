@@ -12,8 +12,8 @@ const appSrc = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const wpBlock = appSrc.slice(appSrc.indexOf('const WATER_PARAMS = ['), appSrc.indexOf('\n        ];', appSrc.indexOf('const WATER_PARAMS = [')));
 const waterKeys = [...wpBlock.matchAll(/key:\s*'([^']+)'/g)].map((m) => m[1]);
 const viewCols = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'view_report_results_columns.json'), 'utf8'));
-// 9 khóa WATER_PARAMS bắt đầu bằng chữ số không trùng cột view (view dùng tiền tố t_): trước SPEC-010 các khóa này đã đọc ra undefined. Ghi nhận, KHÔNG sửa trong spec này.
-const KNOWN_MISMATCH = ['1_1_1_tricloroetan', '1_2_dicloroetan', '1_2_dicloroeten', '1_2_diclorobenzen', '1_2_dibromo_3_cloropropan', '1_2_dicloropropan', '1_3_dichloropropen', '2_4_d', '2_4_db'];
+// SPEC-011: key của WATER_PARAMS đã là tên cột thật (t_...), không còn khóa lệch.
+const KNOWN_MISMATCH = [];
 
 (async () => {
   await t('buildReportSelect: có đủ khóa WATER_PARAMS hợp lệ (đọc từ app.js) và đủ cột cố định', () => {

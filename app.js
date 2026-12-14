@@ -151,9 +151,9 @@
           { name: 'Xyanua', key: 'xyanua' },
 
           // ================= HÓA CHẤT HỮU CƠ BAY HƠI =================
-          { name: '1,1,1-Tricloroetan', key: '1_1_1_tricloroetan' },
-          { name: '1,2-Dicloroetan', key: '1_2_dicloroetan' },
-          { name: '1,2-Dicloroeten', key: '1_2_dicloroeten' },
+          { name: '1,1,1-Tricloroetan', key: 't_1_1_1_tricloroetan' },
+          { name: '1,2-Dicloroetan', key: 't_1_2_dicloroetan' },
+          { name: '1,2-Dicloroeten', key: 't_1_2_dicloroeten' },
           { name: 'Cacbontetraclorua', key: 'cacbontetraclorua' },
           { name: 'Diclorometan', key: 'diclorometan' },
           { name: 'Tetracloroeten', key: 'tetracloroeten' },
@@ -171,7 +171,7 @@
           { name: 'Pentachlorophenol', key: 'pentachlorophenol' },
 
           // ================= CLOROBENZEN =================
-          { name: '1,2-Diclorobenzen', key: '1_2_diclorobenzen' },
+          { name: '1,2-Diclorobenzen', key: 't_1_2_diclorobenzen' },
           { name: 'Monoclorobenzen', key: 'monoclorobenzen' },
           { name: 'Triclorobenzen', key: 'triclorobenzen' },
 
@@ -181,14 +181,14 @@
           { name: 'Hexacloro butadien', key: 'hexacloro_butadien' },
           {
             name: '1,2-Dibromo-3-cloropropan',
-            key: '1_2_dibromo_3_cloropropan',
+            key: 't_1_2_dibromo_3_cloropropan',
           },
-          { name: '1,2-Dicloropropan', key: '1_2_dicloropropan' },
-          { name: '1,3-Dichloropropen', key: '1_3_dichloropropen' },
+          { name: '1,2-Dicloropropan', key: 't_1_2_dicloropropan' },
+          { name: '1,3-Dichloropropen', key: 't_1_3_dichloropropen' },
 
           // ================= THUỐC BVTV =================
-          { name: '2,4-D', key: '2_4_d' },
-          { name: '2,4-DB', key: '2_4_db' },
+          { name: '2,4-D', key: 't_2_4_d' },
+          { name: '2,4-DB', key: 't_2_4_db' },
           { name: 'Alachlor', key: 'alachlor' },
           { name: 'Aldicarb', key: 'aldicarb' },
           { name: 'Atrazine', key: 'atrazine' },
@@ -211,6 +211,7 @@
           { name: 'Propanil', key: 'propanil' },
           { name: 'Simazine', key: 'simazine' },
           { name: 'Trifuralin', key: 'trifuralin' },
+          { name: '2,4,6-Triclorophenol', key: 't_2_4_6_triclorophenol' }, // SPEC-011: key = tên cột của view = threshold_configs.param_code
 
           // ================= PHỤ PHẨM KHỬ TRÙNG =================
           { name: 'Bromat', key: 'bromat' },
