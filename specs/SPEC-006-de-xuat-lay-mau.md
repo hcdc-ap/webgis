@@ -1,4 +1,4 @@
-# SPEC-006 — Đề xuất và đánh giá vị trí lấy mẫu theo bộ tiêu chí (Module 6)
+# SPEC-006 — Đề xuất và đánh giá vị trí lấy mẫu theo Bộ tiêu chí (Module 6)
 
 | Mục | Giá trị |
 |---|---|
