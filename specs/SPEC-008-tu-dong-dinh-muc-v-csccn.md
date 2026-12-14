@@ -1,4 +1,4 @@
-# SPEC-008 — Tự động đề xuất định mức theo Phụ lục II TT 52/2024/TT-BYT từ `v_csccn`
+# SPEC-008 — Tự động đề xuất định mức theo TT 52/2024/TT-BYT từ `v_csccn`
 
 | Mục | Giá trị |
 |---|---|
