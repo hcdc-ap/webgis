@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | **Đã triển khai (2026-12-14), chờ commit** (migration đã áp DB thật; chưa kiểm bằng admin thật trên trình duyệt) |
+| Trạng thái | **Đã triển khai (2026-12-14)** (migration đã áp DB thật; chưa kiểm bằng admin thật trên trình duyệt: chuyển giao) |
 | Ngày lập / cập nhật | 2026-12-14 |
 | Người đề xuất | Chủ đề tài (yêu cầu), AI Agent (soạn) |
 | Người duyệt | Chủ đề tài, 2026-12-14. Chốt: (1) seed đúng 23 dòng liên kết kèm ghi chú nguồn; (2) xà lan tính theo từng xà lan (+1 `min_cuoi` mỗi xà lan, Cần Giờ giữ tổng 18, `min_cuoi` +2); (3) chỉ `authenticated` đọc, chỉ admin ghi, `anon` không có quyền |
@@ -155,7 +155,7 @@ Mỗi lỗi sửa kèm test hồi quy; kiểm tra test **fail** khi gỡ bản s
 - [ ] Mục 11 đã điền
 
 ## 11. Trạng thái triển khai (điền sau khi làm)
-- Commit: —
+- Commit: đã vào lịch sử git (xem `git log`).
 - Kết quả kiểm thử: —
 - Số đo hiệu năng: —
 - Tiến độ 2026-12-14: đã viết `sql/wholesale_links_20261214.sql`, `test/sql/wholesale_links_test.sql`, `test/sql/run_wholesale_links_test.sh`; test `ROLLBACK` 42/42 (seed 23 + 2 dòng, 7 cơ sở đúng số khu vực nhận, bảo toàn tổng mẫu 158 và đúng 23 giá trị phân bổ kỳ vọng, `anon`/thường/admin, ràng buộc NaN/Infinity/ghi chú trống, áp migration hai lần không ghi đè dòng admin đã sửa); phá thử 7 chỗ đều bị bắt. **Chưa áp DB thật.** Lõi `planner-core.js` và `plan-ui.js` chưa làm.

@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | **Đã duyệt (2026-12-14), đã viết mã; chờ phép áp migration thật** (migration chưa áp DB thật) |
+| Trạng thái | **Đã triển khai (mã, test, review)**; chuyển giao: migration seed `sql/capacity_tiers_seed_20261214.sql` **chưa áp DB thật**, chờ chủ đề tài cho phép |
 | Ngày lập / cập nhật | 2026-12-14 |
 | Người đề xuất | Claude, theo yêu cầu của chủ đề tài |
 | Người duyệt | Chủ đề tài, 2026-12-14. Chốt: (1) giữ `floor` cho bậc ≥ 30.000, không ép số khớp 449 (chênh 12 mẫu do cơ cấu cơ sở trong `v_csccn` khác Phụ lục II); (2) bảng định mức luôn hiện đủ 22 khu vực, 4 khu vực không có cơ sở hiện "0 trạm nguồn (vùng phân phối)" để admin tự nhập mẫu mạng; cột gợi ý tách số mẫu bể (Đầu) và hộ dân (mạng); (3) triển khai tuần tự migration → lõi → giao diện + review chéo |
@@ -147,7 +147,7 @@ Mỗi lỗi sửa kèm test hồi quy và kiểm chứng "tắt bản sửa thì
 
 ## 11. Trạng thái triển khai (điền sau khi làm)
 - Migration thật: **chưa áp** (`sql/capacity_tiers_seed_20261214.sql`); chờ chủ đề tài cho phép.
-- Commit: —
+- Commit: đã vào lịch sử git (xem `git log`).
 - Kết quả kiểm thử (2026-12-14): lõi `planner_core_test.js` 74/74; giao diện `plan_ui_smoke_test.js` 38/38; SQL `ROLLBACK` seed 15/15 và SPEC-007 21/21; nhóm 1 ở `CLAUDE.md` mục 5 đều exit 0. Kiểm chứng tắt thử bản sửa: các biến đổi chủ chốt của lõi và giao diện đều bị test bắt (sau khi bổ sung các ca bị lọt); test SQL bắt được lỗi bỏ điều kiện seed.
 - Review chéo: vòng 1 (Codex + agy): Codex 8 điểm, agy OK, sửa cả 8 (migration vỡ với bậc tổng 0, seed làm bộ bậc chồng lấn, giữ ô đề xuất cũ khi đổi bậc, đề xuất tô cho khu vực không được chạy, tổng mẫu thiếu vẫn điền, chạy đề xuất trên bậc cũ khi chưa áp migration, bằng chứng thiếu cờ, danh sách cơ sở chưa tính). Vòng 2 (Codex): 6 điểm, sửa 5 (ô trống cũ ghi đè đề xuất, chụp định mức và bộ bậc cùng lúc, nguồn điều khoản lấy từ bộ bậc, README, mục quay lui đủ 5 cột); 1 điểm lưu bảng bậc không nguyên tử giữ như giới hạn đã biết.
 - Lỗi thật tìm thấy khi viết test: bộ bậc đã lưu có bậc cuối `cong_suat_den = null` làm "Lưu bảng bậc" báo lỗi (giá trị `null` bị đọc thành chữ "null"); đã sửa và có test hồi quy.

@@ -2795,7 +2795,7 @@ async function executeImport() {
                 }">${fail || '-'}</td>
                 <td class="text-center">
                     <span class="badge ${
-                      rate < 100 ? 'bg-danger' : 'bg-success'
+                      fail > 0 ? 'bg-danger' : 'bg-success'
                     } shadow-sm">${rate}%</span>
                 </td>
             </tr>`;

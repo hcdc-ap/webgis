@@ -55,6 +55,7 @@ node test/idw_core_test.js && node test/kriging_core_test.js && node test/pipeli
 node test/delphi_import_core_test.js && node test/appscript_convert_test.js && node test/tab1_fail_count_test.js
 node test/planner_core_test.js && node test/plan_ui_smoke_test.js      # Supabase giả, không gọi mạng
 node test/init_core_test.js                                                # SPEC-010: tải song song, cột select, cache (không cần DB)
+node test/water_params_test.js                                             # SPEC-011: WATER_PARAMS khớp 99 mã ngưỡng, huy hiệu tỷ lệ đạt
 diff stats_core.py stats_service/stats_core.py                          # phải không có khác biệt
 ```
 

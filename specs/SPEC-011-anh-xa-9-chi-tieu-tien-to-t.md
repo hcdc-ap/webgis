@@ -130,7 +130,7 @@ Lưu ý đã biết: `renderDetailTable` nằm trong `app.js` (không có test �
 - Review chéo (Codex): 1 phát hiện [THẤP], `app.js:2798` huy hiệu tỷ lệ đạt tô xanh khi làm tròn thành 100,0% dù có mẫu không đạt. Đúng, nhưng là hành vi có sẵn với mọi chỉ tiêu, ngoài phạm vi: để lại.
 - Kiểm chứng trên GitHub Pages (admin, chỉ đọc, bản `4036699`): bảng "Chỉ tiêu chi tiết" có 99 dòng; 10 chỉ tiêu `t_...` có số mẫu đo 1297, 1297, 1297, 1298, 1297, 1297, 1297, 1297, 1297 và 1307 (thứ tự 9 chỉ tiêu lệch rồi 2,4,6-TCP), bằng số đếm không null trên DB; đều đạt hết, không có mẫu không đạt. Kiểm bằng cách gọi `renderDetailTable` với `allData` và `threshold_configs` thật trên trang, chưa bấm tay qua tab giao diện.
 - Theo yêu cầu sau duyệt: chuyển `2,4,6-Triclorophenol` sang nhóm Phenol (ngay sau Pentachlorophenol); test cập nhật theo.
-- Việc còn mở / nợ kỹ thuật: huy hiệu tỷ lệ đạt tô xanh khi làm tròn thành 100,0% dù có mẫu không đạt (có sẵn với mọi chỉ tiêu, ngoài phạm vi).
+- Việc còn mở / nợ kỹ thuật: không còn. Đã sửa 2026-12-15: huy hiệu tỷ lệ đạt chỉ xanh khi không có mẫu không đạt (`fail > 0` thì đỏ, kể cả khi làm tròn 100,0%), có test hồi quy trong `water_params_test.js`.
 
 ## 12. Duyệt
 Đã duyệt. Người dùng ghi "duyệt SPEC-011" (ngày, phạm vi; kèm trả lời các câu ⚠ 1 đến 5 nếu muốn đổi mặc định). Thay đổi phạm vi sau duyệt phải cập nhật spec và xin duyệt lại.

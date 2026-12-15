@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | **Đã triển khai, chờ commit** (migration đã áp DB thật 2026-12-13; lõi + giao diện + test xong) |
+| Trạng thái | **Đã triển khai** (migration đã áp DB thật 2026-12-13; lõi + giao diện + test xong; đã vào lịch sử git; việc còn mở ở mục 11) |
 | Ngày lập / cập nhật | 2026-12-13 |
 | Người đề xuất | Claude, theo yêu cầu của chủ đề tài |
 | Người duyệt | Chủ đề tài, 2026-12-13. Chốt mục 9: (2) áp bậc theo từng cơ sở rồi cộng theo đơn vị, bảng định mức hiển thị thêm tổng công suất và số cơ sở đã nạp của từng đơn vị; (6) giữ cả 89 cơ sở ở xem trước, không lọc cứng, thêm nút bỏ chọn nhanh trạm < 1.000 m³/ngày; (4) 3 cơ sở Bình Cơ, Phú Gíáo, Dầu Tiếng thuộc Bình Dương (ngoài 168 phường): bỏ tick sẵn, admin chọn đơn vị hoặc bỏ qua |
@@ -139,7 +139,7 @@ Test hồi quy: kiểm tra test **fail** khi gỡ bản sửa. Review chéo: có
 ## 11. Trạng thái triển khai (điền sau khi làm)
 - Bước 1 (2026-12-13): `sql/station_source_20261214.sql` + `test/sql/station_source_test.sql` + `run_station_source_test.sh`; chạy `ROLLBACK` trên Supabase thật: 21/21 đạt (gồm admin đọc `hcm_ward_stats` 168 dòng, `v_csccn` 89 dòng, `ward_water_unit` 192 dòng); chưa áp migration thật.
 - Migration thật: `sql/station_source_20261214.sql` đã áp (2026-12-13): 2 cột mới, chỉ mục duy nhất `water_source_stations_csccn_uq`, bảng `sampling_capacity_tiers` (RLS bật, 2 chính sách); `water_source_stations` và `sampling_capacity_tiers` vẫn 0 dòng.
-- Commit: —
+- Commit: đã vào lịch sử git cùng đợt Module 6 (xem `git log`).
 - Kết quả kiểm thử: lõi `planner_core_test.js` 64/64 (thêm 10 ca); giao diện `plan_ui_smoke_test.js` 30/30 (thêm 11 ca); SQL `ROLLBACK` 21/21; toàn bộ nhóm 1 ở `CLAUDE.md` mục 5 exit 0. Kiểm chứng tắt thử bản sửa: lõi 14 biến đổi đều bị test bắt; giao diện 16 biến đổi đều bị bắt sau khi bổ sung ca.
 - Review chéo: vòng 1 (Codex + agy): Codex 8 phát hiện, agy OK; sửa 6 (giữ ô định mức đang nhập, giữ bản nháp bảng bậc, không điền gợi ý khi thiếu bậc, không chặn cả Module 6 khi chưa áp migration, cho xóa hết bậc, script test SQL trả mã lỗi đúng) và test SQL cô lập theo năm 2090. Vòng 2 (Codex): sửa thêm 3 (không chép ô định mức sang năm khác, lỗi mạng khi đọc bảng bậc không bị coi là rỗng, không ghi đè chỉnh sửa trong lúc chờ lưu).
 - Khác biệt so với spec: chỉ mục duy nhất không một phần (đã ghi ở 4.1); không có nút riêng "Điền công suất" mà gộp vào nút "Điền sẵn từ trạm đã nạp và bảng bậc"; ô điền sẵn chỉ điền ô đang trống.

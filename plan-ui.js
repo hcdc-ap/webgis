@@ -51,6 +51,9 @@
 
   // ---------- nạp ngữ cảnh ----------
   async function one(q) { const { data, error } = await q; if (error) throw error; return data || []; }
+  // Lỗi mạng thoáng qua (không có mã HTTP/PostgREST): thử lại đúng 1 lần sau 500 ms. 400/401/403 và lỗi có mã thì ném ngay.
+  const isTransient = (e) => !!e && !/^(400|401|403)$/.test(String(e.status || '')) && !/^(PGRST|\d)/.test(String(e.code || '')) && (e instanceof TypeError || /Failed to fetch|ERR_NETWORK|NetworkError|Load failed/i.test(e.message || ''));
+  async function retryNet(fn) { try { return await fn(); } catch (e) { if (!isTransient(e)) throw e; await new Promise((r) => setTimeout(r, 500)); return fn(); } }
 
   let loadSeq = 0;
   // SPEC-010: cache danh mục trong bộ nhớ trang (không localStorage), hết hạn sau 30 phút; quota/analysis_runs KHÔNG cache.
@@ -58,18 +61,18 @@
   const catalog = InitCore.createCache(CATALOG_TTL_MS);
   const clone = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
   window.planCatalogCache = catalog; // chỉ để kiểm thử/chẩn đoán (xem test/plan_ui_smoke_test.js)
-  const cg = (key, loader) => catalog.getOrLoad(key, loader).then(clone); // trả bản sao: mã phía sau được phép sửa mà không làm bẩn cache
+  const cg = (key, loader) => catalog.getOrLoad(key, () => retryNet(loader)).then(clone); // trả bản sao: mã phía sau được phép sửa mà không làm bẩn cache
   // Lấy một nhánh JSON của analysis_runs mới nhất theo tiền tố mô tả; chỉ tải đúng nhánh cần (không tải cả ket_qua_kiem_dinh).
   // Cú pháp đường dẫn bị máy chủ từ chối thì rơi về cách cũ (tải nguyên cột) để không mất chức năng.
   async function latestRunValue(prefix, alias, path, legacyPick) {
     const base = () => supabaseClient.from('analysis_runs');
     try {
-      const rows = await one(base().select('run_time, ' + alias + ':ket_qua_kiem_dinh->' + path).like('mo_ta', prefix + '%').order('run_time', { ascending: false }).limit(1));
+      const rows = await retryNet(() => one(base().select('run_time, ' + alias + ':ket_qua_kiem_dinh->' + path).like('mo_ta', prefix + '%').order('run_time', { ascending: false }).limit(1)));
       return rows[0] ? rows[0][alias] : null;
     } catch (e) {
       if (!/PGRST100|parse|syntax|unexpected/i.test((e && (e.code + ' ' + e.message)) || '')) throw e;
       console.warn('analysis_runs: đường dẫn JSON bị từ chối, dùng cách tải cũ', e.message);
-      const rows = await one(base().select('ket_qua_kiem_dinh, run_time').like('mo_ta', prefix + '%').order('run_time', { ascending: false }).limit(1));
+      const rows = await retryNet(() => one(base().select('ket_qua_kiem_dinh, run_time').like('mo_ta', prefix + '%').order('run_time', { ascending: false }).limit(1)));
       return rows[0] ? legacyPick(rows[0].ket_qua_kiem_dinh) : null;
     }
   }
@@ -80,11 +83,11 @@
     if (ctx && ctx.year === Y && !force) return ctx;
     const seq = ++loadSeq; let tiersMissing = false;
     status('⏳ Đang tải trọng số, thuộc tính và cấu hình…');
-    const [weightRows, units, wu, quotas, stations, versions, tierRows0, csccn, wholesale, baseRows, normFromRun, yv] = await Promise.all([
+    let loaded; try { loaded = await Promise.all([
       cg('criteria_weights', () => one(supabaseClient.from('criteria_weights').select('*'))),
       cg('water_units', () => one(supabaseClient.from('water_units').select('*').order('unit_code'))),
       cg('ward_water_unit', () => one(supabaseClient.from('ward_water_unit').select('*'))),
-      one(supabaseClient.from('sampling_quota_config').select('*').eq('nam_ke_hoach', Y)), // theo năm, admin sửa trong modal: không cache
+      retryNet(() => one(supabaseClient.from('sampling_quota_config').select('*').eq('nam_ke_hoach', Y))), // theo năm, admin sửa trong modal: không cache
       cg('water_source_stations', () => one(supabaseClient.from('water_source_stations').select('*'))),
       cg('point_attribute_versions', () => fetchAllRows('point_attribute_versions', '*', (q) => q.order('point_code').order('valid_year'))),
       cg('tiers:' + Y, () => one(supabaseClient.from('sampling_capacity_tiers').select('*').lte('nam_ke_hoach', Y))).catch((e) => { if (!/does not exist|Could not find the table/i.test(e.message || '')) throw e; tiersMissing = true; return []; }), // chỉ bỏ qua khi CHƯA áp station_source_20261214.sql; lỗi khác phải dừng để không coi bảng bậc là rỗng
@@ -97,7 +100,8 @@
       cg('point_attributes', () => fetchAllRows('point_attributes', '*', (q) => q.order('point_code'))),
       latestRunValue('Module 3', 'normalization_params', 'normalization_params', (r) => r && r.normalization_params), // không cache
       latestRunValue('Module 4', 'youden_threshold', 'roc_auc->youden->threshold', (r) => (r && r.roc_auc && r.roc_auc.youden ? r.roc_auc.youden.threshold : null)),
-    ]);
+    ]); } catch (e) { if (seq !== loadSeq) throw stale(); throw e; } // lượt cũ lỗi (kể cả sau thử lại) không được ghi đè trạng thái của lượt mới
+    const [weightRows, units, wu, quotas, stations, versions, tierRows0, csccn, wholesale, baseRows, normFromRun, yv] = loaded;
     const tiers = PlannerCore.selectTiersForYear(tierRows0, Y);
     const tiersLegacy = tiers.some((t) => !('so_mau_be' in t) || !('mang_vao_cuoi' in t)); // chưa áp capacity_tiers_seed_20261214.sql
     if (seq !== loadSeq) throw stale();

@@ -35,7 +35,7 @@ const tables = {
   water_reports: [], v_csccn: [], hcm_ward_stats: [], sampling_capacity_tiers: [],
   analysis_runs: [{ run_time: 'x', ket_qua_kiem_dinh: { normalization_params: { KN03: { min: 0, max: 40, n: 24 } }, roc_auc: { youden: { threshold: 0.4 } } } }],
 };
-const calls = [], failTables = {}, selects = [], hold = {};
+const calls = [], failTables = {}, failOnce = {}, selects = [], hold = {};
 function query(table) {
   const q = { _t: table };
   ['eq', 'like', 'order', 'limit', 'gte', 'lte', 'not'].forEach((m) => (q[m] = () => q));
@@ -46,6 +46,7 @@ function query(table) {
   q.delete = () => { calls.push(['delete', table]); return q; };
   q.then = (ok) => {
     if (hold[table] && !q._released) return hold[table].then(() => { q._released = true; return q.then(ok); }); // giữ truy vấn đến khi test nhả
+    if (failOnce[table]) { const e = failOnce[table]; delete failOnce[table]; return ok({ data: null, error: e }); }
     if (failTables[table]) return ok({ data: null, error: new Error(failTables[table]) });
     let rows = tables[table] || [];
     const m = table === 'analysis_runs' && /(\w+):ket_qua_kiem_dinh->([\w>-]+)/.exec(q._sel || ''); // giả lập đường dẫn JSON của PostgREST
@@ -66,7 +67,7 @@ const supabaseClient = {
 };
 const noop = () => ({ addTo: () => noop(), bindPopup: () => noop(), setView: () => noop(), removeLayer() {}, invalidateSize() {}, fitBounds() {}, getLayers: () => [], getBounds: () => ({ isValid: () => false }) });
 const L = { map: noop, tileLayer: noop, layerGroup: noop, circleMarker: noop, featureGroup: noop };
-async function fetchAllRows(t, s, f) { selects.push([t, s]); if (failTables[t]) throw new Error(failTables[t]); const q = query(t); if (typeof f === 'function') f(q); const { data } = await new Promise((r) => q.range(0, 999).then(r)); return data; }
+async function fetchAllRows(t, s, f) { selects.push([t, s]); if (failOnce[t]) { const e = failOnce[t]; delete failOnce[t]; throw e; } if (failTables[t]) throw new Error(failTables[t]); const q = query(t); if (typeof f === 'function') f(q); const { data } = await new Promise((r) => q.range(0, 999).then(r)); return data; }
 
 const sandbox = {
   document, supabaseClient, L, ScoringCore, PlannerCore, InitCore: require('../init-core.js'), fetchAllRows, console,
@@ -565,6 +566,27 @@ const PL2 = [
     failTables.v_csccn = 'v_csccn hỏng'; W.planCatalogCache.clear(); await W.openPlanModalCached();
     assert.ok(el('plan-status').innerHTML.includes('Đã tải'), 'lỗi nhánh gợi ý không chặn cả module: ' + el('plan-status').innerHTML);
     delete failTables.v_csccn;
+  });
+  await t('Tự thử lại 1 lần với lỗi mạng thoáng qua; lỗi 400/401/403 không thử lại; lỗi không vào cache', async () => {
+    const netErr = () => Object.assign(new TypeError('Failed to fetch'), {});
+    for (const tb of ['water_units', 'sampling_quota_config', 'point_attributes']) { // cache + không cache + phân trang
+      W.planCatalogCache.clear(); selects.length = 0; failOnce[tb] = netErr();
+      await W.openPlanModalCached();
+      assert.ok(el('plan-status').innerHTML.includes('Đã tải'), tb + ': lỗi mạng lần 1 phải được thử lại: ' + el('plan-status').innerHTML);
+      assert.strictEqual(selects.filter((x) => x[0] === tb).length, 2, tb + ': đúng 2 lần gọi (1 lỗi + 1 thử lại)');
+    }
+    for (const extra of [{ status: 400 }, { status: 401 }, { status: 403 }, { code: 'PGRST301' }]) { // thông báo giống lỗi mạng nhưng có mã HTTP/PostgREST => KHÔNG thử lại
+      W.planCatalogCache.clear(); selects.length = 0; failOnce.water_units = Object.assign(new Error('Failed to fetch'), extra);
+      await W.openPlanModalCached();
+      assert.ok(/ic-no/.test(el('plan-status').innerHTML), JSON.stringify(extra) + ' phải báo lỗi');
+      assert.strictEqual(selects.filter((x) => x[0] === 'water_units').length, 1, JSON.stringify(extra) + ' không được thử lại');
+    }
+    W.planCatalogCache.clear(); selects.length = 0; failOnce.water_units = netErr(); failTables.water_units = 'Failed to fetch';
+    await W.openPlanModalCached();
+    assert.strictEqual(selects.filter((x) => x[0] === 'water_units').length, 2, 'chỉ thử lại đúng 1 lần');
+    assert.ok(/ic-no/.test(el('plan-status').innerHTML)); delete failTables.water_units;
+    selects.length = 0; await W.openPlanModalCached();
+    assert.ok(selects.some((x) => x[0] === 'water_units'), 'lần sau phải gọi lại DB, không dính lỗi cũ');
   });
   await t('SPEC-010: analysis_runs trống (chưa có lần chạy Module 3/4) vẫn chạy: chuẩn hóa tính lại, Youden null', async () => {
     const keep = tables.analysis_runs; tables.analysis_runs = [];

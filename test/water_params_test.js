@@ -65,6 +65,16 @@ t('renderDetailTable: khóa cũ không tiền tố không còn được đọc (
   sb.renderDetailTable([{ '2_4_d': 5 }], new Map());
   assert.ok(!sb.tbodyHtml.includes('2,4-D'), 'chỉ cột thật t_2_4_d mới được tính');
 });
+t('renderDetailTable: tỷ lệ làm tròn 100,0% nhưng còn mẫu không đạt thì huy hiệu KHÔNG xanh; không có mẫu không đạt thì xanh', () => {
+  const thr = new Map([['t_2_4_d', { param_code: 't_2_4_d', limit_min: null, limit_max: '10' }]]);
+  const rep = (n, bad) => Array.from({ length: n }, (_, i) => ({ t_2_4_d: i < bad ? 50 : 1 }));
+  sb.renderDetailTable(rep(5000, 1), thr);
+  let row = sb.tbodyHtml.split('<tr>').find((r) => r.includes('>t_2_4_d<'));
+  assert.ok(row.includes('100.0%') && row.includes('bg-danger') && !row.includes('bg-success'), row);
+  sb.renderDetailTable(rep(50, 0), thr);
+  row = sb.tbodyHtml.split('<tr>').find((r) => r.includes('>t_2_4_d<'));
+  assert.ok(row.includes('bg-success') && !row.includes('bg-danger'), row);
+});
 
 console.log(fail ? `\n❌ CÓ LỖI — ${pass} đạt, ${fail} lỗi` : `\n✅ TẤT CẢ ĐẠT — ${pass} đạt, 0 lỗi`);
 process.exit(fail ? 1 : 0);
