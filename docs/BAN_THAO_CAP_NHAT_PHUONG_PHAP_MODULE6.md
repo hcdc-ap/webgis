@@ -190,7 +190,7 @@ Mục 11 (Việc cần chốt) và mục 12 (Giới hạn) giữ nguyên văn b�
 
 ### Phụ lục A. Cấu hình mạng lưới cấp sỉ tham chiếu
 
-*Ghi chú phạm vi:* bảng dưới đây là cấu hình mạng lưới truyền tải tham chiếu phục vụ nghiên cứu, **chưa có xác nhận bằng văn bản của đơn vị cấp nước**. Mỗi liên kết có trọng số 1,0 (nhân với dân số khu vực nhận khi phân bổ). Cấu hình lưu trong cơ sở dữ liệu, quản trị viên cập nhật được; tên khu vực nhận nước là tên đơn vị trong bảng `water_units` (đối chiếu ngày 2026-12-15); tên cơ sở dò theo danh mục cơ sở cấp nước.
+*Ghi chú phạm vi:* bảng dưới đây là cấu hình mạng lưới truyền tải tham chiếu phục vụ nghiên cứu, **chưa có xác nhận bằng văn bản của đơn vị cấp nước**. Mỗi liên kết có trọng số 1,0 (nhân với dân số khu vực nhận khi phân bổ). Cấu hình lưu trong cơ sở dữ liệu, quản trị viên cập nhật được; tên khu vực nhận nước là tên đơn vị trong bảng `water_units` (đối chiếu ngày 2026-12-15); tên nhà máy cấp sỉ và công suất lấy từ `csccn_name` và `capacity` của view `v_csccn` (đối chiếu ngày 2026-12-15; số liên kết mỗi nhà máy khớp bảng liên kết).
 
 | Nhà máy cấp sỉ (công suất, m³/ngày) | Khu vực nhận nước |
 |---|---|
@@ -200,7 +200,7 @@ Mục 11 (Việc cần chốt) và mục 12 (Giới hạn) giữ nguyên văn b�
 | Nhà máy nước Tân Hiệp (300.000) | TNHH MTV Nước ngầm Sài Gòn; CP Cấp nước Gia Định; CP Cấp nước Tân Hòa; CP Cấp nước Trung An; CP Cấp nước Chợ Lớn |
 | Nhà máy nước Tân Hiệp 2 (300.000) | TNHH MTV Nước ngầm Sài Gòn; CP Cấp nước Gia Định; CP Cấp nước Tân Hòa; CP Cấp nước Trung An; CP Cấp nước Chợ Lớn |
 | Nhà máy nước Kênh Đông (150.000) | CP Hạ tầng Nước Sài Gòn (Saigon Water) — Củ Chi; CP Cấp nước Gia Định; CP Cấp nước Tân Hòa |
-| Nhà máy nước Hồ Đá Đen (225.000) | BWACO — Xí nghiệp Cấp nước Bà Rịa; BWACO — Xí nghiệp Cấp nước Long Điền |
+| NMN Hồ Đá Đen (225.000) | BWACO — Xí nghiệp Cấp nước Bà Rịa; BWACO — Xí nghiệp Cấp nước Long Điền |
 | **Tổng** | **7 nhà máy, 23 liên kết, 11 khu vực nhận khác nhau** |
 
 Ngoại lệ xà lan trung chuyển Cần Giờ (460 và 490 m³/ngày): mỗi xà lan cộng 1 vào tối thiểu Cuối của khu vực đặt cơ sở, ghi chú "tăng giám sát cuối mạng"; giá trị 1 mỗi xà lan là lựa chọn đã được chủ đề tài chốt.
