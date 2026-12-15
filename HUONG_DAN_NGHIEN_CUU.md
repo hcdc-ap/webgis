@@ -1,6 +1,6 @@
 # Hướng dẫn thực hiện nghiên cứu khoa học trên HCDC-Sentinel WebGIS
 
-Tài liệu dành cho **nghiên cứu viên có tài khoản admin**. Quy trình xây dựng và kiểm chứng bộ tiêu chí đánh giá nguy cơ chất lượng nước gồm 5 bước, phải làm **đúng thứ tự** vì kết quả bước trước là đầu vào của bước sau.
+Tài liệu dành cho **nghiên cứu viên có tài khoản admin**. Quy trình xây dựng và kiểm chứng bộ tiêu chí đánh giá nguy cơ chất lượng nước gồm 5 bước (Bước 1–4 tương ứng Module 1–4, Bước 5 là Module 5), phải làm **đúng thứ tự** vì kết quả bước trước là đầu vào của bước sau. **Bước 6 (Module 6)** là ứng dụng sau khi bộ tiêu chí đã chốt: đề xuất vị trí lấy mẫu cho năm kế hoạch; không phải bằng chứng kiểm chứng.
 
 ```
 Bước 0  Chuẩn bị dữ liệu và tài khoản
@@ -14,9 +14,11 @@ Bước 3  Chấm điểm nguy cơ   → điểm R từng điểm      → bản
 Bước 4  Kiểm chứng thống kê → R có phân biệt đạt/không đạt không?
    ↓
 Bước 5  Xuất kết quả và báo cáo
+   ↓
+Bước 6  Đề xuất kế hoạch lấy mẫu năm Y ≥ 2026 → bảng sampling_plans (ứng dụng, sau khi chốt bộ tiêu chí)
 ```
 
-Các nút của bước 1–3 nằm ở thanh bên trái (chỉ admin thấy): **KAMET - DUYỆT TIÊU CHÍ**, **TỔNG HỢP TRỌNG SỐ AHP**, **CHẤM ĐIỂM NGUY CƠ**, và nút mở **KẾT QUẢ NGHIÊN CỨU**.
+Các nút của bước 1–3 nằm ở thanh bên trái (chỉ admin thấy): **KAMET - duyệt tiêu chí**, **Tổng hợp trọng số AHP**, **Chấm điểm nguy cơ**, **Kết quả nghiên cứu** và **Đề xuất kế hoạch lấy mẫu** (Module 6). Bảng điều phối **Quy trình tự động** nối các bước 1–4.
 
 ## Nguyên tắc để kết quả đáng tin
 
@@ -53,6 +55,7 @@ Kiểm tra trước: tổng số mẫu 2025 đã duyệt khớp với số liệ
   - *Do đơn vị cấp nước cung cấp* (vị trí mạng, áp lực, bể chứa, nguồn nước, tuổi ống…): đang được các đơn vị rà soát và xác nhận trên Google Sheet. Sau khi họ xác nhận, tạo lại file nạp tương tự `sql/sync_point_attributes_20261211.sql` (khóa `point_code`). **Lưu ý: script này XÓA toàn bộ `point_attributes` rồi nạp lại**, nên sau đó phải chạy lại theo thứ tự `point_attributes_toa_do_tin_cay_20261211.sql` rồi `point_attributes_hq_dbp_20261211.sql`, nếu không các cột HQ/DBP/KN08, `ma_xa` và `do_tin_cay_toa_do` sẽ trống. Nếu tọa độ trong `water_reports` đổi thì phải tạo lại cả file cờ tin cậy.
   - *Hệ thống tự tính bằng PostGIS* (`sql/point_attributes_hq_dbp_20261211.sql`): **HQ01** mật độ dân cư (dân số/diện tích phường/xã có tâm gần điểm nhất); **HQ02** có trường học/bệnh viện/phòng khám/bác sĩ trong **300 m**; **KN08** có bãi rác/trạm trung chuyển/lò mổ trong 300 m; **DBP01 (vùng mù)** điểm chưa từng có mẫu giám sát trước 2025 tại đúng vị trí; **DBP02** khoảng cách tới điểm giám sát gần nhất (m).
 - **Độ tin cậy tọa độ** (cột `do_tin_cay_toa_do`: `goc`, `cao`, `trung_binh`, `thap`, `khong_tim_thay`; SQL `sql/point_attributes_toa_do_tin_cay_20261211.sql`). Tiêu chí gần/khoảng cách/vùng mù chỉ tính cho điểm có tọa độ `goc`, `cao`, `trung_binh`; điểm còn lại để trống. Cột `ma_xa` là mã phường/xã dùng làm cụm khi kiểm chứng (để trống nếu không xác định được vị trí).
+- Phạm vi: các SQL trên tính DBP01/DBP02 cho **năm nền 2025** (bộ dùng để kiểm chứng ở Bước 3–4). Với năm kế hoạch ≥ 2026, Module 6 **tính lại động** theo năm (Bước 6) và không ghi vào `point_attributes`.
 - Giá trị chưa biết để **trống (NULL)**, không điền 0 hay "Không". Ví dụ `xam_nhap_man` chưa có dữ liệu nên KN08 chỉ khẳng định "có" khi `gan_o_nhiem` đúng.
 - Điểm thiếu một số tiêu chí vẫn được chấm: hệ thống chia lại trọng số cho các tiêu chí còn dữ liệu, **nhưng điểm có tổng trọng số có dữ liệu dưới 50% thì không có điểm R** (xem Bước 3).
 - **Độ phủ hiện tại** (đo ngày 12/12/2026 bằng `scoring-core.js` trên dữ liệu thật, với bộ trọng số đang có trong `criteria_weights`: DBP01, HQ01, HQ02, KN01, KN02, KN06, KN07, KN08): độ phủ trung vị 0,95; **1.323/1.330 điểm đạt ngưỡng 50%** và có R; 7 điểm bị loại, đều là điểm `khong_tim_thay` (chưa xác định được tọa độ). 70 điểm tọa độ mức `thap` có độ phủ 0,5–0,7 vì chưa tính được HQ02/DBP01/DBP02. KN08 chỉ có dữ liệu ở 5 điểm (những điểm gần nguồn ô nhiễm), vì `xam_nhap_man` chưa có dữ liệu nên "không gần" chưa được khẳng định.
@@ -118,11 +121,11 @@ Lưu ý:
 
 ### 2A. Chuyên gia nộp ma trận so sánh cặp
 
-1. Với mỗi chuyên gia đã có trong `delphi_experts` (`active = true`), gửi **đường link riêng**:
+1. Với mỗi chuyên gia đã có trong `delphi_experts` (`active = true`), gửi **đường link riêng kèm mã bí mật** (lấy ở bảng "QUY TRÌNH TỰ ĐỘNG" → "Hiện danh sách", nút Sao chép cột AHP):
 
-   `https://hcdc-ap.github.io/webgis/ahp.html?expert=<MÃ_CHUYÊN_GIA>`
+   `https://hcdc-ap.github.io/webgis/ahp.html#expert=<MÃ_CHUYÊN_GIA>&k=<MÃ_BÍ_MẬT>`
 
-   Ví dụ `?expert=CG01`. Mã không phân biệt chữ hoa/thường. Mã không có trong danh mục hoặc đã khóa thì trang báo lỗi và không cho nộp.
+   Ví dụ `#expert=CG01&k=...`. Mã chuyên gia không phân biệt chữ hoa/thường. **Link chỉ có `?expert=CG01` mà thiếu mã bí mật `k` sẽ bị từ chối** (máy chủ kiểm mã theo từng chuyên gia). Mã sai, không có trong danh mục hoặc đã khóa thì trang báo lỗi và không cho nộp. Mã bí mật chỉ gửi riêng cho đúng người.
 2. Chuyên gia mở link, **không cần đăng nhập**, so sánh từng cặp tiêu chí trong bốn ma trận: **GROUP** (giữa các nhóm), **KN**, **HQ**, **DBP** (trong từng nhóm). Nếu chỉ còn một nhóm tiêu chí thì bỏ ma trận GROUP.
 3. Trang tự tính **CR (tỷ số nhất quán)** từng ma trận. **CR phải ≤ 0,10**; nếu cao hơn, chuyên gia cần xem lại các so sánh mâu thuẫn. Nút gửi chỉ mở khi mọi ma trận đạt.
 4. Chuyên gia bấm gửi. Nếu sửa và gửi lại, bản mới **ghi đè** bản cũ của chính chuyên gia đó (theo cặp chuyên gia + ma trận).
@@ -233,6 +236,39 @@ Trong modal **KẾT QUẢ NGHIÊN CỨU**:
 
 ---
 
+## Bước 6. Đề xuất kế hoạch lấy mẫu năm kế hoạch (Module 6)
+
+**Mục đích:** sau khi bộ tiêu chí và trọng số đã chốt (Bước 1–2), dùng điểm R để đề xuất hoặc đánh giá vị trí lấy mẫu cho một **năm kế hoạch Y ≥ 2026**. Đây là sản phẩm công cụ, **không dùng để chỉnh tiêu chí hay trọng số** và không phải bằng chứng kiểm chứng (Bước 4). Đặc tả: `specs/SPEC-006` đến `SPEC-011`.
+
+**Điều kiện:** tài khoản admin; `criteria_weights` đã lưu; đã áp các migration của Module 6 theo `README.md` (mục SQL); `point_attributes` đã nạp. Bấm **Đề xuất kế hoạch lấy mẫu**.
+
+### 6.1. Thiết lập
+1. **Năm kế hoạch** (≥ 2026). Đổi năm thì bảng định mức tải lại theo năm đó.
+2. **Số mẫu từng khu vực cấp nước:** hệ thống **tự đề xuất** từ danh mục cơ sở `v_csccn` theo bảng bậc công suất (cấu hình tham chiếu Phụ lục II TT 52/2024/TT-BYT, **chưa đối chiếu nguyên văn Thông tư**) và phân bổ mẫu mạng của nhà máy cấp sỉ theo dân số (bảng `water_wholesale_links`, `water_facility_adjustments`). Ô nền vàng là đề xuất chưa lưu; sửa được rồi bấm **Lưu định mức**. Đã lưu định mức cho năm đó thì kế hoạch dùng định mức đã lưu. Bảng bậc ở mục "Bậc công suất → số mẫu" sửa và lưu được; thiếu bảng bậc hoặc chưa áp migration thì không có đề xuất tự động (hệ thống báo rõ, không chạy bằng số rỗng). Cơ sở nằm ngoài danh mục phường được liệt kê riêng "chưa tính vào định mức".
+3. **Trạm nguồn** (không bắt buộc): nhập tay hoặc **Nạp từ v_csccn** (xem trước rồi mới lưu); dùng để tạm phân loại vị trí đầu/giữa/cuối cho điểm thiếu thông tin.
+4. **Tham số:** khoảng cách tối thiểu (mặc định 500 m, 200–2.000), dung sai khớp điểm nền (40 m, 30–50), ngưỡng đáp ứng (Youden; chưa có lần chạy Module 4 trong `analysis_runs` thì tự lùi về Q2 và có thông báo), λ ưu tiên điểm không đạt năm trước (mặc định 0, chỉ xếp thứ tự, không đổi R).
+
+### 6.2. Hai chế độ
+- **A – Đề xuất danh sách điểm:** chọn đúng N điểm theo định mức từng khu vực và tối thiểu đầu/giữa/cuối, ưu tiên R cao, thỏa khoảng cách tối thiểu. Thuật toán tham lam, kết quả xác định (R giảm dần rồi `point_code` tăng dần), không ngẫu nhiên. Nếu định mức không thực hiện được, hệ thống báo thiếu chứ không nới lỏng ngầm.
+- **B – Đánh giá danh sách nhập + hoán đổi:** nhập mỗi dòng `lat,lng[,Đầu|Giữa|Cuối]` (tối đa 1.000 dòng). Hệ thống chấm R, kiểm tra ràng buộc và đề xuất hoán đổi một–đổi–một giữ nguyên tổng số mẫu (tối đa K = 20% × N, kẹp 3–10).
+
+Điểm có R rỗng (độ phủ trọng số < 50%) hoặc tọa độ `khong_tim_thay` **không được chọn**. Điểm có tọa độ chỉ mức phường/xã không bị ràng buộc khoảng cách (chỉ cảnh báo).
+
+### 6.3. Chạy, lưu, xuất
+1. Bấm **Chạy đề xuất**. Lần đầu làm giàu thuộc tính của nhiều điểm có thể mất vài chục giây; kết quả được nhớ trong trình duyệt (6 giờ theo năm). **Xóa bộ nhớ đệm** để buộc tính lại.
+2. Đọc bảng điểm (nhãn *Giáp ranh*, *Tạm phân loại*, *Kế thừa vị trí*, *R từng phần*, *Chưa xác định vị trí mạng*), bảng tổng hợp có/định mức theo khu vực (ô thiếu tô đỏ), cảnh báo và bản đồ.
+3. Phường giáp ranh mặc định tính vào vùng cấp nước chính; đổi vùng trong cột "Đơn vị" sẽ tính lại ngay bảng tổng hợp.
+4. **Lưu kế hoạch (sampling_plans)** ghi bằng chứng tái lập (bản chụp trọng số, tham số chuẩn hóa, ngưỡng, tham số, checksum). **Xuất Excel**. Module 6 **không ghi** vào `point_attributes`, `monitoring_points` hay `analysis_runs`.
+
+### 6.4. Hạn chế cần nêu trong báo cáo
+- Bảng bậc công suất và mạng lưới cấp sỉ là cấu hình tham chiếu; mạng lưới cấp sỉ **chưa có xác nhận bằng văn bản** của đơn vị cấp nước; công thức cho 437 mẫu trên 89 cơ sở so với 449 mẫu của Phụ lục II (chủ đề tài xác nhận không ép khớp).
+- Gán điểm vào phường theo tâm phường gần nhất (gần đúng ở vùng giáp ranh); khoảng cách là khoảng cách thẳng, không theo đường ống.
+- Ngưỡng Youden chỉ dùng được sau khi có lần chạy kiểm chứng (Bước 4) được lưu; chưa chạy thì dùng Q2.
+- Chưa mô hình hóa ngoại lệ Phụ lục II (trạm hai nguồn, đơn vị không có mẫu bể); riêng hai xà lan Cần Giờ có bảng ngoại lệ.
+- Kiểm thử: `node test/planner_core_test.js`, `node test/plan_ui_smoke_test.js`, `node test/init_core_test.js`; SQL `bash test/sql/run_sampling_plan_test.sh` (giao dịch `ROLLBACK`).
+
+---
+
 ## Danh mục kiểm tra trước khi công bố kết quả
 
 - [ ] Dữ liệu mẫu 2025 đã chốt, không còn mẫu chờ duyệt.
@@ -245,6 +281,7 @@ Trong modal **KẾT QUẢ NGHIÊN CỨU**:
 - [ ] Đọc cả cảnh báo (VIF, separation) trước khi diễn giải OR.
 - [ ] Diễn giải AI đã được nghiên cứu viên kiểm chứng.
 - [ ] Đã xuất CSV/PDF và lưu cùng với mã lần chạy.
+- [ ] Bước 6 (nếu lập kế hoạch): đã đối chiếu bảng bậc công suất với nguyên văn TT 52/2024/TT-BYT, ghi rõ năm kế hoạch, ngưỡng đáp ứng đã dùng (Youden hay Q2) và mã kế hoạch trong `sampling_plans`.
 
 ## Xử lý sự cố
 
@@ -261,4 +298,7 @@ Trong modal **KẾT QUẢ NGHIÊN CỨU**:
 | Kiểm chứng báo lỗi sau khi đổi mạng | Không tải được thư viện Python từ CDN | Kiểm tra mạng/tường lửa cho phép `cdn.jsdelivr.net`. |
 | Kiểm chứng lỗi "worker error" ngay khi bấm | Chính sách CSP trong `index.html` chặn worker tải Pyodide, hoặc chạy qua `server.js` cũ không phục vụ `stats-worker.js`/`stats_core.py` | Dùng bản `index.html` có `cdn.jsdelivr.net` trong `worker-src`; dùng `server.js` bản mới. |
 | Không có điểm R dù đã nạp `point_attributes` | Độ phủ trọng số của mọi điểm < 50% | Nạp thêm dữ liệu cho các tiêu chí có trọng số hoặc xem lại bộ tiêu chí đã giữ lại. |
+| Module 6 báo "Chưa chạy migration sql/..." | Chưa áp migration của Module 6 | Áp theo thứ tự ở mục SQL của `README.md` (kế hoạch, trạm nguồn, bậc công suất, liên kết cấp sỉ). |
+| Module 6: khu vực không có đề xuất / "chưa tính vào định mức" | Thiếu bảng bậc, cơ sở thiếu công suất hoặc ngoài danh mục phường | Nhập bảng bậc; gán tay đơn vị cho cơ sở ngoài danh mục. |
+| Module 6 báo lỗi mạng khi mở | Mất kết nối thoáng qua (hệ thống tự thử lại 1 lần) | Mở lại; nếu vẫn lỗi bấm Xóa bộ nhớ đệm rồi tải lại trang. |
 | KAMET báo "không ghép được chuyên gia giữa 2 vòng" | Mã chuyên gia ở vòng 2 khác vòng 1 | Dùng cùng một mã (`CG01`…) cho cả hai vòng. |
