@@ -23,7 +23,14 @@ Khi đưa vào `.docx`, các tham chiếu chéo trong tài liệu gốc "mục 1
 
 Cả hai tệp `.docx` mô tả tới bước kiểm chứng độc lập (mục 1–11). **Chưa có nội dung nào** về chức năng đề xuất vị trí lấy mẫu cho năm kế hoạch (Module 6), dù mục 2 đã nêu "công cụ xếp hạng các vị trí theo R và đề xuất N vị trí ưu tiên".
 
-Hai chỗ trong tài liệu hiện có **cần sửa cho khớp triển khai**:
+Mục 8 của bản `muc7_moi` khớp mã cho **bản đồ IDW chỉ tiêu hiện trường** (clo dư, pH… không vào R) và cho tiêu chí vùng mù trong R (chỉ dùng vị trí điểm). Mã còn một công cụ phụ trợ mà tài liệu chưa nhắc: **dò vùng mù bằng IDW/Kriging nội suy R̂** (`idw-blind.js`), không vào R và không ghi `monitoring_points`. Chủ đề tài quyết định **giữ công cụ này** và bổ sung một câu làm rõ vào mục 8 (không cần lập spec mới vì không đổi tính năng).
+
+> **Câu đề xuất chèn vào cuối mục 8 (sau đoạn "Hạn chế cần nêu"):**
+> Ngoài việc tính điểm tiêu chí vùng mù (DBP01, DBP02) trực tiếp từ tọa độ trạm bằng SQL, hệ thống cung cấp thêm lớp nội suy bề mặt R̂ (IDW/Kriging) trên bản đồ ưu tiên nhằm hỗ trợ quan sát trực quan vùng trống không gian; lớp hiển thị này chỉ sử dụng điểm R đã tính sẵn, không ghi ngược vào dữ liệu chấm điểm và giữ nguyên tính độc lập của bước kiểm chứng ROC–AUC.
+
+Nên thêm một dòng tương ứng vào bảng "IDW và vùng mù là hai việc khác nhau" của mục 8 (hàng thứ ba: *Lớp nội suy R̂ trên bản đồ ưu tiên; dữ liệu: điểm R đã tính; có tính vào R: không; dùng để: quan sát vùng trống không gian*).
+
+Hai chỗ khác trong tài liệu hiện có **cần sửa cho khớp triển khai**:
 
 1. Mục 7 (bản `muc7_moi`) ghi thời gian lưu nước lấy từ EPANET. Mã Module 6 **không dùng `water_age_gio`** để phân loại đầu/giữa/cuối (SPEC-006, quyết định 2). Nên ghi: "thời gian lưu nước là tiêu chí của R khi có dữ liệu, nhưng không dùng để suy ra vị trí trên mạng khi đề xuất".
 2. Mục 3 ghi "Chuẩn hóa tọa độ về VN-2000/WGS84". Tính khoảng cách hàng loạt trong hệ thống thực hiện trên **UTM múi 48N (EPSG:32648)**; nên thêm một câu để người đọc không hiểu nhầm hệ quy chiếu tính khoảng cách.

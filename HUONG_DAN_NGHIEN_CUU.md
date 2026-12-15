@@ -165,6 +165,15 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 
 ### 3.3. Dò vùng mù giám sát bằng nội suy IDW và Kriging (phụ trợ)
 
+Webapp có **hai chức năng nội suy độc lập**, đều **không tham gia điểm R**:
+
+| Chức năng | Vị trí | Dữ liệu nội suy | Mục đích | Mã |
+|---|---|---|---|---|
+| Bản đồ chỉ tiêu hiện trường (IDW) | Bộ lọc bản đồ chính, ô "Nội suy theo thông số" | Clo dư, pH, độ đục, độ màu… đo tại mỗi lần lấy mẫu | Xem khu nào yếu clo, lệch pH; gợi ý nơi nên lấy mẫu (khớp mục 8 của `phuong_phap_nghien_cuu_muc7_moi.docx`) | `updateIDW` trong `app.js` |
+| Dò vùng mù (IDW/Kriging) | Bản đồ ưu tiên (mô tả bên dưới) | R̂ nội suy từ điểm R đã chấm | Công cụ phụ trợ phát hiện ô chưa được giám sát | `idw-blind.js` |
+
+Tiêu chí **vùng mù DBP01 và khoảng cách điểm DBP02 trong R chỉ tính từ vị trí điểm bằng SQL** (không dùng kết quả đạt/không đạt hay kết quả nội suy), nên kiểm chứng ở Bước 4 vẫn độc lập. Phần dưới mô tả chức năng thứ hai; `phuong_phap_nghien_cuu_muc7_moi.docx` hiện chưa nhắc tới nó (xem `docs/BAN_THAO_CAP_NHAT_PHUONG_PHAP_MODULE6.md`, mục A).
+
 Theo đề cương, IDW giữ vai trò **phụ trợ** để phát hiện "vùng mù giám sát"; kết quả này **không tham gia điểm R** và không ghi vào `monitoring_points`. Tiêu chí DBP01/DBP02 vẫn tính bằng SQL như cũ (xem Bước 0.4).
 
 Vào **MỞ BẢN ĐỒ ƯU TIÊN** → mục "Dò vùng mù giám sát bằng nội suy IDW" (cần đã chấm điểm R ở bước 3.2):
@@ -181,7 +190,7 @@ Chọn phương pháp nào: IDW cho kết quả ổn định, dễ giải thích
 
 Hạn chế cần nêu trong báo cáo: R của các điểm có cấu trúc không gian yếu khi nugget lớn hơn sill riêng, nên R̂ nội suy chỉ cải thiện vừa phải so với lấy trung bình (xem skill); mật độ dân cư lấy theo tâm phường/xã nên phường rộng (vùng ven) có thể sai lệch; ranh giới gồm toàn bộ địa phận TP.HCM mới nên vùng thưa dân bị mặt nạ mật độ loại.
 
-Mã: `idw-core.js`, `kriging-core.js` (tính toán, test `node test/idw_core_test.js`, `node test/kriging_core_test.js`), `idw-blind.js` (giao diện). Hai chức năng này độc lập với lớp nội suy theo thông số của bản đồ chính (`updateIDW`, `idwLayer`).
+Mã: `idw-core.js`, `kriging-core.js` (tính toán, test `node test/idw_core_test.js`, `node test/kriging_core_test.js`), `idw-blind.js` (giao diện). Chức năng này độc lập với lớp nội suy theo thông số của bản đồ chính (`updateIDW`, `idwLayer`).
 
 ---
 
