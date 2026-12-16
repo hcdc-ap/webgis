@@ -13,7 +13,7 @@ Tài liệu này **bắt buộc** với mọi AI Agent làm việc trong kho mã
 
 Với **mọi thay đổi hành vi, lược đồ CSDL, RLS/phân quyền, công thức tính điểm, hoặc thêm tệp tĩnh**:
 
-1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-013`).
+1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-014`).
 2. **Dừng lại và chờ người dùng duyệt spec.** Không viết mã, không chạy migration, không sửa DB trước khi có chữ "duyệt" (hoặc tương đương) cho đúng spec đó. Duyệt spec này không có nghĩa là duyệt spec khác.
 3. Viết mã **đúng phạm vi spec**. Phát sinh ngoài phạm vi thì cập nhật spec và xin duyệt lại, không tự mở rộng.
 4. Khi xong: ghi vào spec mục "Trạng thái triển khai" (commit, kết quả test, việc còn mở) và, nếu bất biến hoặc đặc tả nền thay đổi, cập nhật `00`/`01`/`02` **trong cùng đợt**.
@@ -56,6 +56,7 @@ node test/delphi_import_core_test.js && node test/appscript_convert_test.js && n
 node test/planner_core_test.js && node test/plan_ui_smoke_test.js      # Supabase giả, không gọi mạng
 node test/init_core_test.js                                                # SPEC-010: tải song song, cột select, cache (không cần DB)
 node test/water_params_test.js                                             # SPEC-011: WATER_PARAMS khớp 99 mã ngưỡng, huy hiệu tỷ lệ đạt
+node test/csccn_core_test.js && node test/csccn_history_test.js           # SPEC-013: lọc/gắn nhãn cơ sở hoạt động, hồi quy tra cứu mẫu lịch sử
 diff stats_core.py stats_service/stats_core.py                          # phải không có khác biệt
 ```
 

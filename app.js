@@ -1041,6 +1041,9 @@
               const code = normMode(d.maphuong_temp);
               const u = unitByCode.get(code) || unitByCode.get(CODE_ALIAS[code]);
               d._mode = normMode(d.mode) || (u ? normMode(u.mode) : '');
+              // SPEC-013: mẫu của cơ sở không còn hoạt động vẫn tra được, chỉ gắn nhãn trạng thái
+              d._trang_thai = CsccnCore.statusLabel(u);
+              d._trang_thai_ghi_chu = CsccnCore.statusNote(u);
               // Chưa có tên đơn vị (đang hiển thị lại mã) -> lấy csccn_name từ bảng units
               if (u && u.csccn_name && (!d.csccn_name || normMode(d.csccn_name) === code)) {
                 d.csccn_name = u.csccn_name;
@@ -1052,10 +1055,14 @@
               .sort();
             const wSelect = document.getElementById('f-ward');
             wSelect.innerHTML = '<option value="all">-- Tất cả --</option>';
+            const wardBadge = new Map();
+            allData.forEach((d) => { if (d.csccn_name && d._trang_thai && !wardBadge.has(d.csccn_name)) wardBadge.set(d.csccn_name, d); });
             wards.forEach((w) => {
               const option = document.createElement('option');
-              option.value = w;
-              option.textContent = w;
+              option.value = w; // giá trị lọc giữ nguyên; chỉ nhãn hiển thị có hậu tố trạng thái (SPEC-013)
+              const wb = wardBadge.get(w);
+              option.textContent = wb ? w + ' (' + wb._trang_thai + ')' : w;
+              if (wb && wb._trang_thai_ghi_chu) option.title = wb._trang_thai_ghi_chu;
               wSelect.appendChild(option);
             });
 
@@ -1234,7 +1241,7 @@
               // Gán Popup (Đã dùng formatDateDisplay chuẩn)
               marker.bindPopup(`
         <div style="min-width: 200px">
-            <strong style="font-size:1.1rem">${escapeHtml(p.csccn_name)}</strong><br>
+            <strong style="font-size:1.1rem">${escapeHtml(p.csccn_name)}</strong>${p._trang_thai ? ` <span class="badge bg-secondary" title="${escapeHtml(p._trang_thai_ghi_chu || '')}">${escapeHtml(p._trang_thai)}</span>` : ''}<br>
             <hr style="margin: 5px 0">
             <b>Ngày lấy mẫu:</b> ${formatDateDisplay(p.sampling_date)}<br>
             <b>Kết quả:</b> <span style="color:${
@@ -1275,7 +1282,7 @@
         <td style="white-space:nowrap">${formatDateDisplay(
           p.sampling_date
         )}</td>
-        <td>${escapeHtml(p.csccn_name || 'N/A')}</td>
+        <td>${escapeHtml(p.csccn_name || 'N/A')}${p._trang_thai ? ` <span class="badge bg-secondary" title="${escapeHtml(p._trang_thai_ghi_chu || '')}">${escapeHtml(p._trang_thai)}</span>` : ''}</td>
         <td style="color:${isFail ? 'red' : 'green'}"><b>${
                 p.danh_gia_tu_dong
               }</b></td>
@@ -1949,7 +1956,7 @@ async function previewExcel(input) {
       };
       const [resReports, resUnits] = await Promise.all([
         fetchExistingReports(),
-        supabaseClient.from('units').select('maphuong').range(0, 10000),
+        supabaseClient.from('units').select('*').range(0, 10000), // '*': chạy được cả khi DB chưa có cột SPEC-012
       ]);
 
       // --- BƯỚC MỚI: Tạo bộ khóa 3 cột (Composite Key) từ DB trả về ---
@@ -1963,6 +1970,9 @@ async function previewExcel(input) {
           .filter(Boolean) || []
       );
       const VALID_KHUVUC = ['KHUVUC1', 'KHUVUC2', 'KHUVUC3'];
+      // SPEC-013: mã cơ sở không hoạt động vẫn hợp lệ (chỉ cảnh báo, không chặn nhập)
+      const inactiveByCode = new Map((resUnits.data || []).filter((u) => u.maphuong && !CsccnCore.isActive(u)).map((u) => [u.maphuong.toString().trim().toLowerCase(), CsccnCore.statusLabel(u)]));
+      const inactiveHits = new Map();
       
       // 2. XỬ LÝ TỪNG HÀNG TRONG EXCEL
       // Theo dõi mã mẫu đã gặp TRONG FILE: executeImport() gộp các dòng trùng mamau
@@ -2047,6 +2057,7 @@ async function previewExcel(input) {
         
         if (sampleCode && !seenCodeStt.has(sampleCode)) seenCodeStt.set(sampleCode, sttExcel);
         const isValid = rowErrors.length === 0;
+        if (isValid && inputMaphuongLower && inactiveByCode.has(inputMaphuongLower)) inactiveHits.set(inputMaphuong, inactiveByCode.get(inputMaphuongLower)); // chỉ dòng hợp lệ (SPEC-013)
         if (isValid) {
           validCount++;
           if (isDuplicate) duplicateCount++;
@@ -2124,6 +2135,7 @@ async function previewExcel(input) {
       `;
       
       document.getElementById('btn-final-import').disabled = validCount === 0;
+      if (inactiveHits.size) showToast('warning', 'Lưu ý: ' + [...inactiveHits].map(([c, l]) => c + ' (' + l + ')').join(', ') + ' không còn hoạt động; các dòng này vẫn được nhập bình thường.');
       input.value = ''; 
     } catch (err) {
       console.error('Lỗi previewExcel:', err);
@@ -2242,7 +2254,7 @@ async function executeImport() {
               const [resUnits, resThresholds] = await Promise.all([
                 supabaseClient
                   .from('units')
-                  .select('maphuong, csccn_name, capacity')
+                  .select('*') // '*': chạy được cả khi DB chưa có cột SPEC-012 (CsccnCore coi thiếu cột là hoạt động)
                   .eq('mode', 'noikiem'),
                 supabaseClient
                   .from('threshold_configs')
@@ -2946,8 +2958,24 @@ async function executeImport() {
             totalAct = 0;
 
           // 2. Duyệt danh sách đơn vị ĐÃ LỌC để tạo hàng dữ liệu
-          let rowsHtml = filteredUnits
-            .map((u) => {
+          // SPEC-013: cơ sở không hoạt động chỉ hiện khi có mẫu trong kỳ; không cộng vào tổng công suất/định mức/tiến độ
+          const progressRows = CsccnCore.unitsForProgress(filteredUnits, actualCountMap);
+          let hasInactiveRow = false;
+          let rowsHtml = progressRows
+            .map((pr) => {
+              const u = pr.unit;
+              if (!pr.active) {
+                hasInactiveRow = true;
+                return `
+        <tr class="text-muted">
+            <td>${escapeHtml(u.csccn_name)} <span class="badge bg-secondary" title="${escapeHtml(pr.note)}">${escapeHtml(pr.badge)}</span></td>
+            <td class="text-center small">${(u.capacity || 0).toLocaleString()}</td>
+            <td class="text-center">—</td>
+            <td class="text-center">${pr.count}</td>
+            <td class="text-center">—</td>
+            <td class="text-center"><span class="badge bg-secondary" title="${escapeHtml(pr.note)}">${escapeHtml(pr.badge)}</span></td>
+        </tr>`;
+              }
               const cap = u.capacity || 0;
               const required = getRequiredSamples(cap);
               const actual = actualCountMap[u.maphuong] || 0;
@@ -2987,7 +3015,7 @@ async function executeImport() {
             .join('');
 
           // 3. THÊM HÀNG TỔNG CỘNG (Chỉ hiện nếu có dữ liệu)
-          if (filteredUnits.length > 0) {
+          if (progressRows.length > 0) {
             const totalProgress =
               totalReq > 0 ? ((totalAct / totalReq) * 100).toFixed(1) : 0;
 
@@ -3022,6 +3050,9 @@ async function executeImport() {
     </tr>`;
           }
 
+          if (hasInactiveRow) {
+            rowsHtml += '<tr><td colspan="6" class="small text-muted">Dòng màu xám là cơ sở không còn hoạt động nhưng có mẫu trong kỳ: hiển thị để tra cứu, không cộng vào tổng công suất, định mức và tiến độ.</td></tr>';
+          }
           tbody.innerHTML =
             rowsHtml ||
             '<tr><td colspan="6" class="text-center p-4 text-muted">Không tìm thấy đơn vị phù hợp với bộ lọc.</td></tr>';
@@ -7233,7 +7264,10 @@ async function executeImport() {
             }).length;
 
           // --- 4. PHÂN LOẠI DANH MỤC ĐƠN VỊ ---
-          const allCSCCN = units.filter((u) => cleanStr(u.mode) === 'noikiem');
+          // SPEC-013: allCSCCN = mọi nội kiểm (kể cả không hoạt động) cho "đã kiểm tra"/mẫu nội kiểm lịch sử;
+          // catalogCSCCN = chỉ cơ sở hoạt động cho danh mục, tổng công suất, dân số.
+          const allCSCCN = CsccnCore.checkedPool(units);
+          const catalogCSCCN = CsccnCore.catalogUnits(units);
           const noiKiemIds = allCSCCN.map((u) => cleanStr(u.maphuong));
 
           // --- 5. XỬ LÝ NGOẠI KIỂM (HCDC, PX VÀ TỔNG) ---
@@ -7379,7 +7413,7 @@ async function executeImport() {
 
           // --- 7. CÁC THẺ PHỤ TRÁCH (PHẦN A) ---
           // 1. Nhóm HCDC phụ trách (Công suất >= 1000 m3/nđ)
-          const hcdcPTUnits = allCSCCN.filter(
+          const hcdcPTUnits = catalogCSCCN.filter(
             (u) => (Number(u.capacity) || 0) >= 1000
           );
           tags['TONG_DV_HCDC_PT'] = hcdcPTUnits.length;
@@ -7391,8 +7425,8 @@ async function executeImport() {
 
           // 2. Nhóm PX phụ trách (Công suất < 1000 m3/nđ)
           // Sếp lưu ý: Nếu PX chỉ quản lý trạm nhỏ thì dùng < 1000,
-          // Nếu PX quản lý TẤT CẢ thì dùng pxPTUnits = allCSCCN;
-          const pxPTUnits = allCSCCN.filter(
+          // Nếu PX quản lý TẤT CẢ thì dùng pxPTUnits = catalogCSCCN;
+          const pxPTUnits = catalogCSCCN.filter(
             (u) => (Number(u.capacity) || 0) < 1000
           );
           tags['TONG_DV_PX_PT'] = pxPTUnits.length;
@@ -7403,17 +7437,17 @@ async function executeImport() {
           );
 
           // 3. Tổng dân số toàn Thành phố (Phần A - Tổng cộng)
-          tags['TONG_DV_PT'] = allCSCCN.length;
-          tags['N1_PT'] = filterByCap(allCSCCN, 100, 1000);
-          tags['N2_PT'] = filterByCap(allCSCCN, 1000, 15000);
-          tags['N3_PT'] = filterByCap(allCSCCN, 15000, 30000);
-          tags['N4_PT'] = filterByCap(allCSCCN, 30000);
-          tags['TONG_CS_TT'] = allCSCCN.reduce(
+          tags['TONG_DV_PT'] = catalogCSCCN.length;
+          tags['N1_PT'] = filterByCap(catalogCSCCN, 100, 1000);
+          tags['N2_PT'] = filterByCap(catalogCSCCN, 1000, 15000);
+          tags['N3_PT'] = filterByCap(catalogCSCCN, 15000, 30000);
+          tags['N4_PT'] = filterByCap(catalogCSCCN, 30000);
+          tags['TONG_CS_TT'] = catalogCSCCN.reduce(
             (sum, u) => sum + (Number(u.capacity) || 0),
             0
           );
           // 1. Tổng dân số của TOÀN BỘ các trạm trong hệ thống (Denominator)
-          const tongDanHeThong = allCSCCN.reduce(
+          const tongDanHeThong = catalogCSCCN.reduce(
             (sum, u) => sum + (Number(u.total_households) || 0),
             0
           );

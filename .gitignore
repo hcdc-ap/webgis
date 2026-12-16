@@ -41,3 +41,6 @@ __pycache__/
 *.xlsx
 *.xls
 sql/delphi_v*_import*.sql
+
+# SPEC-012: bản sao lưu dữ liệu cơ sở cấp nước trước khi áp migration (không đưa vào git)
+docs/backup_units_*.json
