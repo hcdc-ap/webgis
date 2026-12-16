@@ -17,7 +17,7 @@ Cột chỉ nêu khóa và cột quan trọng. `RLS` = đã bật cho mọi bả
 | Bảng | Khóa / cột chính | Ghi chú |
 |---|---|---|
 | `water_reports` | `id uuid`, `sample_code` (duy nhất thật), `unit_id`, `sampling_date`, `lat`, `lng`, `maphuong_temp`, `donvilaymau`, `diachi`, `status` (`approved`/`pending`), `hl_vs` (kết quả đánh giá), nhiều cột chỉ tiêu (`coli_tong`, `ecoli`, `ph`, `clo_du`...) | Dữ liệu mẫu nước; 2024: 594 đã duyệt; 2025: 2.515; 2026: 2.944 đã duyệt + 1.769 chờ duyệt |
-| `units` | `id`, `maphuong`, `csccn_name`, `address`, `ward_commune`, `capacity`, `total_households`, `raw_water_source`, `mode`, `geom`, `lat`, `lng` | Cơ sở cấp nước (CSCCN) |
+| `units` | `id`, `maphuong`, `csccn_name`, `address`, `ward_commune`, `capacity`, `total_households`, `raw_water_source`, `mode`, `geom`, `lat`, `lng` | Cơ sở cấp nước (CSCCN). SPEC-012: thêm `is_active`, `operational_status` (`active`/`standby`/`merged_pipeline`, khớp `is_active` bằng `check`), `capacity_note`, `capacity_schedule` (jsonb). `v_csccn` = `units` có `mode='noikiem'` và `is_active`: 87 cơ sở, 3.790.956 m³/ngđ (bảng gốc giữ 89 `noikiem`) |
 | `risk_locations` | `id`, `name`, `type`, `lat`, `lng`, `geom`, `maphuong` | Cơ sở nhạy cảm/ô nhiễm; `type` ∈ trường, bệnh viện... (HQ02, KN08) |
 | `hcm_ward_stats` | `maXa` (int8, PK), `tenXa`, `danSo`, `dienTich`, `geom` (**POINT**, tâm phường), `X`, `Y`; 168 dòng | Mã phường chuẩn hóa 8 chữ số khi so khớp |
 | `epidemic_diarrhea`, `hcdc_knowledge`, `ai_daily_insights`, `settings`, `threshold_configs`, `notifications` | — | Dịch tễ, tri thức chatbot (vector), nhận định AI, cấu hình, thông báo |
