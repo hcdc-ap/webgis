@@ -712,5 +712,36 @@ t('buildSuggestedQuota: khu vực chỉ nhận mẫu cấp sỉ vẫn có dòng 
   assert.deepStrictEqual([cg.tong_mau_dinh_muc, cg.min_dau, cg.min_cuoi], [18, 7, 2 + 5]);
 });
 
+// ---------- SPEC-014: lọc trạm nguồn theo cơ sở đang hoạt động ----------
+const stRows = [
+  { id: 1, csccn_id: 'a', unit_code: 'U1', lat: 10.0, lng: 106.0 }, { id: 2, csccn_id: 'x', unit_code: 'U1', lat: 10.0, lng: 106.5 },
+  { id: 3, csccn_id: null, unit_code: 'U1', lat: 10.0, lng: 106.1 }, { id: 4, csccn_id: '', unit_code: 'U1', lat: 10.0, lng: 106.2 },
+];
+t('SPEC-014 filterActiveStations: giữ trạm thuộc tập và trạm nhập tay (null và rỗng), bỏ trạm ngoài tập', () => {
+  const r = P.filterActiveStations(stRows, new Set(['a']));
+  assert.deepStrictEqual(r.kept.map((x) => x.id), [1, 3, 4]); assert.deepStrictEqual(r.ignored.map((x) => x.id), [2]); assert.strictEqual(r.unknown, false);
+});
+t('SPEC-014 filterActiveStations: mảng và Set cho cùng kết quả; không đổi đầu vào; giữ thứ tự', () => {
+  const copy = JSON.stringify(stRows);
+  assert.deepStrictEqual(P.filterActiveStations(stRows, ['a']), P.filterActiveStations(stRows, new Set(['a'])));
+  assert.strictEqual(JSON.stringify(stRows), copy);
+});
+t('SPEC-014 filterActiveStations: không biết tập hoạt động (null/undefined) => giữ tất cả, unknown = true', () => {
+  [null, undefined].forEach((v) => { const r = P.filterActiveStations(stRows, v); assert.strictEqual(r.kept.length, 4); assert.strictEqual(r.ignored.length, 0); assert.strictEqual(r.unknown, true); });
+});
+t('SPEC-014 filterActiveStations: tập rỗng bỏ mọi trạm có csccn_id nhưng giữ trạm nhập tay; đầu vào xấu không ném lỗi', () => {
+  assert.deepStrictEqual(P.filterActiveStations(stRows, new Set()).kept.map((x) => x.id), [3, 4]);
+  assert.deepStrictEqual(P.filterActiveStations(null, new Set(['a'])).kept, []);
+  assert.deepStrictEqual(P.filterActiveStations([null, 5, stRows[0]], new Set(['a'])).kept, [stRows[0]]);
+});
+t('SPEC-014: bỏ trạm của cơ sở đã loại làm đổi phân loại Đầu/Giữa/Cuối (trạm đã loại nằm sát một nhóm điểm)', () => {
+  const rows = [{ csccn_id: 'a', lat: 10.0, lng: 106.0 }, { csccn_id: 'a2', lat: 10.0, lng: 106.04 }, { csccn_id: 'x', lat: 10.0, lng: 106.08 }];
+  const pts = []; for (let i = 0; i < 9; i++) pts.push({ point_code: 'Q' + i, unit_code: 'U1', lat: 10.0, lng: 106.0 + i * 0.01 });
+  const by = (rs) => ({ U1: rs.map((x) => ({ lat: x.lat, lng: x.lng })) });
+  const a = P.classifyPositions(pts, by(rows)).map((x) => x.vi_tri_mang);
+  const b = P.classifyPositions(pts, by(P.filterActiveStations(rows, new Set(['a', 'a2'])).kept)).map((x) => x.vi_tri_mang);
+  assert.notStrictEqual(a.join(), b.join());
+});
+
 console.log('\n' + (fail === 0 ? '✅ TẤT CẢ ĐẠT' : '❌ CÓ LỖI') + ` — ${pass} đạt, ${fail} lỗi`);
 process.exit(fail === 0 ? 0 : 1);

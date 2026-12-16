@@ -671,6 +671,41 @@ const PL2 = [
     assert.strictEqual(top.moi_buoc_m3, 15000); assert.strictEqual(top.them_moi_buoc, 1); assert.strictEqual(top.lam_tron, 'xuong'); assert.strictEqual(top.so_mau_be, 1);
     assert.strictEqual(up[2].find((r) => r.cong_suat_tu === 0).mang_vao_cuoi, true);
   });
+  await t('SPEC-014: trạm của cơ sở không còn trong v_csccn bị bỏ khỏi stationsByUnit (không đổi stationRows) và có thông báo', async () => {
+    const saveSt = tables.water_source_stations, saveCs = tables.v_csccn;
+    tables.water_source_stations = [
+      { id: 1, csccn_id: 'c1', unit_code: 'u1', station_name: 'hoạt động', lat: 10.8, lng: 106.7, cong_suat_m3_ngay: 500 },
+      { id: 2, csccn_id: 'da-loai', unit_code: 'u1', station_name: 'đã loại', lat: 11.5, lng: 107.5, cong_suat_m3_ngay: 900 },
+      { id: 3, csccn_id: null, unit_code: 'u1', station_name: 'nhập tay', lat: 10.85, lng: 106.75, cong_suat_m3_ngay: null },
+    ];
+    await W.openPlanModal();
+    const c = W.planDebugCtx();
+    assert.strictEqual(c.stationRows.length, 3, 'stationRows phải giữ đủ');
+    assert.strictEqual(JSON.stringify(c.stationsByUnit.u1.map((s) => s.lat).sort()), JSON.stringify([10.8, 10.85]));
+    assert.strictEqual(c.stationsIgnored, 1);
+    assert.ok(el('plan-status').innerHTML.includes('1 trạm nguồn của cơ sở không còn hoạt động được bỏ qua'), el('plan-status').innerHTML);
+    tables.water_source_stations = saveSt; tables.v_csccn = saveCs;
+  });
+  await t('SPEC-014: chỉ hcm_ward_stats lỗi (v_csccn đọc được) thì vẫn lọc trạm đã loại', async () => {
+    const saveSt = tables.water_source_stations;
+    tables.water_source_stations = [{ id: 1, csccn_id: 'c1', unit_code: 'u1', station_name: 'a', lat: 10.8, lng: 106.7, cong_suat_m3_ngay: 500 }, { id: 2, csccn_id: 'da-loai', unit_code: 'u1', station_name: 'b', lat: 11.5, lng: 107.5, cong_suat_m3_ngay: 900 }];
+    failTables.hcm_ward_stats = 'lỗi giả lập';
+    try { await W.openPlanModal(); } finally { delete failTables.hcm_ward_stats; }
+    const c = W.planDebugCtx();
+    assert.strictEqual(c.stationsIgnored, 1); assert.strictEqual(c.stationsUnknown, false); assert.strictEqual(c.stationsByUnit.u1.length, 1);
+    tables.water_source_stations = saveSt;
+  });
+  await t('SPEC-014: không đọc được v_csccn thì không lọc và hiện cảnh báo', async () => {
+    const saveSt = tables.water_source_stations;
+    tables.water_source_stations = [{ id: 2, csccn_id: 'da-loai', unit_code: 'u1', station_name: 'x', lat: 11.5, lng: 107.5, cong_suat_m3_ngay: 900 }];
+    failTables.v_csccn = 'lỗi mạng giả lập';
+    try { await W.openPlanModal(); } finally { delete failTables.v_csccn; }
+    const c = W.planDebugCtx();
+    assert.strictEqual(c.stationsByUnit.u1.length, 1, 'không biết cơ sở nào hoạt động thì giữ tất cả');
+    assert.strictEqual(c.stationsUnknown, true);
+    assert.ok(el('plan-status').innerHTML.includes('Không đọc được v_csccn: dùng toàn bộ trạm nguồn'), el('plan-status').innerHTML);
+    tables.water_source_stations = saveSt;
+  });
   console.log('\n' + (fail === 0 ? '✅ TẤT CẢ ĐẠT' : '❌ CÓ LỖI') + ` — ${pass} đạt, ${fail} lỗi`);
   process.exit(fail === 0 ? 0 : 1);
 })();

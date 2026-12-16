@@ -725,7 +725,25 @@
     return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
   }
 
+  /**
+   * SPEC-014: chỉ giữ trạm nguồn của cơ sở đang hoạt động (csccn_id thuộc tập activeCsccnIds = id trong v_csccn) và trạm nhập tay (csccn_id rỗng).
+   * activeCsccnIds null/undefined (không đọc được v_csccn): không biết cơ sở nào hoạt động => giữ tất cả, unknown = true.
+   * Không đổi đầu vào, giữ thứ tự. Trả {kept, ignored, unknown}.
+   */
+  function filterActiveStations(stationRows, activeCsccnIds) {
+    var rows = (stationRows || []).filter(function (r) { return r && typeof r === 'object'; });
+    if (activeCsccnIds === null || activeCsccnIds === undefined) return { kept: rows.slice(), ignored: [], unknown: true };
+    var ids = activeCsccnIds instanceof Set ? activeCsccnIds : new Set(activeCsccnIds);
+    var kept = [], ignored = [];
+    rows.forEach(function (r) {
+      var id = r.csccn_id;
+      if (id === null || id === undefined || id === '' || ids.has(id)) kept.push(r); else ignored.push(r);
+    });
+    return { kept: kept, ignored: ignored, unknown: false };
+  }
+
   return {
+    filterActiveStations: filterActiveStations,
     POSITIONS: POSITIONS,
     haversineM: haversineM,
     keyOf: keyOf,

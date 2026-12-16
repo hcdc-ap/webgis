@@ -60,6 +60,7 @@
   const CATALOG_TTL_MS = 30 * 60e3;
   const catalog = InitCore.createCache(CATALOG_TTL_MS);
   const clone = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+  window.planDebugCtx = () => ctx; // chỉ để kiểm thử (SPEC-014)
   window.planCatalogCache = catalog; // chỉ để kiểm thử/chẩn đoán (xem test/plan_ui_smoke_test.js)
   const cg = (key, loader) => catalog.getOrLoad(key, () => retryNet(loader)).then(clone); // trả bản sao: mã phía sau được phép sửa mà không làm bẩn cache
   // Lấy một nhánh JSON của analysis_runs mới nhất theo tiền tố mô tả; chỉ tải đúng nhánh cần (không tải cả ket_qua_kiem_dinh).
@@ -78,10 +79,12 @@
   }
   const stale = () => Object.assign(new Error('stale'), { stale: true });
   const catalogAt = () => { const t = catalog.oldest(); if (t === null) return ''; const d = new Date(t), p2 = (n) => (n < 10 ? '0' : '') + n; return ' Danh mục tải lúc ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + '.'; };
-  const loadedMsg = (c) => 'Đã tải: ' + c.baseRows.length + ' điểm nền, ' + c.units.length + ' đơn vị, ' + c.quotas.length + ' định mức năm ' + c.year + '.' + catalogAt();
+  const loadedMsg = (c) => 'Đã tải: ' + c.baseRows.length + ' điểm nền, ' + c.units.length + ' đơn vị, ' + c.quotas.length + ' định mức năm ' + c.year + '.' + catalogAt()
+    + (c.stationsIgnored ? ' ' + c.stationsIgnored + ' trạm nguồn của cơ sở không còn hoạt động được bỏ qua khi chia Đầu/Giữa/Cuối.' : '')
+    + (c.stationsUnknown ? ' <b>Không đọc được v_csccn: dùng toàn bộ trạm nguồn (kể cả của cơ sở đã loại).</b>' : '');
   async function loadContext(Y, force) {
     if (ctx && ctx.year === Y && !force) return ctx;
-    const seq = ++loadSeq; let tiersMissing = false;
+    const seq = ++loadSeq; let tiersMissing = false, activeCsccnIds = null;
     status('⏳ Đang tải trọng số, thuộc tính và cấu hình…');
     let loaded; try { loaded = await Promise.all([
       cg('criteria_weights', () => one(supabaseClient.from('criteria_weights').select('*'))),
@@ -92,7 +95,7 @@
       cg('point_attribute_versions', () => fetchAllRows('point_attribute_versions', '*', (q) => q.order('point_code').order('valid_year'))),
       cg('tiers:' + Y, () => one(supabaseClient.from('sampling_capacity_tiers').select('*').lte('nam_ke_hoach', Y))).catch((e) => { if (!/does not exist|Could not find the table/i.test(e.message || '')) throw e; tiersMissing = true; return []; }), // chỉ bỏ qua khi CHƯA áp station_source_20261214.sql; lỗi khác phải dừng để không coi bảng bậc là rỗng
       // SPEC-008: danh sách cơ sở + tên phường để đề xuất định mức tự động. Lỗi ở đây KHÔNG làm hỏng cả module; chỉ khóa đề xuất.
-      Promise.all([cg('v_csccn', () => fetchAllRows('v_csccn', 'id,csccn_name,capacity,ward_commune,lat,lng', (q) => q.order('id'))), cg('hcm_ward_stats', () => fetchAllRows('hcm_ward_stats', 'tenXa,maXa,danSo', (q) => q.order('maXa')))])
+      Promise.all([cg('v_csccn', () => fetchAllRows('v_csccn', 'id,csccn_name,capacity,ward_commune,lat,lng', (q) => q.order('id'))).then((rows) => { activeCsccnIds = new Set(rows.map((r) => r.id)); return rows; }), cg('hcm_ward_stats', () => fetchAllRows('hcm_ward_stats', 'tenXa,maXa,danSo', (q) => q.order('maXa')))])
         .then(([rows, wards]) => ({ rows, wards, wardIndex: PlannerCore.buildWardNameIndex(wards) }), (err) => ({ err })),
       // SPEC-009: liên kết cấp sỉ + ngoại lệ. Thiếu bảng/lỗi đọc KHÔNG chặn: chạy theo SPEC-008 kèm cảnh báo.
       Promise.all([cg('wholesale_links', () => fetchAllRows('water_wholesale_links', '*', (q) => q.order('csccn_id').order('unit_code'))), cg('facility_adjustments', () => fetchAllRows('water_facility_adjustments', '*', (q) => q.order('csccn_id')))])
@@ -110,8 +113,10 @@
 
     const wardMap = { primary: {}, secondary: {} };
     wu.forEach((r) => { if (r.la_chinh) wardMap.primary[r.ma_xa] = r.unit_code; else (wardMap.secondary[r.ma_xa] = wardMap.secondary[r.ma_xa] || []).push(r.unit_code); });
+    // SPEC-014: trạm của cơ sở không còn trong v_csccn (đã loại) không được làm mốc chia Đầu/Giữa/Cuối; ctx.stationRows vẫn giữ đủ dòng
+    const stationFilter = PlannerCore.filterActiveStations(stations, activeCsccnIds); // null khi CHÍNH v_csccn không đọc được (lỗi hcm_ward_stats không làm mất bộ lọc)
     const stationsByUnit = {};
-    stations.forEach((s) => (stationsByUnit[s.unit_code] = (stationsByUnit[s.unit_code] || []).concat([{ lat: Number(s.lat), lng: Number(s.lng) }])));
+    stationFilter.kept.forEach((s) => (stationsByUnit[s.unit_code] = (stationsByUnit[s.unit_code] || []).concat([{ lat: Number(s.lat), lng: Number(s.lng) }])));
 
     if (!baseRows.length) throw new Error('point_attributes trống.');
     let normParams = normFromRun, normSource = 'analysis_runs Module 3';
@@ -119,7 +124,7 @@
     const youden = yv !== null && yv !== undefined && yv !== '' && isFinite(Number(yv)) ? Number(yv) : null; // null/∞ không được thành 0
 
     if (seq !== loadSeq) throw stale();
-    ctx = { year: Y, weightRows, units, wardMap, stationsByUnit, stationRows: stations, wuRows: wu, tiers, tiersMissing, tiersLegacy, csccn, wholesale, quotas, versions, baseRows, normParams, normSource, youden, cache: cacheLoad(Y), pool: null };
+    ctx = { year: Y, weightRows, units, wardMap, stationsByUnit, stationRows: stations, stationsIgnored: stationFilter.ignored.length, stationsUnknown: stationFilter.unknown, wuRows: wu, tiers, tiersMissing, tiersLegacy, csccn, wholesale, quotas, versions, baseRows, normParams, normSource, youden, cache: cacheLoad(Y), pool: null };
     computeSuggestion(ctx);
     status(loadedMsg(ctx));
     return ctx;
