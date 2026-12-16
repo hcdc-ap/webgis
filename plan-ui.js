@@ -460,17 +460,31 @@
     if (um) um.innerHTML = ctx.sugg && ctx.sugg.unmatched.length ? '<p><b>Chưa tính vào định mức (' + ctx.sugg.unmatched.length + ' cơ sở):</b> chọn khu vực ở mục “Nạp từ v_csccn” để tính, hoặc bỏ qua nếu nằm ngoài TP.HCM.</p><ul>' + ctx.sugg.unmatched.map((m) => '<li>' + esc(m.ten) + ' (' + esc(String(m.phuong || '').trim()) + ') — ' + (m.hop_le ? 'phường không khớp 168 phường' : 'tọa độ lỗi') + ' — ' + ((PlannerCore.facilityQuota(m.cong_suat, ctx.tiers) || { tong: 0 }).tong) + ' mẫu</li>').join('') + '</ul>' : '';
     $('plan-quota').innerHTML = '<table><tr><th>Khu vực cấp nước</th><th title="Cộng công suất các cơ sở trong v_csccn thuộc khu vực">Tổng công suất cơ sở (m³/ngày)</th><th title="Số cơ sở trong v_csccn thuộc khu vực">Số cơ sở</th><th title="Cộng số mẫu của từng cơ sở theo bảng bậc, tách bể và hộ dân">Gợi ý số mẫu</th><th>Tổng số mẫu</th><th>Tối thiểu đầu</th><th>Tối thiểu giữa</th><th>Tối thiểu cuối</th><th class="plan-col-cs">Công suất (m³/ngày)</th><th>Điều khoản áp dụng</th></tr>' +
       ctx.units.map((u) => { const saved = q[u.unit_code], r = saved || sg[u.unit_code] || {}, a = !saved && !!sg[u.unit_code]; return `<tr><td>${esc(u.ten_don_vi)}</td>${aggCells(u)}<td>${inp(u.unit_code, 'tong_mau_dinh_muc', r.tong_mau_dinh_muc, a)}</td><td>${inp(u.unit_code, 'min_dau', r.min_dau, a)}</td><td>${inp(u.unit_code, 'min_giua', r.min_giua, a)}</td><td>${inp(u.unit_code, 'min_cuoi', r.min_cuoi, a)}</td><td class="plan-col-cs">${inp(u.unit_code, 'cong_suat_m3_ngay', r.cong_suat_m3_ngay, a)}</td><td><input type="text" maxlength="200" data-u="${esc(u.unit_code)}" data-k="nguon_dieu_khoan" value="${esc(r.nguon_dieu_khoan || '')}" title="${esc(r.nguon_dieu_khoan || '')}" style="width:130px"></td></tr>`; }).join('') + '<tfoot><tr><td colspan="4">Tổng cộng</td><td id="qt-tong">0</td><td id="qt-dau">0</td><td id="qt-giua">0</td><td id="qt-cuoi">0</td><td class="plan-col-cs"></td><td></td></tr></tfoot></table>';
-    window.planQuotaTotals();
+    syncQuotaTotalsFromDom();
+    const qe = $('plan-quota'); // ủy quyền sự kiện một lần: ô nhập nào đổi cũng cập nhật tổng (xử lý inline của ô chạy trước nên đã gỡ nền vàng nếu admin sửa)
+    if (qe.addEventListener && !qe._quotaSyncBound) { qe._quotaSyncBound = true; qe.addEventListener('input', syncQuotaTotalsFromDom); }
   }
 
-  // tổng các ô đang nhập (kể cả chưa lưu); tự tính lại khi sửa
-  window.planQuotaTotals = function () {
+  // Tổng các ô ĐANG HIỂN THỊ (kể cả chưa lưu), đọc trực tiếp từ DOM: số nguyên không âm làm tròn như lúc lưu (2,9 -> 3), ô rỗng/lỗi = 0. Cập nhật hàng Tổng cộng và dòng tóm tắt.
+  // Còn ô nền vàng (đề xuất chưa lưu) thì ghi chú "— chưa lưu". Gọi sau khi dựng bảng, sau "Điền theo gợi ý" và mỗi lần gõ vào ô.
+  function syncQuotaTotalsFromDom() {
     const sum = { tong_mau_dinh_muc: 0, min_dau: 0, min_giua: 0, min_cuoi: 0 };
-    $('plan-quota').querySelectorAll('input').forEach((i) => { const k = i.dataset.k, v = Number(i.value); if (k in sum && i.value !== '' && isFinite(v) && v > 0) sum[k] += Math.round(v); });
+    let unsaved = false;
+    const by = {};
+    $('plan-quota').querySelectorAll('input').forEach((i) => {
+      (by[i.dataset.u] = by[i.dataset.u] || {})[i.dataset.k] = i.value;
+      if (i.classList && typeof i.classList.contains === 'function' && i.classList.contains('plan-suggested')) unsaved = true;
+    });
+    // như savePlanQuota: khu vực để trống "Tổng số mẫu" bị bỏ qua khi lưu nên không tính vào tổng; làm tròn cùng cách => số hiển thị = số sẽ lưu
+    Object.keys(by).forEach((u) => {
+      if (by[u].tong_mau_dinh_muc !== undefined && String(by[u].tong_mau_dinh_muc).trim() === '') return; // đúng điều kiện bỏ qua của savePlanQuota
+      Object.keys(sum).forEach((k) => { sum[k] += Math.max(0, Math.round(Number(by[u][k])) || 0); });
+    });
     $('qt-tong').textContent = sum.tong_mau_dinh_muc; $('qt-dau').textContent = sum.min_dau; $('qt-giua').textContent = sum.min_giua; $('qt-cuoi').textContent = sum.min_cuoi;
-    $('plan-quota-total').textContent = ' — Tổng: ' + sum.tong_mau_dinh_muc + ' mẫu (Đầu: ' + sum.min_dau + ' | Giữa: ' + sum.min_giua + ' | Cuối: ' + sum.min_cuoi + ')';
+    $('plan-quota-total').textContent = ' — Tổng: ' + sum.tong_mau_dinh_muc + ' mẫu (Đầu: ' + sum.min_dau + ' | Giữa: ' + sum.min_giua + ' | Cuối: ' + sum.min_cuoi + ')' + (unsaved ? ' — chưa lưu' : '');
     return sum;
-  };
+  }
+  window.planQuotaTotals = syncQuotaTotalsFromDom; // tên cũ, còn được gọi từ thuộc tính oninput của ô nhập
 
   // ---------- SPEC-007: nạp trạm nguồn từ v_csccn, bảng bậc công suất, gợi ý số mẫu ----------
   // dựng lại bảng định mức nhưng giữ nguyên các ô admin đang nhập dở (chưa lưu)
@@ -479,7 +493,8 @@
     // ô còn nguyên màu đề xuất (admin chưa sửa) thì KHÔNG giữ: dựng lại từ đề xuất mới nhất
     $('plan-quota').querySelectorAll('input').forEach((i) => { if (!(i.classList && i.classList.contains && i.classList.contains('plan-suggested'))) keep[i.dataset.u + '|' + i.dataset.k] = i.value; });
     renderQuotaTable();
-    if (same) $('plan-quota').querySelectorAll('input').forEach((i) => { const v = keep[i.dataset.u + '|' + i.dataset.k]; if (v !== undefined && v !== '' && v !== i.value) i.value = v; }); // ô trống không phải "đã sửa": để đề xuất mới điền vào
+    if (same) $('plan-quota').querySelectorAll('input').forEach((i) => { const v = keep[i.dataset.u + '|' + i.dataset.k]; if (v !== undefined && v !== '' && v !== i.value) { i.value = v; if (i.classList && i.classList.remove) i.classList.remove('plan-suggested'); } }); // ô trống không phải "đã sửa": để đề xuất mới điền vào
+    syncQuotaTotalsFromDom(); // giá trị vừa khôi phục không phát sự kiện input
   }
 
   // --- bảng bậc ---
@@ -609,6 +624,7 @@
       const v = r[i.dataset.k]; i.value = v === null || v === undefined ? '' : v;
       if (i.type === 'number' && i.classList) i.classList.add('plan-suggested');
     });
+    syncQuotaTotalsFromDom();
   };
   window.savePlanQuota = async function () {
     try {

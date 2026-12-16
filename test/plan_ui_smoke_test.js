@@ -489,12 +489,45 @@ const PL2 = [
     assert.ok(el('plan-quota').innerHTML.includes(' oninput="planQuotaTotals()"'), 'ô đã lưu cũng phải cập nhật tổng khi sửa');
     tables.sampling_quota_config = [];
     const mk = (u, k, v) => ({ dataset: { u, k }, value: String(v) });
-    el('plan-quota').querySelectorAll = () => [mk('u1', 'tong_mau_dinh_muc', 5), mk('u2', 'tong_mau_dinh_muc', 4), mk('u1', 'min_dau', 2), mk('u2', 'min_dau', 1), mk('u2', 'min_giua', 1), mk('u1', 'min_cuoi', 3), mk('u1', 'cong_suat_m3_ngay', 999), mk('u2', 'min_cuoi', ''), mk('u2', 'min_dau', 'abc'), mk('u1', 'min_dau', -4)];
+    el('plan-quota').querySelectorAll = () => [mk('u1', 'tong_mau_dinh_muc', 5), mk('u2', 'tong_mau_dinh_muc', 4), mk('u1', 'min_dau', 2), mk('u2', 'min_dau', 1), mk('u2', 'min_giua', 1), mk('u1', 'min_cuoi', 3), mk('u1', 'cong_suat_m3_ngay', 999), mk('u2', 'min_cuoi', '')]; // mỗi (khu vực, cột) một ô như bảng thật; ô âm/chữ đã có ở ca 'Tổng định mức theo DOM'
     const r = W.planQuotaTotals();
     assert.strictEqual(JSON.stringify(r), JSON.stringify({ tong_mau_dinh_muc: 9, min_dau: 3, min_giua: 1, min_cuoi: 3 }));
     assert.strictEqual(el('plan-quota-total').textContent, ' — Tổng: 9 mẫu (Đầu: 3 | Giữa: 1 | Cuối: 3)');
     assert.deepStrictEqual(['qt-tong', 'qt-dau', 'qt-giua', 'qt-cuoi'].map((i) => el(i).textContent), [9, 3, 1, 3]);
     el('plan-quota').querySelectorAll = () => []; teardown9();
+  });
+  await t('Tổng định mức theo DOM: ép số nguyên không âm, ghi "— chưa lưu" khi còn ô nền vàng, cập nhật sau "Điền theo gợi ý" và khi gõ', async () => {
+    setup9(); await W.openPlanModal();
+    const mk = (u, k, v, yellow) => ({ dataset: { u, k }, value: v, type: 'number', classList: { s: !!yellow, contains(c) { return c === 'plan-suggested' && this.s; }, add(c) { if (c === 'plan-suggested') this.s = true; }, remove() { this.s = false; } } });
+    const cells = [mk('u1', 'tong_mau_dinh_muc', '5'), mk('u2', 'tong_mau_dinh_muc', '-3'), mk('u1', 'min_dau', '2.9'), mk('u2', 'min_giua', '1e1'), mk('u2', 'min_dau', ''), mk('u1', 'min_giua', 'abc'), mk('u2', 'min_cuoi', '4', true), mk('u1', 'cong_suat_m3_ngay', '999'), mk('u9', 'tong_mau_dinh_muc', ''), mk('u9', 'min_dau', '7')];
+    el('plan-quota').querySelectorAll = () => cells;
+    const r = W.planQuotaTotals();
+    assert.strictEqual(JSON.stringify(r), JSON.stringify({ tong_mau_dinh_muc: 5, min_dau: 3, min_giua: 10, min_cuoi: 4 }), 'khu vực u9 trống tổng mẫu bị bỏ (như lúc lưu); âm/rỗng/chữ = 0, làm tròn như lúc lưu (2,9 -> 3; 1e1 -> 10), cột công suất không tính');
+    assert.strictEqual(el('plan-quota-total').textContent, ' — Tổng: 5 mẫu (Đầu: 3 | Giữa: 10 | Cuối: 4) — chưa lưu');
+    cells.forEach((c) => (c.classList.s = false)); W.planQuotaTotals();
+    assert.ok(!el('plan-quota-total').textContent.includes('chưa lưu'), 'hết ô vàng thì bỏ ghi chú');
+    // Điền theo gợi ý phải cập nhật tổng ngay (trước đây tổng không đổi cho tới khi gõ vào ô)
+    const by = { u3: 'tong_mau_dinh_muc', u1: 'min_dau' };
+    const a = mk('u3', 'tong_mau_dinh_muc', '0'), b = mk('u1', 'min_dau', '0');
+    el('plan-quota').querySelectorAll = () => [a, b];
+    W.planFillSuggestion();
+    assert.strictEqual(el('plan-quota-total').textContent, ' — Tổng: 1 mẫu (Đầu: 1 | Giữa: 0 | Cuối: 0) — chưa lưu', el('plan-quota-total').textContent);
+    assert.strictEqual(el('qt-tong').textContent, 1);
+    // sự kiện input ủy quyền trên bảng: dựng lại bảng gắn đúng một lần, gõ vào ô thì tổng đổi
+    const handlers = []; el('plan-quota').addEventListener = (ev, fn) => handlers.push([ev, fn]); el('plan-quota')._quotaSyncBound = false;
+    await W.openPlanModal(); await W.openPlanModal();
+    assert.strictEqual(handlers.length, 1); assert.strictEqual(handlers[0][0], 'input');
+    const x = mk('u1', 'tong_mau_dinh_muc', '7'); el('plan-quota').querySelectorAll = () => [x];
+    handlers[0][1]({ target: x });
+    assert.strictEqual(el('qt-tong').textContent, 7);
+    // số hiển thị phải đúng bằng số sẽ lưu: cùng cách làm tròn với savePlanQuota
+    const sv = require('fs').readFileSync(__dirname + '/../plan-ui.js', 'utf8');
+    assert.ok(/Math\.round\(Number\(by\[u\]\[k\]\)\)/.test(sv) && /Math\.round\(Number\(r\[k\]\)\)/.test(sv), 'tính tổng và lưu phải cùng làm tròn');
+    // dựng lại bảng giữ ô nhập dở rồi khôi phục giá trị: phải đồng bộ lại tổng sau khôi phục
+    const keepBody = sv.slice(sv.indexOf('function renderQuotaKeep()'), sv.indexOf('// --- bảng bậc ---'));
+    assert.ok(keepBody.lastIndexOf('syncQuotaTotalsFromDom()') > keepBody.indexOf('i.value = v'), 'renderQuotaKeep phải gọi sync sau khi khôi phục ô');
+    assert.ok(/i\.value = v; if \(i\.classList && i\.classList\.remove\) i\.classList\.remove\('plan-suggested'\)/.test(keepBody), 'ô khôi phục (đã sửa dở) phải gỡ nền vàng để lần dựng sau không bị ghi đè');
+    delete el('plan-quota').addEventListener; el('plan-quota').querySelectorAll = () => []; teardown9();
   });
   await t('Lưu định mức: thông báo ghi tổng mẫu đã lưu và dòng trạng thái cuối modal cập nhật số định mức', async () => {
     setup9(); tables.sampling_quota_config = []; await W.openPlanModal();
