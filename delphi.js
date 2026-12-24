@@ -5,7 +5,9 @@ const SUPABASE_URL = IS_LOCAL_HOST ? window.location.origin : 'https://yjtbvlydp
 const SUPABASE_KEY = IS_LOCAL_HOST ? 'local-proxy-key' : 'sb_publishable_8LF17KEVZ3XqMyAnyA6S-Q_hCGqhA5v';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const DIMS = [['can_thiet', 'Cần thiết'], ['phu_hop', 'Phù hợp'], ['kha_thi', 'Khả thi'], ['kha_nang_do', 'Khả năng đo lường']];
+const DIMS = [['can_thiet', 'Cần thiết'], ['phu_hop', 'Phù hợp'], ['kha_thi', 'Khả thi']];
+const DO_LUONG = [[3, 'Có sẵn ngay'], [2, 'Có thể thu thập trong kỳ'], [1, 'Chưa có dữ liệu']];
+const KEYS = DIMS.map((d) => d[0]).concat('kha_nang_do');
 const LABELS = ['Rất không đồng ý', 'Không đồng ý', 'Trung lập', 'Đồng ý', 'Rất đồng ý'];
 const GROUP = { KN: 'Nhóm 1 – Khả năng xảy ra suy giảm chất lượng nước', HQ: 'Nhóm 2 – Hậu quả đối với cộng đồng', DBP: 'Nhóm 3 – Độ bao phủ giám sát' };
 // Mã bí mật đặt ở phần #fragment (không gửi lên máy chủ/Referer); vẫn đọc được dạng ?query để tương thích link cũ.
@@ -27,7 +29,9 @@ function render() {
     }).join('');
     return `<div class="card" data-code="${esc(c.ma_tieu_chi)}"><div class="grp">${esc(GROUP[c.nhom] || c.nhom)}</div><h3>${esc(c.ten_tieu_chi)}</h3>
       <div class="stats">Ý kiến nhóm ở vòng 1 (${st.n || 0} chuyên gia, mục <b>Cần thiết</b>): trung vị <b>${f2(st.mdqi)}</b> · trung bình <b>${f2(st.mqi)}</b> · độ phân tán (Qqi) <b>${f2(st.qqi)}</b></div>
-      <table class="grid"><tr><th></th>${LABELS.map((l, i) => `<th>${i + 1}<br><small style="font-weight:400">${l}</small></th>`).join('')}<th></th></tr>${rows}</table></div>`;
+      <table class="grid"><tr><th></th>${LABELS.map((l, i) => `<th>${i + 1}<br><small style="font-weight:400">${l}</small></th>`).join('')}<th></th></tr>${rows}</table>
+      <div class="stats" role="radiogroup" aria-label="Khả năng đo lường" data-k="kha_nang_do" data-v1="${v1.kha_nang_do == null ? '' : v1.kha_nang_do}"><b>Khả năng đo lường:</b> ${DO_LUONG.map(([n, l]) => `<label style="margin-right:14px"><input type="radio" name="${esc(c.ma_tieu_chi)}__kha_nang_do" value="${n}" ${prev.kha_nang_do === n ? 'checked' : ''} onchange="refresh()"> ${l}</label>`).join('')}
+        <span class="prev">Vòng 1: ${(DO_LUONG.find((d) => d[0] === v1.kha_nang_do) || [0, '—'])[1]}</span></div></div>`;
   }).join('');
   document.getElementById('guide').style.display = 'block';
   document.getElementById('bar').style.display = 'flex';
@@ -38,9 +42,9 @@ function collect() {
   const out = []; let missing = 0, changed = 0;
   document.querySelectorAll('.card').forEach((card) => {
     const a = { ma_tieu_chi: card.dataset.code }; let cardChanged = false;
-    DIMS.forEach(([k]) => {
+    KEYS.forEach((k) => {
       const r = card.querySelector(`input[name="${card.dataset.code}__${k}"]:checked`);
-      if (!r) missing++; else { a[k] = parseInt(r.value, 10); const v1 = card.querySelector(`tr[data-k="${k}"]`).dataset.v1; if (v1 !== '' && parseInt(v1, 10) !== a[k]) cardChanged = true; }
+      if (!r) missing++; else { a[k] = parseInt(r.value, 10); const v1 = card.querySelector(`[data-k="${k}"]`).dataset.v1; if (v1 !== '' && parseInt(v1, 10) !== a[k]) cardChanged = true; }
     });
     card.classList.toggle('changed', cardChanged); if (cardChanged) changed++;
     out.push(a);

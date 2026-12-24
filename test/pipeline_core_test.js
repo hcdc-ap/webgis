@@ -23,8 +23,13 @@ S = { ...S, criteria: crit('giu_lai') }; assert.strictEqual(st(S, 'kamet'), 'don
 const ITEMS = ['KN01', 'KN02'];
 S = { ...S, ahpSubs: subs(codes.slice(0, 7), ITEMS) }; assert.strictEqual(st(S, 'ahp'), 'waiting');
 // người ngoài hội đồng nộp thì không tính; ma trận có tập mục cũ (KN01,KN03) không tính
-assert.strictEqual(st({ ...S, ahpSubs: subs(['CG98', 'CG99'].concat(codes.slice(0, 8)), ITEMS) }, 'ahp'), 'waiting');
+assert.strictEqual(st({ ...S, ahpSubs: subs(['CG98', 'CG99'].concat(codes.slice(0, 7)), ITEMS) }, 'ahp'), 'waiting');
 assert.strictEqual(st({ ...S, ahpSubs: subs(codes, ['KN01', 'KN03']) }, 'ahp'), 'waiting');
+// đủ 8 người hợp lệ: admin được đóng dù hội đồng có 10; hội đồng dưới 8 người nộp đủ thì xong nhưng gắn nhãn sơ bộ
+assert.strictEqual(st({ ...S, ahpSubs: subs(codes.slice(0, 8), ITEMS) }, 'ahp'), 'done');
+assert.ok(/SƠ BỘ/.test(assess({ ...S, r1: codes.slice(0, 7) }).steps.find((x) => x.id === 'ahp').detail));
+// hai trạng thái mới là đã kết luận: không chặn AHP
+assert.strictEqual(st({ ...S, criteria: crit('giu_lai', [{ ma: 'HQ02', nhom: 'HQ', trang_thai: 'du_tru' }, { ma: 'HQ03', nhom: 'HQ', trang_thai: 'khong_dong_thuan' }]) }, 'kamet'), 'done');
 S = { ...S, ahpSubs: subs(codes, ITEMS), lastAhpAt: 100 }; assert.strictEqual(st(S, 'ahp'), 'done'); assert.strictEqual(st(S, 'weights'), 'gate');
 // trọng số cũ hơn phiếu AHP cuối -> vẫn phải lưu lại
 S = { ...S, weightsCount: 8, weightsAt: 50 }; assert.strictEqual(st(S, 'weights'), 'gate');
@@ -41,4 +46,8 @@ const two = [{ ma: 'KN01', nhom: 'KN', trang_thai: 'giu_lai' }, { ma: 'KN02', nh
 assert.deepStrictEqual(requiredAhp(two), { GROUP: ['HQ', 'KN'], KN: ['KN01', 'KN02'] });
 assert.deepStrictEqual(ahpComplete(['CG01'], [{ ma: 'CG01', key: 'KN', items: ['KN02', 'KN01'] }], requiredAhp(two)), [], 'thiếu GROUP');
 assert.deepStrictEqual(ahpComplete(['CG01'], [{ ma: 'CG01', key: 'KN', items: ['KN02', 'KN01'] }, { ma: 'CG01', key: 'GROUP', items: ['KN', 'HQ'] }], requiredAhp(two)), ['CG01']);
+// SPEC-019: mở bảng chỉ tự chạy bước tính toán, không bao giờ tự chốt
+const { tuChay } = require('../pipeline-core.js');
+['import1', 'kamet', 'ahp', 'weights', 'report'].forEach((i) => ['done', 'ready', 'gate', 'waiting', 'blocked'].forEach((t) => assert.strictEqual(tuChay({ id: i, status: t }), false)));
+['scoring', 'validation'].forEach((i) => { assert.ok(tuChay({ id: i, status: 'ready' })); assert.ok(!tuChay({ id: i, status: 'blocked' })); }); assert.ok(!tuChay(null));
 console.log('✅ pipeline-core: tất cả đạt');

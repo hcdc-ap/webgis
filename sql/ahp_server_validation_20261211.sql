@@ -6,7 +6,7 @@ create or replace function public.validate_ahp_submission()
 returns trigger language plpgsql as $$
 declare
   n int; i int; j int; v numeric; vt numeric; s numeric; lam numeric := 0; ci numeric; ri numeric; cr numeric;
-  ris numeric[] := array[0,0,0.58,0.9,1.12,1.24,1.32,1.41,1.45,1.49];
+  ris numeric[] := array[0,0,0.58,0.9,1.12,1.24,1.32,1.41,1.45,1.49,1.51];
   cs numeric[] := '{}'; w numeric[] := '{}';
 begin
   if jsonb_typeof(new.matrix) <> 'array' or jsonb_typeof(new.items) <> 'array' then
@@ -53,7 +53,7 @@ begin
   end loop;
   lam := lam / n;
   ci := (lam - n) / (n - 1);
-  ri := case when n <= 2 then 0 else ris[least(n, 10)] end;
+  ri := case when n <= 2 then 0 else ris[least(n, 11)] end;
   cr := case when ri = 0 then 0 else ci / ri end;
   if cr > 0.1 + 1e-9 then
     raise exception 'AHP: CR=% vuot nguong 0,10', round(cr, 4);

@@ -21,13 +21,13 @@
   // Random Index (Saaty) — HẰNG SỐ DUY NHẤT dùng ở mọi nơi cần RI.
   var RI_TABLE = {
     1: 0, 2: 0, 3: 0.58, 4: 0.9, 5: 1.12,
-    6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45, 10: 1.49,
+    6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45, 10: 1.49, 11: 1.51,
   };
 
   function getRI(n) {
     if (Object.prototype.hasOwnProperty.call(RI_TABLE, n)) return RI_TABLE[n];
     // n ngoài bảng (hiếm khi xảy ra, n rất lớn) -> lấy giá trị lớn nhất đã biết
-    return RI_TABLE[10];
+    return RI_TABLE[11];
   }
 
   /**
@@ -211,19 +211,171 @@
     ];
   }
 
+  // ---------- DELPHI: quy tắc quyết định tiêu chí (SPEC-018, đề cương Bảng 1.3 và mục 2.4.2) ----------
+  // Nơi DUY NHẤT đặt các ngưỡng này. Mức 7 tiêu chí/nhóm và 8 chuyên gia do nhóm nghiên cứu đề xuất.
+  var NGUONG = {
+    mqi: 3.5, qqi: 0.5, vqi: 15, icvi: 0.78, scviAve: 0.9, khaThi: 3.5, chuaCoDL: 0.5,
+    toiThieuTraLoi: 6, toiDaMoiNhom: 7, toiThieuChuyenGiaAhp: 8, cr: 0.1,
+  };
+
+  /** Phân vị nội suy tuyến tính (Excel QUARTILE.INC / numpy 'linear'); mảng đã sắp xếp, p trong [0,1]. */
+  function percentileLinear(sortedArr, p) {
+    var n = sortedArr.length;
+    if (n === 0) return null;
+    var idx = p * (n - 1), lo = Math.floor(idx), hi = Math.ceil(idx);
+    return sortedArr[lo] + (sortedArr[hi] - sortedArr[lo]) * (idx - lo);
+  }
+  function mean(a) { return a.length ? a.reduce(function (s, v) { return s + v; }, 0) / a.length : null; }
+
   /**
-   * Quy tắc KAMET đúng Bảng 1.3 của đề cương. vqi=null (mới có vòng 1): Vqi không áp dụng.
-   *  giữ lại: Mqi>=3,5 & Qqi<=0,5 & Vqi<15%   |  loại: Mqi<3,5 & Qqi<=0,5 & Vqi<=15%  |  còn lại: vòng sau
+   * Bảng 1.3 (phương diện "cần thiết"). Vòng 1 (vqi = null) chỉ để phản hồi nên LUÔN trả 'vong_sau'.
+   * doiToiDa: mức đổi điểm lớn nhất của một chuyên gia giữa hai vòng.
    */
-  function kametDecision(mqi, qqi, vqi) {
-    if (mqi === null || qqi === null) return 'vong_sau';
-    if (mqi >= 3.5 && qqi <= 0.5 && (vqi === null || vqi < 15)) return 'giu_lai';
-    if (mqi < 3.5 && qqi <= 0.5 && (vqi === null || vqi <= 15)) return 'loai';
-    return 'vong_sau';
+  function kametDecision(mqi, qqi, vqi, doiToiDa) {
+    if (mqi === null || qqi === null || vqi === null || vqi === undefined) return 'vong_sau';
+    if (qqi > NGUONG.qqi) return 'khong_dong_thuan';
+    if (mqi < NGUONG.mqi) return 'loai';
+    if (vqi < NGUONG.vqi) return 'giu_lai';
+    return doiToiDa <= 1 ? 'giu_lai' : 'khong_dong_thuan';
+  }
+
+  /** I-CVI: tỷ lệ chuyên gia chấm mức 4-5 ở phương diện "phù hợp"; null khi dưới 6 câu trả lời. */
+  function icvi(diem) {
+    if (diem.length < NGUONG.toiThieuTraLoi) return null;
+    return diem.filter(function (v) { return v >= 4; }).length / diem.length;
+  }
+
+  /** Kết luận cuối sau vòng 2: {ket_luan, ly_do}. */
+  function quyetDinhTieuChi(x) {
+    if (x.kamet === 'vong_sau' && !(x.vong >= 2 && x.n < NGUONG.toiThieuTraLoi)) return { ket_luan: 'vong_sau', ly_do: null };
+    if (x.n < NGUONG.toiThieuTraLoi || x.icvi === null) return { ket_luan: 'du_tru', ly_do: 'Dưới 6 câu trả lời hợp lệ ở vòng 2' };
+    if (x.kamet !== 'giu_lai') return { ket_luan: x.kamet, ly_do: x.kamet === 'loai' && x.vqi >= NGUONG.vqi ? 'Chưa ổn định (Vqi ≥ 15%)' : null };
+    if (x.icvi < NGUONG.icvi) return { ket_luan: 'loai', ly_do: 'I-CVI dưới 0,78' };
+    if (x.mqiKhaThi === null || x.mqiKhaThi < NGUONG.khaThi) return { ket_luan: 'du_tru', ly_do: 'Trung bình "khả thi" dưới 3,5' };
+    if (x.tyLeChuaCoDL === null || x.tyLeChuaCoDL > NGUONG.chuaCoDL) return { ket_luan: 'du_tru', ly_do: 'Trên 50% chuyên gia chọn "Chưa có dữ liệu"' };
+    return { ket_luan: 'giu_lai', ly_do: null };
+  }
+
+  /** Mỗi nhóm giữ tối đa 7 tiêu chí (ưu tiên Mqi, I-CVI, rồi mã tiêu chí); phần còn lại chuyển dự trữ. Sửa trực tiếp ds. */
+  function chonToiDa(ds) {
+    var nhom = {};
+    ds.forEach(function (r) { if (r.de_xuat === 'giu_lai') (nhom[r.nhom] = nhom[r.nhom] || []).push(r); });
+    Object.keys(nhom).forEach(function (g) {
+      nhom[g].sort(function (a, b) { return b.mqi - a.mqi || b.icvi - a.icvi || (a.ma_tieu_chi < b.ma_tieu_chi ? -1 : 1); })
+        .slice(NGUONG.toiDaMoiNhom).forEach(function (r) { r.de_xuat = 'du_tru'; r.canh_bao = 'Vượt 7 tiêu chí của nhóm (xếp theo Mqi, I-CVI)'; });
+    });
+    return ds;
+  }
+
+  /**
+   * Phân tích Delphi cho mọi tiêu chí từ phiếu thô (dùng vòng mới nhất của từng tiêu chí).
+   * @param {Array} criteria  dòng delphi_criteria
+   * @param {Array} responses dòng delphi_responses (kha_nang_do: 3 = có sẵn, 2 = thu thập được trong kỳ, 1 = chưa có)
+   */
+  function phanTichDelphi(criteria, responses) {
+    var co = function (v) { return v !== null && v !== undefined; };
+    return chonToiDa(criteria.map(function (c) {
+      var rows = responses.filter(function (r) { return r.ma_tieu_chi === c.ma_tieu_chi && co(r.can_thiet); });
+      var vong = rows.reduce(function (m, r) { return Math.max(m, r.vong); }, 0);
+      var cuoi = rows.filter(function (r) { return r.vong === vong; });
+      var cot = function (k) { return cuoi.map(function (r) { return r[k]; }).filter(co); };
+      var ct = cot('can_thiet').sort(function (a, b) { return a - b; });
+      var q1 = percentileLinear(ct, 0.25), q3 = percentileLinear(ct, 0.75);
+      var out = {
+        ma_tieu_chi: c.ma_tieu_chi, ten_tieu_chi: c.ten_tieu_chi, nhom: c.nhom, trang_thai_hien_tai: c.trang_thai,
+        vong_dung: vong || null, n_chuyen_gia: cuoi.length,
+        mdqi: percentileLinear(ct, 0.5), mqi: mean(ct), qqi: ct.length ? (q3 - q1) / 2 : null,
+        vqi: null, doi_toi_da: null, icvi: icvi(cot('phu_hop')), mqi_kha_thi: mean(cot('kha_thi')), ty_le_chua_co_dl: null, canh_bao: null,
+      };
+      var kn = cot('kha_nang_do');
+      if (kn.length) out.ty_le_chua_co_dl = kn.filter(function (v) { return v === 1; }).length / kn.length;
+      if (vong >= 2) {
+        var v1 = {}, doi = [];
+        rows.forEach(function (r) { if (r.vong === 1) v1[r.ma_chuyen_gia] = r.can_thiet; });
+        cuoi.forEach(function (r) { if (r.ma_chuyen_gia in v1) doi.push(Math.abs(r.can_thiet - v1[r.ma_chuyen_gia])); });
+        if (doi.length) {
+          out.vqi = (doi.filter(function (d) { return d > 0; }).length / doi.length) * 100;
+          out.doi_toi_da = Math.max.apply(null, doi);
+        }
+      }
+      var kq = quyetDinhTieuChi({ kamet: kametDecision(out.mqi, out.qqi, out.vqi, out.doi_toi_da), n: ct.length, vong: vong, vqi: out.vqi,
+        icvi: out.icvi, mqiKhaThi: out.mqi_kha_thi, tyLeChuaCoDL: out.ty_le_chua_co_dl });
+      out.de_xuat = kq.ket_luan;
+      out.canh_bao = !vong ? 'Chưa có dữ liệu Delphi cho tiêu chí này'
+        : vong < 2 ? 'Mới có vòng 1: chỉ để phản hồi, mọi tiêu chí sang vòng 2'
+        : out.vqi === null ? 'Có vòng 2 nhưng không ghép được chuyên gia giữa 2 vòng (kiểm tra mã chuyên gia) -> chưa tính được Vqi'
+        : kq.ly_do;
+      return out;
+    }));
+  }
+
+  /** S-CVI/Ave: trung bình I-CVI của các tiêu chí được giữ; null nếu chưa có. */
+  function scviAve(ds) {
+    return mean(ds.filter(function (r) { return r.de_xuat === 'giu_lai'; }).map(function (r) { return r.icvi; }));
+  }
+
+  // ---------- AHP: tổng hợp nhiều chuyên gia ----------
+  /** Ma trận của bài nộp xếp lại theo thứ tự codes; null nếu tập tiêu chí khác. */
+  function xepLaiMaTran(sub, codes) {
+    var have = (sub.items || []).map(function (it) { return it.ma_tieu_chi; });
+    var pos = codes.map(function (c) { return have.indexOf(c); });
+    if (have.length !== codes.length || pos.indexOf(-1) >= 0) return null;
+    return pos.map(function (i) { return pos.map(function (j) { return Number(sub.matrix[i][j]); }); });
+  }
+
+  /**
+   * Gộp trung bình nhân -> trọng số toàn cục. CHỈ dùng chuyên gia hợp lệ: đủ MỌI ma trận bắt buộc, đúng bộ tiêu chí
+   * hiện tại, từng ma trận CR <= 0,10, và thuộc hoiDong (mã đã trả lời Delphi vòng 1). Dưới 8 chuyên gia hợp lệ thì so_bo = true.
+   */
+  function tongHopAhp(hierarchy, submissions, hoiDong) {
+    var can = {}, matrixResults = {}, warnings = [], groupWeights = {}, local = {};
+    if (hierarchy.needsGroupMatrix) can.GROUP = hierarchy.groups.slice();
+    hierarchy.groups.forEach(function (g) {
+      if (hierarchy.needsLocalMatrix[g]) can[g] = hierarchy.itemsByGroup[g].map(function (it) { return it.ma_tieu_chi; });
+    });
+    var keys = Object.keys(can), theoCG = {};
+    submissions.forEach(function (s) {
+      if (!can[s.ma_tran_key]) return;
+      var m = xepLaiMaTran(s, can[s.ma_tran_key]);
+      if (m && computeWeights(m).cr <= NGUONG.cr + 1e-9) (theoCG[s.ma_chuyen_gia] = theoCG[s.ma_chuyen_gia] || {})[s.ma_tran_key] = m;
+    });
+    var hopLe = Object.keys(theoCG).filter(function (e) { return hoiDong.indexOf(e) >= 0 && keys.every(function (k) { return theoCG[e][k]; }); }).sort();
+    var daNop = {}; submissions.forEach(function (s) { daNop[s.ma_chuyen_gia] = 1; });
+    var boQua = Object.keys(daNop).filter(function (e) { return hopLe.indexOf(e) < 0; }).sort();
+    if (boQua.length) warnings.push('Không tính ' + boQua.join(', ') + ': ngoài hội đồng Delphi, thiếu ma trận, khác bộ tiêu chí hiện tại hoặc CR > 0,10.');
+    if (keys.length && !hopLe.length) warnings.push('Chưa có chuyên gia nào nộp đủ ma trận hợp lệ.');
+    if (hopLe.length) keys.forEach(function (k) {
+      var m = aggregateMatricesGeometric(hopLe.map(function (e) { return theoCG[e][k]; })), r = computeWeights(m);
+      matrixResults[k] = { nExperts: hopLe.length, codes: can[k], matrix: m, weights: r.weights, lambdaMax: r.lambdaMax, ci: r.ci, cr: r.cr };
+      if (k === 'GROUP') can.GROUP.forEach(function (g, i) { groupWeights[g] = r.weights[i]; });
+      else local[k] = r.weights;
+    });
+    var soBo = keys.length > 0 && hopLe.length < NGUONG.toiThieuChuyenGiaAhp;
+    if (soBo && hopLe.length) warnings.push('Kết quả SƠ BỘ: ' + hopLe.length + ' chuyên gia hợp lệ, cần ít nhất ' + NGUONG.toiThieuChuyenGiaAhp + '.');
+    var gw = computeGlobalWeights(hierarchy, groupWeights, local);
+    return { hierarchy: hierarchy, matrixResults: matrixResults, globalWeights: gw, hop_le: hopLe, so_bo: soBo, warnings: warnings,
+      sumGlobal: gw.reduce(function (s, r) { return s + r.w_toan_cuc; }, 0) };
+  }
+
+  /** Gói đối chiếu hai người: dữ liệu thô (chỉ mã chuyên gia) + kết quả của công cụ này. */
+  function goiDoiChieu(criteria, responses, submissions, luc) {
+    var kamet = phanTichDelphi(criteria, responses);
+    var giu = criteria.filter(function (c) { return c.trang_thai === 'giu_lai'; });
+    var ahp = submissions.length && giu.length ? tongHopAhp(buildAhpHierarchy(giu), submissions, responses.filter(function (r) { return r.vong === 1; }).map(function (r) { return r.ma_chuyen_gia; })) : null;
+    return { xuat_luc: luc, du_lieu: { criteria: criteria, responses: responses, submissions: submissions },
+      ket_qua: { kamet: kamet, scvi_ave: scviAve(kamet), ahp: ahp && { hop_le: ahp.hop_le, matrixResults: ahp.matrixResults, globalWeights: ahp.globalWeights } } };
   }
 
   return {
+    goiDoiChieu: goiDoiChieu,
+    NGUONG: NGUONG,
+    percentileLinear: percentileLinear,
     kametDecision: kametDecision,
+    icvi: icvi,
+    quyetDinhTieuChi: quyetDinhTieuChi,
+    phanTichDelphi: phanTichDelphi,
+    scviAve: scviAve,
+    tongHopAhp: tongHopAhp,
     RI_TABLE: RI_TABLE,
     getRI: getRI,
     buildFullMatrix: buildFullMatrix,

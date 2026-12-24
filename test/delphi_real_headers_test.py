@@ -11,10 +11,12 @@ FORM = [  # (tiêu đề câu đúng như form, kèm khoảng trắng thừa nh�
  (G2 + "Trọng số ca bệnh đường tiêu hóa "), (G3 + "Vùng mù (khu vực chưa có điểm giám sát) "), (G3 + " Khoảng cách/mật độ điểm giám sát "),
 ]
 ROWS = ["Cần thiết", "Phù hợp", "Khả thi", "Khả năng đo lường"]
+DO = ["Chưa có dữ liệu", "Có thể thu thập trong kỳ nghiên cứu", "Có sẵn ngay"]
 LAB = ["Rất không đồng ý", "Không đồng ý", "Trung lập", "Đồng ý", "Rất đồng ý"]
 head = ["Timestamp", "Mã chuyên gia", "Họ và tên", "Đơn vị công tác", "Lĩnh vực chuyên môn", "Số năm kinh nghiệm"]
 for i, q in enumerate(FORM):
-    head += [f"{q}[{r}]" for r in ROWS]
+    # 3 phương diện Likert là một lưới; khả năng đo lường là câu trắc nghiệm riêng, tiêu đề y hệt câu lưới + " [Khả năng đo lường]"
+    head += [f"{q}[{r}]" for r in ROWS[:3]] + [f"{q} [{ROWS[3]}]"]
     if i == 10: head.append("Đề xuất bổ sung tiêu chí khác cho Nhóm 1  Khả năng xảy ra suy giảm chất lượng nước  (nếu có)")
     if i == 13: head.append("Đề xuất bổ sung tiêu chí khác cho Nhóm 2 Hậu quả đối với cộng đồng  (nếu có)")
     if i == 15: head.append("Đề xuất bổ sung tiêu chí khác cho Nhóm 3  Độ bao phủ giám sát  (nếu có)")
@@ -23,7 +25,7 @@ out = io.StringIO(); w = csv.writer(out); w.writerow(head)
 for code, base in (("CG01", 0), ("CG02", 2)):
     row = ["2026/12/20 9:00:00", code, "TÊN", "ĐƠN VỊ", "Y tế công cộng", "10 -14 năm"]
     for i in range(16):
-        row += [LAB[(base + i + k) % 5] for k in range(4)]
+        row += [LAB[(base + i + k) % 5] for k in range(3)] + [DO[(base + i) % 3]]
         if i in (10, 13, 15): row.append("ý kiến tự do có tên người")
     row.append("nhận xét"); w.writerow(row)
 recs, errs = T.convert(out.getvalue(), 1, {f"CG{i:02d}" for i in range(1, 11)})

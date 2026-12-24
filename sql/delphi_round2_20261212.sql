@@ -97,6 +97,7 @@ begin
       if jsonb_typeof(a->k) is distinct from 'number' then raise exception 'Điểm % của % không hợp lệ', k, a->>'ma_tieu_chi'; end if;
       v := (a->>k)::numeric;
       if v <> trunc(v) or v < 1 or v > 5 then raise exception 'Điểm % của % phải là số nguyên 1-5', k, a->>'ma_tieu_chi'; end if;
+      if k = 'kha_nang_do' and v > 3 then raise exception 'Khả năng đo lường của % phải là 1, 2 hoặc 3', a->>'ma_tieu_chi'; end if;
     end loop;
   end loop;
   insert into delphi_responses (ma_chuyen_gia, vong, ma_tieu_chi, ten_tieu_chi, nhom, can_thiet, phu_hop, kha_thi, kha_nang_do, thoi_gian)

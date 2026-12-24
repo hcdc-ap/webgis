@@ -13,11 +13,7 @@ const ok = (c, m) => { if (!c) { fails++; console.log('  ❌', m); } else consol
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function gauss(r) { return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()); }
 
-// ---- nạp computeKametStats THẬT từ app.js (không copy tay) ----
-const appSrc = fs.readFileSync(path.join(__dirname, '../../app.js'), 'utf8');
-const a = appSrc.indexOf('function percentileLinear(sortedArr, p)');
-const b = appSrc.indexOf('function kametBadge');
-const kametMod = new Function('AHPCore', appSrc.slice(a, b) + '; return computeKametStats;')(AHP);
+const kametMod = (crit, resp) => AHP.phanTichDelphi(crit, resp.map((x) => ({ phu_hop: 5, kha_thi: 4, kha_nang_do: 3, ...x })));
 
 // ================= A. KAMET =================
 console.log('\n[A] KAMET/Delphi: 12 chuyên gia, 2 vòng');
@@ -26,9 +22,9 @@ console.log('\n[A] KAMET/Delphi: 12 chuyên gia, 2 vòng');
   const plan = { // mã: [điểm trung bình thật, độ phân tán, xác suất đổi ý ở vòng 2]
     KN01: [4.7, 0.3, 0.05], KN02: [4.5, 0.4, 0.05],      // đồng thuận cao -> giữ lại
     KN09: [2.0, 0.3, 0.05], KN10: [1.8, 0.3, 0.05],      // đồng thuận thấp -> loại
-    KN03: [3.5, 1.4, 0.6],                               // chia rẽ -> vòng sau
-    KN05: [3.0, 1.6, 0.5],                               // Mqi<3,5 nhưng chia rẽ (Qqi>0,5) -> KHÔNG loại sớm
-    KN04: [4.2, 0.4, 0.5],                               // điểm cao nhưng đổi ý nhiều (Vqi>=15) -> vòng sau
+    KN03: [3.5, 1.4, 0.6],                               // chia rẽ -> không đồng thuận
+    KN05: [3.0, 1.6, 0.5],                               // Mqi<3,5 nhưng chia rẽ (Qqi>0,5) -> không đồng thuận
+    KN04: [4.2, 0.4, 0.5],                               // điểm cao, đổi ý nhiều (Vqi>=15) nhưng không ai quá 1 mức -> giữ
   };
   const crit = Object.keys(plan).map((c) => ({ ma_tieu_chi: c, nhom: 'KN' }));
   const resp = [];
@@ -44,16 +40,16 @@ console.log('\n[A] KAMET/Delphi: 12 chuyên gia, 2 vòng');
   const res = Object.fromEntries(kametMod(crit, resp).map((x) => [x.ma_tieu_chi, x]));
   ok(res.KN01.de_xuat === 'giu_lai' && res.KN02.de_xuat === 'giu_lai', 'tiêu chí đồng thuận cao -> giu_lai');
   ok(res.KN09.de_xuat === 'loai' && res.KN10.de_xuat === 'loai', 'tiêu chí điểm thấp, đồng thuận -> loai');
-  ok(res.KN05.mqi < 3.5 && res.KN05.qqi > 0.5 && res.KN05.de_xuat === 'vong_sau', `Mqi=${res.KN05.mqi.toFixed(2)}<3,5 nhưng Qqi=${res.KN05.qqi.toFixed(2)}>0,5 -> vong_sau`);
-  ok(res.KN03.de_xuat === 'vong_sau', 'tiêu chí chia rẽ -> vong_sau (không bị loại sớm)');
-  ok(res.KN04.de_xuat === 'vong_sau' && res.KN04.vqi >= 15, `đổi ý nhiều (Vqi=${res.KN04.vqi.toFixed(0)}%) -> vong_sau`);
+  ok(res.KN05.mqi < 3.5 && res.KN05.qqi > 0.5 && res.KN05.de_xuat === 'khong_dong_thuan', `Mqi=${res.KN05.mqi.toFixed(2)}<3,5 nhưng Qqi=${res.KN05.qqi.toFixed(2)}>0,5 -> khong_dong_thuan`);
+  ok(res.KN03.de_xuat === 'khong_dong_thuan', 'tiêu chí chia rẽ -> khong_dong_thuan');
+  ok(res.KN04.de_xuat === 'giu_lai' && res.KN04.vqi >= 15 && res.KN04.doi_toi_da === 1, `đổi ý nhiều (Vqi=${res.KN04.vqi.toFixed(0)}%) nhưng không ai quá 1 mức -> giu_lai`);
   // vòng 2 do chuyên gia KHÁC vòng 1 (không ghép được cặp) -> không được tự giữ lại
-  const lech = [1, 2, 3, 4].map((e) => ({ ma_tieu_chi: 'X', ma_chuyen_gia: 'A' + e, vong: 1, can_thiet: 4 }))
-    .concat([1, 2, 3, 4].map((e) => ({ ma_tieu_chi: 'X', ma_chuyen_gia: 'B' + e, vong: 2, can_thiet: 4 })));
+  const lech = [1, 2, 3, 4, 5, 6].map((e) => ({ ma_tieu_chi: 'X', ma_chuyen_gia: 'A' + e, vong: 1, can_thiet: 4 }))
+    .concat([1, 2, 3, 4, 5, 6].map((e) => ({ ma_tieu_chi: 'X', ma_chuyen_gia: 'B' + e, vong: 2, can_thiet: 4 })));
   ok(kametMod([{ ma_tieu_chi: 'X', nhom: 'KN' }], lech)[0].de_xuat === 'vong_sau', 'vòng 2 không ghép được cặp -> vong_sau, không tự giu_lai');
-  // chỉ có vòng 1: tiêu chí đồng thuận vẫn được chấp nhận theo đề cương
+  // chỉ có vòng 1: chưa kết luận tiêu chí nào
   const r1 = Object.fromEntries(kametMod(crit, resp.filter((x) => x.vong === 1)).map((x) => [x.ma_tieu_chi, x]));
-  ok(r1.KN01.de_xuat === 'giu_lai' && r1.KN01.vqi === null, 'chỉ vòng 1: KN01 giu_lai, Vqi=null');
+  ok(Object.values(r1).every((x) => x.de_xuat === 'vong_sau'), 'chỉ vòng 1: mọi tiêu chí sang vòng 2');
 }
 
 // ================= B. AHP =================
@@ -165,21 +161,34 @@ function pipeline(ds) {
   });
   return { pts, ranked, points };
 }
-function stats(points) {
-  const o = cp.spawnSync('python', ['-I', '-X', 'utf8', path.join(__dirname, 'stats_runner.py')], { input: JSON.stringify({ points, bootstrap_n: 200 }), encoding: 'utf8' });
-  if (o.status !== 0) throw new Error(o.stderr.slice(-800));
-  return JSON.parse(o.stdout);
+// 4 tiến trình Python cùng lúc: đủ nhanh mà không chiếm hết máy
+let dangChay = 0; const hangCho = [];
+async function stats(points) {
+  if (dangChay >= 4) await new Promise((r) => hangCho.push(r)); else dangChay++;
+  try {
+    return await new Promise((res, rej) => {
+      const p = cp.spawn('python', ['-I', '-X', 'utf8', path.join(__dirname, 'stats_runner.py')]); let o = '', e = '';
+      p.stdout.setEncoding('utf8').on('data', (d) => { o += d; }); p.stderr.setEncoding('utf8').on('data', (d) => { e += d; });
+      p.on('error', rej).on('close', (c) => (c ? rej(new Error(e.slice(-800))) : res(JSON.parse(o))));
+      p.stdin.end(JSON.stringify({ points, bootstrap_n: 200 }));
+    });
+  } finally { if (hangCho.length) hangCho.shift()(); else dangChay--; }
 }
+
+(async () => {
+const REP = 12, DS1 = makeDataset(101, 1.0, 0), P1 = pipeline(DS1), DS3 = makeDataset(303, 1.0, 0.4), P3 = pipeline(DS3);
+const lap = () => stats(pipeline(makeDataset(404, 0.8, 0.1)).points);
+const [S1, S2, S3, S4] = await Promise.all([stats(P1.points), Promise.all(Array.from({ length: REP }, (_, k) => stats(pipeline(makeDataset(500 + k, 0, 0)).points))), stats(P3.points), Promise.all([lap(), lap()])]);
 
 console.log('\n[C1] Có tín hiệu thật (effect lớn), dữ liệu đủ');
 {
-  const ds = makeDataset(101, 1.0, 0);
-  const { pts, ranked, points } = pipeline(ds);
+  const ds = DS1;
+  const { pts, ranked, points } = P1;
   ok(pts.length === Object.keys(ds.attrByCode).length, `gộp mẫu: ${ds.samples.length} mẫu -> ${pts.length} điểm (khớp ${Object.keys(ds.attrByCode).length})`);
   { let md = 0; ranked.forEach((p) => { md = Math.max(md, Math.abs(p.R - ds.trueR[p.point_code])); }); ok(md < 1e-9, `R của scoring-core khớp công thức tính tay độc lập (lệch tối đa ${md.toExponential(1)})`); }
   const q = { 'Ưu tiên cao': 0, 'Thấp': 0 }; ranked.forEach((p) => { if (q[p.nhom_uu_tien] !== undefined) q[p.nhom_uu_tien]++; });
   ok(Math.abs(q['Ưu tiên cao'] / ranked.length - 0.25) < 0.02, `nhóm Ưu tiên cao ≈ 25% (${(100 * q['Ưu tiên cao'] / ranked.length).toFixed(1)}%)`);
-  const s = stats(points);
+  const s = S1;
   ok(s.or > 1 && s.or_ci[0] > 1, `OR(R)=${s.or.toFixed(1)} KTC [${s.or_ci.map((x) => x.toFixed(1))}] loại trừ 1`);
   ok(s.auc > 0.6 && s.auc_ci[0] > 0.5, `AUC=${s.auc.toFixed(3)} KTC [${s.auc_ci.map((x) => x.toFixed(2))}]`);
   ok(s.trend_p < 0.05, `xu hướng Cochran-Armitage p=${s.trend_p}`);
@@ -189,9 +198,8 @@ console.log('\n[C1] Có tín hiệu thật (effect lớn), dữ liệu đủ');
 console.log('\n[C2] Không có tín hiệu (effect=0): tỷ lệ dương tính giả');
 {
   let fp = 0, aucs = [];
-  const REP = 12;
   for (let k = 0; k < REP; k++) {
-    const s = stats(pipeline(makeDataset(500 + k, 0, 0)).points);
+    const s = S2[k];
     if (s.p < 0.05) fp++; aucs.push(s.auc);
   }
   const mean = aucs.reduce((p, q) => p + q, 0) / REP;
@@ -201,20 +209,20 @@ console.log('\n[C2] Không có tín hiệu (effect=0): tỷ lệ dương tính g
 
 console.log('\n[C3] Thiếu dữ liệu 40% ngẫu nhiên');
 {
-  const ds = makeDataset(303, 1.0, 0.4);
-  const { ranked, points } = pipeline(ds);
+  const { ranked, points } = P3;
   const nNull = ranked.filter((p) => p.R === null).length;
   ok(points.every((p) => Number.isFinite(p.R) && p.R >= 0 && p.R <= 1), 'mọi R có giá trị trong [0,1], không NaN');
   ok(nNull > 0 && points.length > 100, `${nNull} điểm bị loại do độ phủ <0,5; còn ${points.length} điểm`);
-  const s = stats(points);
+  const s = S3;
   ok(s.auc > 0.55, `vẫn phát hiện tín hiệu: AUC=${s.auc.toFixed(3)}`);
 }
 
 console.log('\n[C4] Tái lập: chạy 2 lần cùng seed');
 {
-  const a1 = stats(pipeline(makeDataset(404, 0.8, 0.1)).points), a2 = stats(pipeline(makeDataset(404, 0.8, 0.1)).points);
+  const [a1, a2] = S4;
   ok(JSON.stringify(a1) === JSON.stringify(a2), 'kết quả thống kê giống hệt giữa 2 lần chạy');
 }
 
 console.log(fails ? `\n❌ ${fails} kiểm tra thất bại` : '\n✅ GIẢ LẬP END-TO-END: tất cả đạt');
 process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

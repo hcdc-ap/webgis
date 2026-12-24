@@ -5,6 +5,7 @@ import delphi_csv_to_sql as T
 
 LAB = {1: "Rất không đồng ý", 2: "Không đồng ý", 3: "Trung lập", 4: "Đồng ý", 5: "Rất đồng ý"}
 ROWN = [("can_thiet", "Cần thiết"), ("phu_hop", "Phù hợp"), ("kha_thi", "Khả thi"), ("kha_nang_do", "Khả năng đo lường")]
+DO = {1: "Chưa có dữ liệu", 2: "Có thể thu thập trong kỳ", 3: "Có sẵn ngay"}
 GRP = {"KN": "Nhóm 1 – Khả năng xảy ra suy giảm chất lượng nước", "HQ": "Nhóm 2 – Hậu quả", "DBP": "Nhóm 3 – Độ bao phủ"}
 
 def make(experts, mutate=None):
@@ -15,7 +16,7 @@ def make(experts, mutate=None):
     for code, base in experts:
         row = ["2026/12/20 9:00:00", code, "TÊN-BÍ-MẬT", "ĐƠN-VỊ-BÍ-MẬT", "Y tế công cộng", "10 -14 năm"]
         for ci in range(len(T.CRITERIA)):
-            row += [LAB[((base + ci + k) % 5) + 1] for k in range(4)]
+            row += [LAB[((base + ci + k) % 5) + 1] for k in range(3)] + [DO[(base + ci) % 3 + 1]]
         w.writerow(row)
     txt = out.getvalue()
     return mutate(txt) if mutate else txt
@@ -30,7 +31,8 @@ def check(name, cond):
 recs, errs = T.convert(make([("CG01", 0), ("cg02 ", 1), ("CG10", 2)]), 1, ALLOWED)
 check("hợp lệ: không lỗi, 48 bản ghi", not errs and len(recs) == 48)
 r = {(c, m): s for c, m, n, t, s in recs}
-check("điểm đúng (CG01,KN01)=1,2,3,4", r[("CG01", "KN01")] == dict(can_thiet=1, phu_hop=2, kha_thi=3, kha_nang_do=4))
+check("điểm đúng (CG01,KN01)=1,2,3,1", r[("CG01", "KN01")] == dict(can_thiet=1, phu_hop=2, kha_thi=3, kha_nang_do=1))
+check("nhãn Likert ở khả năng đo lường bị từ chối", T.convert(make([("CG01", 0)], lambda t: t.replace("Có sẵn ngay", "Đồng ý", 1)), 1, ALLOWED)[1])
 check("mã 'cg02 ' được chuẩn hóa", ("CG02", "DBP02") in r)
 sql = T.to_sql(recs, 1)
 check("SQL không chứa họ tên/đơn vị", "BÍ-MẬT" not in sql and "Y tế" not in sql)
@@ -57,8 +59,8 @@ check("tên khác: ghép theo tên thất bại", T.convert(alt, 1, ALLOWED)[1])
 check("tên khác: --by-order thành công", not T.convert(alt, 1, ALLOWED, by_order=True)[1])
 # 5) form xuất số 1-5 thay vì chữ
 def to_num(t):
-    for lab, n in (("Rất không đồng ý", 1), ("Không đồng ý", 2), ("Trung lập", 3), ("Rất đồng ý", 5), ("Đồng ý", 4)): t = t.replace(lab, str(n))
+    for lab, n in (("Rất không đồng ý", 1), ("Không đồng ý", 2), ("Trung lập", 3), ("Rất đồng ý", 5), ("Đồng ý", 4), *((v, k) for k, v in DO.items())): t = t.replace(lab, str(n))
     return t
 rn, en = T.convert(make([("CG01", 0)], to_num), 1, ALLOWED)
-check("chấp nhận số 1-5 và cho cùng điểm", not en and {(m): s for c, m, n, t, s in rn}["KN01"] == dict(can_thiet=1, phu_hop=2, kha_thi=3, kha_nang_do=4))
+check("chấp nhận số 1-5 và cho cùng điểm", not en and {(m): s for c, m, n, t, s in rn}["KN01"] == dict(can_thiet=1, phu_hop=2, kha_thi=3, kha_nang_do=1))
 print("\nKẾT QUẢ:", "TẤT CẢ ĐẠT" if not fails else f"{fails} LỖI"); sys.exit(1 if fails else 0)

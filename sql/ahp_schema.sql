@@ -19,11 +19,8 @@ create table if not exists public.delphi_experts (
 
 alter table public.delphi_experts enable row level security;
 
+-- Quyền đọc (chỉ admin): sql/delphi_ahp_de_cuong_20261225.sql. KHÔNG mở lại đọc công khai (họ tên chuyên gia).
 drop policy if exists "Public read active experts" on public.delphi_experts;
-create policy "Public read active experts"
-  on public.delphi_experts
-  for select
-  using (true);
 
 -- ---------- 2. ahp_submissions ----------
 create table if not exists public.ahp_submissions (
@@ -42,64 +39,13 @@ create table if not exists public.ahp_submissions (
 
 alter table public.ahp_submissions enable row level security;
 
--- Ghi: chỉ cho phép nếu ma_chuyen_gia thuộc danh mục experts đang active
--- (không yêu cầu tài khoản đăng nhập -> dùng policy theo giá trị cột,
---  Node/Client tự gửi đúng ma_chuyen_gia lấy từ query ?expert=...).
-drop policy if exists "Expert insert own ahp" on public.ahp_submissions;
-create policy "Expert insert own ahp"
-  on public.ahp_submissions
-  for insert
-  with check (
-    exists (
-      select 1 from public.delphi_experts e
-      where e.ma_chuyen_gia = ahp_submissions.ma_chuyen_gia
-        and e.active = true
-    )
-  );
-
-drop policy if exists "Expert update own ahp" on public.ahp_submissions;
-create policy "Expert update own ahp"
-  on public.ahp_submissions
-  for update
-  using (
-    exists (
-      select 1 from public.delphi_experts e
-      where e.ma_chuyen_gia = ahp_submissions.ma_chuyen_gia
-        and e.active = true
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.delphi_experts e
-      where e.ma_chuyen_gia = ahp_submissions.ma_chuyen_gia
-        and e.active = true
-    )
-  );
-
--- Đọc: Admin đọc được TẤT CẢ (để tổng hợp trọng số). Ngoài ra cho phép
--- đọc công khai theo đúng ma_chuyen_gia đang active, để trang /ahp.html
--- (không có tài khoản đăng nhập) có thể nạp lại bài đã nộp trước đó cho
--- chính chuyên gia đó chỉnh sửa. Ma trận so sánh cặp không phải dữ liệu
--- định danh nhạy cảm (không có địa chỉ/thông tin cá nhân) nên chấp nhận
--- được việc lộ theo đúng mã chuyên gia hợp lệ.
+-- Chuyên gia chỉ đọc/ghi qua RPC có mã bí mật (sql/ahp_token_20261212.sql). KHÔNG tạo lại chính sách ghi trực tiếp ở đây.
 drop policy if exists "Admin read ahp_submissions" on public.ahp_submissions;
 create policy "Admin read ahp_submissions"
   on public.ahp_submissions
   for select
   using (
     (select role from profiles where id = auth.uid())::text = 'admin'
-  );
-
-drop policy if exists "Expert read own ahp_submissions" on public.ahp_submissions;
-create policy "Expert read own ahp_submissions"
-  on public.ahp_submissions
-  for select
-  using (
-    exists (
-      select 1 from public.delphi_experts e
-      where e.ma_chuyen_gia = ahp_submissions.ma_chuyen_gia
-        and e.active = true
-    )
   );
 
 -- ---------- 3. criteria_weights ----------

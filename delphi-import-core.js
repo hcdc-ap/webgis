@@ -11,6 +11,8 @@
   var ALIASES = { HQ02: ['Khoảng cách đến các cơ sở tập trung nhóm dân số dễ bị tổn thương'] };
   var ROWS = { 'can thiet': 'can_thiet', 'phu hop': 'phu_hop', 'kha thi': 'kha_thi', 'kha nang do luong': 'kha_nang_do' };
   var LIKERT = { 'rat khong dong y': 1, 'khong dong y': 2, 'trung lap': 3, 'dong y': 4, 'rat dong y': 5 };
+  // "Khả năng đo lường" là câu hỏi 3 lựa chọn, không phải Likert (SPEC-018)
+  var DO_LUONG = { 'co san ngay': 3, 'co the thu thap trong ky': 2, 'co the thu thap trong ky nghien cuu': 2, 'chua co du lieu': 1 };
   var CODE_RE = /^CG\d{2}$/;
 
   function norm(s) {
@@ -106,9 +108,9 @@
         var sc = {};
         Object.keys(cmap[c.ma_tieu_chi]).forEach(function (key) {
           var raw = String(row[cmap[c.ma_tieu_chi][key]] == null ? '' : row[cmap[c.ma_tieu_chi][key]]).trim();
-          var v = raw ? LIKERT[norm(raw)] : undefined;
-          if (v === undefined && /^[1-5]$/.test(raw)) v = parseInt(raw, 10);
-          if (v === undefined) { errs.push('Dòng ' + lineNo + ' (' + code + '): ' + c.ma_tieu_chi + '/' + key + " = '" + raw.slice(0, 20) + "' không phải mức Likert."); bad = true; }
+          var laDo = key === 'kha_nang_do', v = raw ? (laDo ? DO_LUONG : LIKERT)[norm(raw)] : undefined;
+          if (v === undefined && (laDo ? /^[1-3]$/ : /^[1-5]$/).test(raw)) v = parseInt(raw, 10);
+          if (v === undefined) { errs.push('Dòng ' + lineNo + ' (' + code + '): ' + c.ma_tieu_chi + '/' + key + " = '" + raw.slice(0, 20) + "' không phải " + (laDo ? 'lựa chọn khả năng đo lường (Có sẵn ngay / Có thể thu thập trong kỳ / Chưa có dữ liệu).' : 'mức Likert.')); bad = true; }
           else sc[key] = v;
         });
         mine.push({ ma_chuyen_gia: code, vong: vong, ma_tieu_chi: c.ma_tieu_chi, ten_tieu_chi: c.ten_tieu_chi, nhom: c.nhom,

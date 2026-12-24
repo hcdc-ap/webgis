@@ -50,6 +50,7 @@ create policy "Admin write monitoring_points"
 -- Không chứa dữ liệu định danh cá nhân (chỉ thuộc tính hạ tầng/GIS của
 -- điểm lấy mẫu) nhưng vẫn giới hạn quyền đọc/ghi cho Admin để nhất quán
 -- với các bảng nguồn khác của bộ tiêu chí.
+alter table public.point_attributes enable row level security;
 drop policy if exists "Admin read point_attributes" on public.point_attributes;
 create policy "Admin read point_attributes"
   on public.point_attributes
@@ -70,6 +71,7 @@ create policy "Admin write point_attributes"
   );
 
 -- ---------- 3. analysis_runs (bảng đã có sẵn, chỉ thêm RLS) ----------
+alter table public.analysis_runs enable row level security;
 drop policy if exists "Admin read analysis_runs" on public.analysis_runs;
 create policy "Admin read analysis_runs"
   on public.analysis_runs

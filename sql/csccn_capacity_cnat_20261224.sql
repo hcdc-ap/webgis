@@ -1,5 +1,5 @@
 -- SPEC-017: đồng bộ công suất thiết kế theo dự thảo CNAT đô thị (bản cập nhật tháng 12) cho 15 cơ sở hoạt động (trừ Uyên Hưng 26.000 theo lộ trình và Phước Vĩnh 3.500 theo giấy phép mới: đã được đơn vị xác nhận).
--- Idempotent: đặt đúng giá trị theo id; chỉ cập nhật nơi khác giá trị; kiểm đúng 15+15 dòng. Không DELETE.
+-- Idempotent: mỗi lần chạy đặt lại công suất của cả 15 dòng theo id (kể cả dòng đã đúng, ghi đè nếu ai đã sửa tay); kiểm đúng 15+15 dòng. Không DELETE.
 do $$
 declare n_u int; n_s int;
 begin

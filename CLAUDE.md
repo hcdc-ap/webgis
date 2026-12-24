@@ -13,7 +13,7 @@ Tài liệu này **bắt buộc** với mọi AI Agent làm việc trong kho mã
 
 Với **mọi thay đổi hành vi, lược đồ CSDL, RLS/phân quyền, công thức tính điểm, hoặc thêm tệp tĩnh**:
 
-1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-018`).
+1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-020`).
 2. **Dừng lại và chờ người dùng duyệt spec.** Không viết mã, không chạy migration, không sửa DB trước khi có chữ "duyệt" (hoặc tương đương) cho đúng spec đó. Duyệt spec này không có nghĩa là duyệt spec khác.
 3. Viết mã **đúng phạm vi spec**. Phát sinh ngoài phạm vi thì cập nhật spec và xin duyệt lại, không tự mở rộng.
 4. Khi xong: ghi vào spec mục "Trạng thái triển khai" (commit, kết quả test, việc còn mở) và, nếu bất biến hoặc đặc tả nền thay đổi, cập nhật `00`/`01`/`02` **trong cùng đợt**.
@@ -56,6 +56,8 @@ node test/delphi_import_core_test.js && node test/appscript_convert_test.js && n
 node test/planner_core_test.js && node test/plan_ui_smoke_test.js      # Supabase giả, không gọi mạng
 node test/init_core_test.js                                                # SPEC-010: tải song song, cột select, cache (không cần DB)
 node test/water_params_test.js                                             # SPEC-011: WATER_PARAMS khớp 99 mã ngưỡng, huy hiệu tỷ lệ đạt
+node test/appscript_delphi_form_test.js                                   # SPEC-018: script sửa Google Form vòng 1 (FormApp giả)
+node test/appscript_delphi_tu_dong_test.js && node test/pipeline_ui_smoke_test.js   # SPEC-019: kênh form tự động (Google giả), mở bảng không tự chốt
 node test/csccn_core_test.js && node test/csccn_history_test.js           # SPEC-013: lọc/gắn nhãn cơ sở hoạt động, hồi quy tra cứu mẫu lịch sử
 diff stats_core.py stats_service/stats_core.py                          # phải không có khác biệt
 ```
@@ -64,6 +66,8 @@ diff stats_core.py stats_service/stats_core.py                          # phải
 
 ```bash
 bash test/sql/run_sampling_plan_test.sh   # migration + test trong giao dịch ROLLBACK, không để lại gì
+bash test/sql/run_delphi_tu_dong_test.sh  # SPEC-019: khóa kênh, phiếu form, trạng thái gửi thư (ROLLBACK)
+node test/sim/quy_trinh_db_rollback.js    # toàn quy trình Delphi -> kiểm chứng, giao dịch ROLLBACK, so dấu vết DB trước/sau
 node test/module5_test.js                 # chỉ đọc; kỳ vọng số liệu nền 2025 (xem 02)
 node test/scoring_test.js                 # dùng dữ liệu mô phỏng và có bước dọn; đọc kỹ trước khi chạy
 node test/validation_test.js              # tương tự, có dữ liệu mô phỏng

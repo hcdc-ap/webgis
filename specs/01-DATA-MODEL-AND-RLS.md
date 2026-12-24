@@ -26,9 +26,10 @@ Cột chỉ nêu khóa và cột quan trọng. `RLS` = đã bật cho mọi bả
 ### 2.2 Dữ liệu nghiên cứu (Module 1–5)
 | Bảng | Khóa / cột chính | Ghi chú |
 |---|---|---|
-| `delphi_criteria` | `ma_tieu_chi`, `ten_tieu_chi`, `nhom`, `bat_buoc`, `trang_thai` (`ung_vien`/`giu_lai`/`loai`...), `mqi`, `mdqi`, `qqi`, `vqi`, `thu_tu` | 16 tiêu chí (KN01–KN11, HQ01–HQ03, DBP01–DBP02) |
+| `delphi_criteria` | `ma_tieu_chi`, `ten_tieu_chi`, `nhom`, `bat_buoc`, `trang_thai` (`ung_vien`/`vong_sau`/`giu_lai`/`loai`/`khong_dong_thuan`/`du_tru`), `mqi`, `mdqi`, `qqi`, `vqi`, `doi_toi_da`, `icvi`, `mqi_kha_thi`, `ty_le_chua_co_dl` (SPEC-018), `thu_tu` | 16 tiêu chí (KN01–KN11, HQ01–HQ03, DBP01–DBP02) |
 | `delphi_experts`, `delphi_expert_tokens` | `ma_chuyen_gia`, `active`; token riêng | 10 chuyên gia. Bảng token **không có chính sách nào**: chỉ RPC `SECURITY DEFINER` truy cập |
-| `delphi_responses` | điểm từng chuyên gia theo tiêu chí và vòng | Hiện 0 dòng |
+| `delphi_kenh_khoa` | `khoa_bam` (SHA-256) | Một dòng: băm khóa kênh Google Form (SPEC-019). **Không có chính sách nào** |
+| `delphi_responses` | điểm từng chuyên gia theo tiêu chí và vòng; `kha_nang_do` 1–3, ba cột còn lại 1–5 | Hiện 0 dòng |
 | `ahp_submissions` | ma trận so sánh cặp từng chuyên gia | Hiện 0 dòng; trigger `trg_validate_ahp` kiểm phía server |
 | `criteria_weights` | `ma_tieu_chi`, `nhom`, `w_nhom`, `w_cuc_bo`, `w_toan_cuc`, `updated_at` | Hiện **8 tiêu chí**, tổng `w_toan_cuc` = 1,0000: KN01, KN02, KN06, KN07, KN08, HQ01, HQ02, DBP01 |
 | `point_attributes` | `point_code` (PK), `lat`, `lng`, `vi_tri_mang`, `ap_luc_yeu`, `water_age_gio`, `tuoi_ong_nam`, `vat_lieu_ong`, `diem_bat_loi`, `qua_be_chua`, `nguon_gieng`, `gan_o_nhiem`, `xam_nhap_man`, `bien_dong_mua`, `co_khieu_nai`, `moi_dau_noi`, `mat_do_dan_cu`, `gan_co_so_nhay_cam`, `ca_benh_tieu_hoa`, `vung_mu`, `khoang_cach_diem`, `do_tin_cay_toa_do`, `ma_xa`... | **1.330 dòng, 1.330 `point_code` khác nhau**; 7 dòng thiếu `ma_xa` |
@@ -69,16 +70,17 @@ Ký hiệu: **R** đọc, **W** ghi (insert/update/delete tùy chính sách), **
 | `units`, `risk_locations`, `hcm_ward_stats`, `epidemic_diarrhea` | R | R | R (ghi qua khóa quản trị, không có chính sách ghi công khai) |
 | `settings`, `threshold_configs`, `hcdc_knowledge`, `ai_daily_insights` | R | R | R |
 | `criteria_weights` | R (công khai) | R | R/W |
-| `delphi_criteria`, `delphi_experts` | R (công khai) | R | R + UPDATE |
+| `delphi_criteria` | R (công khai) | R | R + UPDATE |
+| `delphi_experts` | — (SPEC-018) | — | R + UPDATE |
 | `delphi_responses` | — | — | R / INSERT / UPDATE |
-| `delphi_expert_tokens`, `notifications` | — (RLS bật, không có chính sách) | — | — (chỉ RPC DEFINER / service role) |
+| `delphi_expert_tokens`, `delphi_kenh_khoa`, `notifications` | — (RLS bật, không có chính sách) | — | — (chỉ RPC DEFINER / service role) |
 | `ahp_submissions` | — | — | R (ghi chỉ qua RPC `ahp_submit`) |
 | `analysis_runs` | — | — | R / INSERT |
 | `monitoring_points`, `point_attributes` | — | — | R/W |
 | `water_units`, `ward_water_unit`, `sampling_quota_config`, `water_source_stations`, `plan_points`, `point_attribute_versions`, `sampling_plans` | — | — | R/W |
 | `profiles` | — | R chính mình | R chính mình (chính sách chỉ cho xem hồ sơ của chính người dùng) |
 
-Lưu ý đã quan sát (chưa kết luận lỗi, cần spec mới nếu muốn đổi): `ai_daily_insights` còn quyền ghi cho pipeline ngoài (README); `criteria_weights`, `delphi_criteria`, `delphi_experts` đọc công khai theo thiết kế hiện tại.
+Lưu ý đã quan sát (chưa kết luận lỗi, cần spec mới nếu muốn đổi): `ai_daily_insights` còn quyền ghi cho pipeline ngoài (README); `criteria_weights`, `delphi_criteria` đọc công khai theo thiết kế hiện tại. `delphi_experts` đóng đọc công khai từ SPEC-018 (hiệu lực trên DB khi áp `sql/delphi_ahp_de_cuong_20261225.sql`).
 
 ## 4. Hàm RPC chính và quyền thực thi
 
@@ -87,6 +89,9 @@ Lưu ý đã quan sát (chưa kết luận lỗi, cần spec mới nếu muốn 
 | `ahp_context(p_expert, p_token)` | DEFINER | có | có | Trả ngữ cảnh khảo sát AHP; **kiểm mã bí mật** trong hàm |
 | `ahp_submit(p_expert, p_token, p_rows jsonb)` | DEFINER | có | có | Ghi ma trận AHP; kiểm mã bí mật; trigger kiểm ma trận |
 | `delphi_r2_context(p_expert, p_token)` / `delphi_r2_submit(..., p_answers jsonb)` | DEFINER | có | có | Delphi vòng 2 qua link riêng + mã bí mật |
+| `save_criteria_weights(p_rows, p_so_phieu, p_phieu_moi_nhat)` | INVOKER | — | có | Admin lưu trọng số trong một giao dịch: đúng bộ `giu_lai`, tổng 1 ± 0,001, từ chối nếu phiếu AHP đã đổi; xóa trọng số của tiêu chí không còn giữ |
+| `delphi_form_submit(p_khoa, p_rows, p_thu)` | DEFINER | có (cần khóa kênh) | có (cần khóa kênh) | Một phiếu vòng 1 đủ tiêu chí của một chuyên gia đang bật; từ chối khi vòng 1 đã đóng; `p_thu` thì ghi rồi hoàn tác |
+| `delphi_kenh_trang_thai(p_khoa)` | DEFINER | có (cần khóa kênh) | có (cần khóa kênh) | Giai đoạn, danh mục tiêu chí, chuyên gia đang bật (mã, mã bí mật, đã nộp); không trả họ tên hay điểm |
 | `delphi_admin_links()` | DEFINER | — | có | Admin lấy link/token; **tự kiểm `role = 'admin'`**, nếu không thì lỗi "Chỉ admin" |
 | `get_reports_hcdc(start_date, end_date)` | DEFINER | có | có | Trả `view_report_results` theo khoảng ngày cho bản đồ công khai |
 | `plan_assign_wards(in_lat[], in_lng[])` | INVOKER | — | có | Module 6: gán phường; **tự kiểm admin**; ≤ 1000 điểm; trả `ma_xa` 8 chữ số + phương pháp |

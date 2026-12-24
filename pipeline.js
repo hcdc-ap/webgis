@@ -13,7 +13,7 @@
     const q = (p) => p.then((r) => { if (r.error) throw r.error; return r.data || []; });
     const [experts, resp, crit, ahp, weights, runs] = await Promise.all([
       q(supabaseClient.from('delphi_experts').select('ma_chuyen_gia, active')),
-      fetchAllRows('delphi_responses', 'ma_chuyen_gia, vong, ma_tieu_chi'),
+      fetchAllRows('delphi_responses', 'ma_chuyen_gia, vong, ma_tieu_chi', (x) => x.order('id')),
       q(supabaseClient.from('delphi_criteria').select('ma_tieu_chi, nhom, trang_thai, vqi').order('thu_tu')),
       q(supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, thoi_gian')),
       q(supabaseClient.from('criteria_weights').select('updated_at')),
@@ -42,7 +42,7 @@
     try { renderSteps(PipelineCore.assess(await gatherState())); }
     catch (e) { $('pl-steps').innerHTML = `<div class="text-danger">Không đọc được trạng thái (cần đăng nhập admin): ${esc(e.message)}</div>`; }
   }
-  function openPipelineModal() { $('modal-pipeline').style.display = 'block'; refreshPipeline(); }
+  function openPipelineModal() { $('modal-pipeline').style.display = 'block'; return runPipelineAuto(true); }
   function closePipelineModal() { $('modal-pipeline').style.display = 'none'; }
 
   // ---------- Nhập CSV Delphi vòng 1 ----------
@@ -73,7 +73,7 @@
       const { error } = await supabaseClient.from('delphi_responses').upsert(res.records, { onConflict: 'ma_chuyen_gia,vong,ma_tieu_chi' });
       if (error) throw error;
       if (judged) {
-        const { error: e4 } = await supabaseClient.from('delphi_criteria').update({ trang_thai: 'ung_vien', mqi: null, mdqi: null, qqi: null, vqi: null }).not('ma_tieu_chi', 'is', null);
+        const { error: e4 } = await supabaseClient.from('delphi_criteria').update({ trang_thai: 'ung_vien', mqi: null, mdqi: null, qqi: null, vqi: null, doi_toi_da: null, icvi: null, mqi_kha_thi: null, ty_le_chua_co_dl: null }).not('ma_tieu_chi', 'is', null);
         if (e4) throw new Error('Đã nhập điểm nhưng chưa đặt lại KAMET được: ' + e4.message + '. Hãy chạy KAMET và chốt lại thủ công.');
         log('Đã đặt lại KAMET về "ứng viên" vì điểm vòng 1 thay đổi.');
       }
@@ -109,11 +109,13 @@
   }
 
   // ---------- Chạy tự động ----------
-  async function runPipelineAuto() {
+  // chiTuChay: mở bảng thì chỉ chạy các bước tính toán, dừng trước điểm cần duyệt
+  async function runPipelineAuto(chiTuChay) {
     if (busy) return; busy = true; $('pl-run').disabled = true; let prevKey = null;
     try {
       for (let i = 0; i < 12; i++) {
         const a = PipelineCore.assess(await gatherState()); renderSteps(a); const n = a.next;
+        if (chiTuChay && !PipelineCore.tuChay(n)) break;
         if (!n) { log('Tất cả các bước đã xong.'); break; }
         const key = n.id + ':' + n.status;
         if (key === prevKey) { log('Bước "' + n.title + '" chưa tiến triển (bạn hủy hoặc có lỗi). Dừng.'); break; }

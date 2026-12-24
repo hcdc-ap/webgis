@@ -29,6 +29,7 @@ CRITERIA = [
 ALIASES = {"HQ02": ["Khoảng cách đến các cơ sở tập trung nhóm dân số dễ bị tổn thương"]}
 ROWS = {"can thiet": "can_thiet", "phu hop": "phu_hop", "kha thi": "kha_thi", "kha nang do luong": "kha_nang_do"}
 LIKERT = {"rat khong dong y": 1, "khong dong y": 2, "trung lap": 3, "dong y": 4, "rat dong y": 5}
+DO_LUONG = {"co san ngay": 3, "co the thu thap trong ky": 2, "co the thu thap trong ky nghien cuu": 2, "chua co du lieu": 1}  # câu hỏi 3 lựa chọn (SPEC-018)
 CODE_RE = re.compile(r"^CG\d{2}$")
 
 
@@ -84,9 +85,10 @@ def convert(text, vong, allowed, by_order=False):
             sc = {}
             for key, idx in cmap[ma].items():
                 raw = (row[idx] if idx < len(row) else "").strip()
-                v = LIKERT.get(norm(raw)) if raw else None
-                if v is None and re.fullmatch(r"[1-5]", raw): v = int(raw)
-                if v is None: errs.append(f"Dòng {ln} ({code}): {ma}/{key} = '{raw[:20]}' không phải mức Likert."); bad = True
+                la_do = key == "kha_nang_do"
+                v = (DO_LUONG if la_do else LIKERT).get(norm(raw)) if raw else None
+                if v is None and re.fullmatch(r"[1-3]" if la_do else r"[1-5]", raw): v = int(raw)
+                if v is None: errs.append(f"Dòng {ln} ({code}): {ma}/{key} = '{raw[:20]}' không phải {'lựa chọn khả năng đo lường' if la_do else 'mức Likert'}."); bad = True
                 else: sc[key] = v
             recs.append((code, ma, nhom, ten, sc))
         if bad: recs = [r for r in recs if r[0] != code]

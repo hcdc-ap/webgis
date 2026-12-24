@@ -1,0 +1,230 @@
+# SPEC-018 — Đồng bộ Module 1–5 với đề cương sau rà soát khoa học (25/12/2026)
+
+| Mục | Giá trị |
+|---|---|
+| Trạng thái | **Đợt 1: đã duyệt, đã viết mã và test, đã áp migration lên DB thật (25/12/2026).** Đợt 2, 3: chờ duyệt |
+| Ngày lập / cập nhật | 2026-12-25 |
+| Người đề xuất | Claude, theo yêu cầu của chủ dự án ngày 2026-12-25 |
+| Người duyệt | Chủ dự án duyệt đợt 1 ngày 2026-12-25 (gồm `DELETE` trên `criteria_weights` trong RPC và phần tự động hóa đối chiếu hai người) |
+| Liên quan | Đề cương `DE_CUONG_BOTIEUCHI_NGOAIKIEM_2026_hoanthien_5TV.docx` (chữ xanh dương đậm); `_workspace_5TV/RA_SOAT_KHOA_HOC_20261225.md`; Module 1–5; SPEC-006, SPEC-016, SPEC-017; INV-02, 03, 05, 06, 07, 08, 10, 13 |
+
+## 1. Bối cảnh và mục tiêu
+Webapp tính đúng theo đặc tả riêng (`02-MODULES-BASELINE.md`) nhưng đặc tả đó khác đề cương ở quy tắc Delphi, điểm dùng để kiểm chứng, cách phân nhóm, bộ dữ liệu và việc khóa trước khi xem kết cục. Đề cương yêu cầu tính hai lần độc lập và lệch không quá 0,001; webapp chỉ dùng được cho việc này khi hai bên cùng quy tắc.
+
+Mục tiêu đo được:
+1. Với cùng dữ liệu đầu vào, mọi số KAMET, I-CVI, trọng số, R, R_NC, nhóm Jenks và AUC lệch ≤ 0,001 so với tính độc lập bằng Excel/Stata.
+2. Không mở được kết cục trong webapp khi chưa có bản khóa tiêu chí – trọng số.
+3. Dữ liệu nền 2025 (2.515 mẫu, 1.330 điểm, 296 không đạt) giữ nguyên từng dòng.
+
+## 2. Phạm vi
+**Trong phạm vi:** Module 1 (Delphi, KAMET, I-CVI), Module 2 (AHP), Module 3 (điểm R, R_NC, vùng mù), Module 4 (thống kê), Module 5 (hiển thị theo bộ dữ liệu), khóa phiên bản, xuất số liệu đối chiếu, quyền đọc `delphi_experts`, 6 lỗi review SPEC-017.
+
+**Ngoài phạm vi (không làm trong spec này):**
+- Module 6 áp dụng hai lớp (mẫu tối thiểu ngẫu nhiên theo tầng, mẫu tăng thêm theo R). Việc này phải đổi INV-08 (cấm chọn ngẫu nhiên) nên đề nghị lập `SPEC-019`.
+- GEE/mô hình hỗn hợp cấp mẫu (đề cương chỉ "cân nhắc" khi đủ biến cố): làm bằng Stata khi cần.
+- Nạp thuộc tính thật từ đơn vị cấp nước; sửa dữ liệu 2025; tách `app.js`.
+- Đổi trạng thái công khai của repo (chủ dự án đã quyết giữ công khai).
+
+## 3. Bất biến và đặc tả nền bị ảnh hưởng
+
+| Mục | Ảnh hưởng | Cách giữ nguyên / đề xuất đổi |
+|---|---|---|
+| INV-02 | Thêm công thức | Đặt trong `ahp-core.js`, `scoring-core.js`, `stats_core.py`; giao diện chỉ gọi |
+| INV-03 | Năm 2025 đang cố định ở `app.js:3954, 4512` | **Đổi:** đơn vị làm việc là *bộ dữ liệu nghiên cứu* (`research_datasets`), không phải năm |
+| INV-05 | `delphi_experts` đang cho anon đọc | **Siết:** chỉ admin đọc; chuyên gia vẫn vào bằng RPC kiểm mã bí mật |
+| INV-06 | Không ghi vào bảng nền 2025 | **Giữ:** kết quả mới ở bảng mới; `monitoring_points`, `point_attributes`, `analysis_runs` cũ không bị sửa hay xóa. `analysis_runs` chỉ thêm dòng mới |
+| INV-07 | Độ phủ 50% | **Giữ và bổ sung:** thiếu tiêu chí bắt buộc thì R = `null`; xét riêng cho R và R_NC |
+| INV-08 | Tái lập được | **Giữ:** bootstrap có seed cố định, không chọn điểm ngẫu nhiên |
+| INV-10 | Sửa `stats_core.py` | Sửa cả hai bản, chạy lại `verify.py` và `independent_check.py` |
+| INV-13 | Lưu trọng số cần xóa tiêu chí đã loại | Xin duyệt `DELETE` **chỉ** trên `criteria_weights`, trong RPC mục 4.1 |
+| `02` mục 1–5 | Quy tắc KAMET, 4 nhóm tứ phân vị, `max = min → 0,5`, năm 2025 | Viết lại các dòng tương ứng cùng đợt |
+
+## 4. Thiết kế
+
+### 4.1 Dữ liệu và RLS
+Migration `sql/research_protocol_YYYYMMDD.sql`, idempotent, bật RLS mọi bảng mới, chỉ admin đọc/ghi, anon và người dùng thường bị chặn.
+
+| Bảng mới | Cột chính | Ghi chú |
+|---|---|---|
+| `research_datasets` | `id` text PK, `ten`, `loai` check (`chinh`, `mo_rong`), `tu_ngay`, `den_ngay`, `mo_ta` | Ví dụ `nk2026` (chính), `mr2025h2` (mở rộng, từ 01/7/2025) |
+| `research_dataset_samples` | (`dataset_id`, `sample_code`) PK, `diem_id`, `loai_hinh_gs` check (`dinh_ky`, `dot_xuat`, `khac`) | Danh sách mẫu **chốt sẵn**, không suy từ khoảng ngày: CSDL năm 2026 có nhiều mẫu hơn hẳn 462 mẫu của đề cương. `nk2026` phải có đúng 462 mẫu: 449 `dinh_ky` và 13 `dot_xuat` (chủ dự án xác nhận 25/12/2026); mẫu đột xuất là `loaimau_id` bằng `NNON` (7) hoặc `NCC, ON` (6); lệch thì báo lỗi khi nạp. `diem_id` theo khóa định danh Bảng 2.6, không gộp theo tọa độ hay bán kính |
+| `research_points` | (`dataset_id`, `diem_id`) PK, `lat`, `lng`, `ma_xa`, `muc_dinh_vi` 1–3, các cột thuộc tính **cùng tên** `point_attributes`, `do_phu_r`, `r_uu_tien`, `xep_hang`, `do_phu_nc`, `r_nc`, `nhom_nc`, `lock_id` | **Không có cột kết cục.** Cùng tên cột để dùng lại `ScoringCore.CRITERIA_MAP` |
+| `research_locks` | `id`, `dataset_id`, `payload` jsonb, `sha256`, `nguoi_lap`, `nguoi_tham_du`, `locked_at`, `outcome_opened_at`, `outcome_opened_by`, `huy_luc`, `ly_do_huy` | Tương ứng Bảng P9.1 của đề cương. Không có quyền `DELETE` |
+
+RPC (`security invoker`, tự kiểm `role = 'admin'`, thu hồi `public`/`anon`):
+- `save_criteria_weights(p_rows jsonb)`: trong một giao dịch, xóa mã không còn trong `p_rows` rồi upsert; từ chối nếu tổng lệch quá 0,001 hoặc đang có bản khóa. Thay cho upsert ở `app.js:3840`, vốn để lại trọng số của tiêu chí đã loại.
+- `research_lock(p_dataset, p_payload, p_nguoi_tham_du)`: băm phía server `sha256(convert_to(payload::text,'UTF8'))`. `payload` gồm tiêu chí, phân loại BB/TC sau rà soát, trọng số, tham số chuẩn hóa (min/max và phân vị 5/95), ngưỡng Jenks của R_NC, ngưỡng KAMET, phiên bản lõi.
+- `research_unlock(p_lock, p_ly_do)`: ghi `huy_luc` và lý do (bắt buộc), giữ dòng cũ.
+- `research_open_outcome(p_dataset)`: đòi bản khóa còn hiệu lực và mọi điểm đã được chấm theo đúng `lock_id`; ghi thời điểm mở lần đầu; kết cục chính chỉ lấy từ mẫu `dinh_ky`; trả `diem_id`, `khong_dat` (1 = không đạt), `khong_dat_gop_dot_xuat`, `khong_dat_mau_dau`, `n_mau`, `du_nhom_a`.
+
+Trigger: khi có bản khóa còn hiệu lực, chặn ghi vào `delphi_criteria`, `delphi_responses`, `ahp_submissions`, `criteria_weights`.
+
+Sửa đổi khác:
+- `delphi_r2_submit`: `kha_nang_do` chỉ nhận 1–3 (hiện bắt 1–5, `sql/delphi_round2_20261212.sql:96`). Mã: 3 = Có sẵn ngay, 2 = Có thể thu thập trong kỳ, 1 = Chưa có dữ liệu. Giữ cột số, không đổi kiểu.
+- `delphi_criteria.trang_thai` thêm `khong_dong_thuan`, `du_tru`; thêm cột `icvi`, `mqi_kha_thi`, `ty_le_chua_co_dl`, `doi_toi_da`.
+- `trg_validate_ahp`: thêm RI(11) = 1,51 để khớp `ahp-core.js`.
+- `sql/ahp_schema.sql`: bỏ đoạn tạo lại chính sách cho phép ghi trực tiếp `ahp_submissions` (chạy lại tệp này hiện mở lại quyền mà `ahp_token_20261212.sql` đã đóng); bỏ chính sách đọc công khai `delphi_experts`. `sql/scoring_schema.sql`: thêm `enable row level security` cho `point_attributes`, `analysis_runs`.
+
+Dữ liệu có sẵn bị động chạm: chỉ `criteria_weights` (khi admin lưu trọng số mới). Sao lưu 8 dòng hiện có trước khi áp.
+
+### 4.2 Logic thuần
+
+**`ahp-core.js`**
+- `kametDecision(mqi, qqi, vqi, doiToiDa)` theo bảng mục 5.1. Chưa có vòng 2 thì **luôn** trả `vong_sau`. Nhờ đó RPC vòng 2 hiện có (lọc `trang_thai = 'vong_sau'`) gửi lại đủ mọi tiêu chí mà không phải sửa.
+- `icvi(diemPhuHop)`: tỷ lệ mức 4–5; trả `null` khi dưới 6 câu trả lời. `scviAve(ds)`.
+- `quyetDinhTieuChi({kamet, icvi, mqiKhaThi, tyLeChuaCoDL, n})` trả `giu_lai`, `loai`, `khong_dong_thuan` hoặc `du_tru`.
+- `chonToiDa(ds, 7)`: giới hạn mỗi nhóm, ưu tiên Mqi, I-CVI, rồi mã tiêu chí.
+
+**`delphi-import-core.js`**: hàng "Khả năng đo lường" nhận ba nhãn chữ của phiếu và số 1–3; giá trị khác thì báo lỗi, không ghi gì.
+
+**`pipeline-core.js`**: vòng 1 chỉ mở vòng 2; hai trạng thái mới tính là đã kết luận; bước AHP cho admin đóng khi có ít nhất 8 chuyên gia hợp lệ, dưới 8 gắn nhãn "sơ bộ".
+
+**`scoring-core.js`**
+- `computeRiskScoreForPoint(..., {minCoverage, requiredCodes})`: thiếu mã bắt buộc thì `R = null`, kèm lý do.
+- R_NC **không có công thức mới**: gọi lại hàm trên với `weightRows` chỉ gồm nhóm KN và HQ. Độ phủ và tiêu chí bắt buộc vì vậy tự được xét trong phạm vi hai nhóm.
+- `max = min → 0` (hiện là 0,5, `scoring-core.js:170`).
+- `computeNormalizationParams(..., {pThap, pCao})`: mặc định min/max; phân vị 5/95 cho độ nhạy.
+- `jenksBreaks(values, 3)` (quy hoạch động, kết quả chính xác), `tertileBreaks(values)`, `nhom3(R, breaks)` → Thấp/Trung bình/Cao. Dưới 3 giá trị khác nhau thì trả `null` và báo "không phân nhóm được". Thay `rankAndGroupByQuartile`.
+- `phanLoaiBatBuoc(rows, codes, 0.7)`: tỷ lệ điểm có dữ liệu từng tiêu chí, đề xuất chuyển BB sang TC.
+- `capChongLan(rows, codes, 0.8)`: Spearman giữa các tiêu chí cùng nhóm.
+- `maHienThi(ma)`: `KN` ↔ `XR`, `DBP` ↔ `BP`. Khóa trong CSDL giữ nguyên.
+- `aggregateSamplesToPoints` nhận khóa điểm `diem_id`; mẫu có `hl_vs` rỗng là "chưa xác định", không tính là đạt (hiện tính là đạt, `scoring-core.js:56`).
+
+**`stats_core.py`** (cả hai bản)
+- Đầu vào `R` là R_NC; nhóm còn ba: `thap`, `tb`, `cao`.
+- Khối `phan_tich_chinh`: AUC và khoảng tin cậy 95% bootstrap theo cụm phường/xã, 2.000 lần, seed cố định. Bootstrap thường chuyển xuống phần độ nhạy.
+- Quy tắc theo số biến cố: 0 → chỉ mô tả; 1–9 → AUC kèm khoảng tin cậy và cờ `khong_ket_luan`; từ 10 → "thăm dò".
+- Bảng 3 × 2 có ô kỳ vọng dưới 5: `scipy.stats.fisher_exact` cho bảng r × c, thay cho χ² kèm cảnh báo. Xác nhận bản scipy ghim trong Pyodide chạy được và đo thời gian trước khi chốt.
+- Hồi quy đa biến không chạy khi EPV < 10 (hiện vẫn chạy kèm cảnh báo).
+- Thêm: tỷ lệ phát hiện ở 20% điểm R_NC cao nhất (lấy `ceil(0,2N)`, bằng điểm ở ranh giới thì tính theo kỳ vọng); AUC mẫu đầu tiên; AUC riêng nhóm KN; AUC trọng số bằng nhau; AUC phân vị 5/95; AUC chỉ mẫu đủ nhóm A; AUC loại định vị Mức 2; AUC khi gộp thêm mẫu đột xuất.
+- Bỏ so sánh với ngưỡng Q3 của tứ phân vị.
+
+### 4.3 Giao diện (admin)
+- Chọn *bộ dữ liệu* ở đầu Module 3–5; tiêu đề, bộ lọc và nhãn lấy theo bộ dữ liệu. Tab thực trạng vẫn xem được 2025.
+- Module 1: thêm I-CVI, khả thi, tỷ lệ "chưa có dữ liệu", kết luận cuối. `delphi.js`: "Khả năng đo lường" thành ba nút chọn.
+- Module 3: bảng tỷ lệ dữ liệu từng tiêu chí và đề xuất BB/TC; nút **Khóa tiêu chí – trọng số** (xác nhận hai bước, hiện mã băm); **không tải, không hiển thị kết cục** trước khi mở.
+- Module 4: nút chạy chỉ bật khi đã khóa; phân tích chính đặt trên cùng, phụ và độ nhạy ở dưới; hiện rõ "không kết luận" khi dưới 10 biến cố.
+- Vùng mù (`idw-blind.js`): thêm hồ sơ "Đề cương": lưới 500 m, ngưỡng là phân vị 90 (độ nhạy 75, 95) của khoảng cách tới điểm gần nhất, chọn vùng thử nghiệm, nội suy R_NC. Ngưỡng tin cậy 10% giữ như hiện có.
+- Nút **Xuất số liệu đối chiếu**: CSV đầu vào đã ẩn danh, giá trị chuẩn hóa, trọng số, R, R_NC, nhóm và mọi chỉ số, đủ 6 chữ số thập phân; dùng `PlannerCore.csvSafe`.
+- Sửa nhãn "Hiệu quả" thành "Hậu quả" (`app.js:3404, 3748`, `ahp.js:13`); trích bậc mẫu là "điểm c khoản 1 Điều 4 TT 52/2024/TT-BYT" thay cho "Phụ lục II" (`plan-ui.js:408`).
+- Phân trang có `.order()` theo khóa duy nhất ở `fetchAllRows` (`app.js:3880`) và các vòng lặp cùng kiểu; truy vấn `delphi_responses` chuyển sang phân trang; kiểm `error` ở `app.js:5390, 5401` (hiện bỏ qua lỗi nên có thể kiểm chứng trên dữ liệu thiếu).
+- Mọi chuỗi vào HTML qua `escapeHtml`.
+
+### 4.4 Tệp tĩnh và triển khai
+Không thêm tệp tĩnh mới nên không cần sửa whitelist `server.js`. Tăng `?v=` của `app.js`, `ahp-core.js`, `scoring-core.js`, `delphi-import-core.js`, `pipeline-core.js`, `pipeline.js`, `idw-blind.js`, `plan-ui.js`, cùng tệp nạp từ `ahp.html`, `delphi.html` và `stats_core.py` nếu có `?v=`.
+
+### 4.5 Sáu lỗi review SPEC-017 (chỉ tài liệu và test)
+1. README: cảnh báo chạy lại `csccn_update_2027_20261216.sql` sẽ ghi đè công suất; phải chạy tiếp `csccn_capacity_cnat_20261224.sql`.
+2. README: chuyển bước SPEC-017 xuống sau `station_source_20261214.sql` và sau khi nạp trạm.
+3. README: nói rõ định mức phải điền và lưu lại vì công suất đổi.
+4. Chú thích đầu `csccn_capacity_cnat_20261224.sql`: ghi đúng là đặt lại cả 15 dòng mỗi lần chạy.
+5. SPEC-017: ngầm Sài Gòn 55.000 → 50.000 là "5 → 5", không phải "5 → 4".
+6. `test/sql/csccn_active_test.sql`: gắn công suất với đúng `id` của Uyên Hưng (26.000) và Phước Vĩnh (3.500).
+
+## 5. Thuật toán và quy tắc nghiệp vụ
+
+### 5.1 Quyết định tiêu chí (sau vòng 2)
+
+| Trường hợp (phương diện "cần thiết") | Kết quả KAMET |
+|---|---|
+| Mqi ≥ 3,5; Qqi ≤ 0,5; Vqi < 15% | giữ |
+| Mqi ≥ 3,5; Qqi ≤ 0,5; Vqi ≥ 15% | giữ nếu không ai đổi quá 1 mức, ngược lại `khong_dong_thuan` |
+| Qqi > 0,5 | `khong_dong_thuan` |
+| Mqi < 3,5; Qqi ≤ 0,5 | `loai` (ghi chú "chưa ổn định" nếu Vqi ≥ 15%) |
+
+Thứ tự xét: dưới 6 câu trả lời hợp lệ → `du_tru`; KAMET không giữ → theo bảng; I-CVI < 0,78 → `loai`; trung bình khả thi < 3,5 hoặc trên 50% chọn "Chưa có dữ liệu" → `du_tru`; còn lại → `giu_lai`.
+
+### 5.2 Định nghĩa tiêu chí cần đổi cách tính
+
+| Mã đề cương (CSDL) | Hiện tại | Theo đề cương |
+|---|---|---|
+| XR04 (KN04) | tuổi ống | giữ; vật liệu chỉ mô tả |
+| XR08 (KN08) | bán kính 300 m | 500 m; độ nhạy 250 và 1.000 m |
+| HQ02 | 300 m | giữ 300 m; độ nhạy 200 và 500 m |
+| HQ01 | phường gán theo tâm gần nhất | phường chứa điểm khi có ranh giới đa giác; nếu chỉ có tâm thì báo rõ trên giao diện |
+| BP01 (DBP01) | chưa từng có mẫu tại đúng `point_code` | phường/xã không có điểm giám sát trong 12 tháng trước kỳ xét |
+| BP02 (DBP02) | điểm gần nhất, mọi thời gian | điểm gần nhất trong 12 tháng trước kỳ xét |
+
+Tính bằng SQL trên UTM 48N, ghi vào `research_points`, không ghi `point_attributes`.
+
+### 5.3 Hằng số (đặt một chỗ mỗi loại)
+Độ phủ 50%; ngưỡng BB 70%; Spearman 0,8; tối đa 7 tiêu chí/nhóm; I-CVI 0,78; S-CVI/Ave 0,90; tối thiểu 6 câu trả lời; tối thiểu 8 chuyên gia AHP; 10 biến cố; 20% điểm cao nhất. Các mức 70%, 0,8, 7 và 8 do nhóm nghiên cứu đề xuất, không phải chuẩn quốc tế; nhóm đã thống nhất ngày 25/12/2026, cùng mức ≥ 80% vị trí lấy mẫu được.
+
+## 6. Bảo mật và quyền riêng tư
+- Bảng mới chỉ admin. RPC từ chối anon và người dùng thường. Payload khóa không chứa tên hộ dân hay chuyên gia (chỉ mã).
+- Đọc công khai họ tên chuyên gia ở `delphi_experts` trái cam kết ẩn danh của phiếu chấp thuận (Phụ lục 1), nên phải đóng **trước khi mời chuyên gia**.
+- Khóa là kiểm soát quy trình: admin có quyền SQL vẫn đọc được `water_reports`. Bằng chứng là mã băm, thời điểm khóa và thời điểm mở, không phải ngăn chặn tuyệt đối.
+- Kết quả ngoại kiểm được công khai theo Điều 5 TT 52/2024/TT-BYT; tên cá nhân thì không (INV-05, INV-11).
+
+## 7. Kế hoạch kiểm thử
+
+| Tầng | Tệp / lệnh | Kiểm gì | Chạm DB thật? |
+|---|---|---|---|
+| Lõi JS | `kamet_rules_test.js` (viết lại), `ahp_test.js`, `delphi_import_core_test.js`, `pipeline_core_test.js` | đủ 4 trường hợp và mọi biên (3,5; 0,5; 15%), I-CVI, 5 và 6 câu trả lời, nhãn chữ, dưới/từ 8 chuyên gia | Không |
+| Lõi JS | `scoring_core_test.js` (mới) | R_NC tính tay; đủ 50% ở R nhưng thiếu ở R_NC; thiếu BB; max = min; Jenks đối chiếu vét cạn trên tập nhỏ; giá trị trùng; mẫu "chưa xác định"; xáo trộn đầu vào cho cùng kết quả | Không |
+| Python | `verify.py`, `independent_check.py`, ca mới | 0, 1, 9, 10 biến cố; Fisher 3 × 2; bootstrap cụm; EPV; 20% có điểm trùng | Không |
+| Đầu–cuối | `test/sim/simulation_e2e.js` | KAMET → AHP → khóa → R_NC → kiểm chứng | Không |
+| SQL + RLS | `test/sql/research_protocol_test.sql` + `run_*.sh`; `run_delphi_round2_test.sh`; `run_csccn_active_test.sh` | admin được, thường và anon bị chặn; khóa chặn ghi; điểm chỉ có mẫu đột xuất không vào phân tích chính; hủy khóa thiếu lý do bị từ chối; mở kết cục khi chưa khóa bị từ chối; tiêu chí đã loại biến mất khỏi `criteria_weights`; trang chuyên gia vẫn chạy khi anon không đọc được `delphi_experts` | Có, `ROLLBACK` |
+| Hồi quy | toàn bộ nhóm 1 của `CLAUDE.md` mục 5; `module5_test.js` | số nền 2025 không đổi; Module 6 không vỡ do `max = min → 0` | Nhóm 2 cần phép riêng |
+
+Mỗi lỗi sửa kèm test fail khi gỡ bản sửa.
+
+## 8. Triển khai, đo đạc và quay lui
+
+| Đợt | Nội dung | Cần xong trước |
+|---|---|---|
+| 1 | Delphi, KAMET, I-CVI, AHP, `save_criteria_weights`, quyền `delphi_experts`, mục 4.5 | Khi mời chuyên gia thử nghiệm (sớm nhất tháng 01, chậm nhất tháng 02/2027) |
+| 2 | Bộ dữ liệu, thuộc tính, R và R_NC, khóa, vùng mù | Khóa tiêu chí (trước 21/5/2027) |
+| 3 | `stats_core.py`, Module 4–5, xuất đối chiếu | Kiểm chứng (giữa tháng 6/2027) |
+
+- Mỗi đợt: test `ROLLBACK` đạt → review chéo Codex và agy → xin phép áp DB thật → áp → kiểm lại.
+- Số đo cần báo: thời gian RPC với role `authenticated`; thời gian Pyodide với 2.000 lần bootstrap cụm.
+- Quay lui: bảng mới bỏ được mà không ảnh hưởng dữ liệu cũ; `criteria_weights` phục hồi từ bản sao; hàm RPC và chính sách cũ chạy lại từ tệp SQL trước đó. Phiếu chuyên gia đã thu theo mã 1–3 không chuyển ngược về thang 1–5.
+
+## 9. Rủi ro và câu hỏi mở (⚠)
+
+| # | Câu hỏi / rủi ro | Phương án đề xuất | Người quyết |
+|---|---|---|---|
+| 1 | ⚠ Webapp chưa biết 462 mẫu nào thuộc bộ dữ liệu chính | Nhóm cung cấp danh sách `sample_code` kèm mã điểm và loại (định kỳ/đột xuất); không suy theo ngày. **Phần loại mẫu đã rõ:** 13 mẫu đột xuất nhận theo `loaimau_id`; còn thiếu mã điểm | Chủ dự án |
+| 2 | ⚠ Tập mở rộng từ 01/7/2025 cần trường "loại hình giám sát" để phân tầng và loại mẫu do sự cố | Nhóm gắn `loai_hinh_gs` trong cùng danh sách | Chủ dự án |
+| 3 | ⚠ Duyệt `DELETE` trên `criteria_weights` trong RPC lưu trọng số | **Đã duyệt 25/12/2026**, có sao lưu trước khi áp | Chủ dự án |
+| 4 | ⚠ Module 6 theo hai lớp của đề cương | Lập SPEC-019 sau đợt 1 | Chủ dự án |
+| 5 | Lược đồ `delphi_criteria`, `delphi_responses` không có trong repo, có thể có `check` chặn giá trị mới | Đọc lược đồ thật (chỉ đọc) đầu đợt 1, cập nhật spec nếu khác | Người triển khai |
+| 6 | Có thể đã có phiếu Delphi/AHP từ sau ngày ghi "0 dòng" (13/12/2026) | Đếm lại trước khi áp; nếu có thì dừng và hỏi | Người triển khai |
+| 7 | Chạy thử 2025 với trọng số giả cho AUC khoảng 0,53 (README) | Không suy ra kết quả đề tài; báo cáo trung thực dù kết quả yếu | Nhóm nghiên cứu |
+| 8 | Dữ liệu thuộc tính 2026 chưa có đủ | Đợt 2 chạy được với `null`; giao diện báo tỷ lệ có dữ liệu | Nhóm nghiên cứu |
+
+## 10. Tiêu chí hoàn thành
+- [ ] Spec (hoặc từng đợt) được duyệt trước khi viết mã
+- [ ] Ba mục tiêu ở mục 1 đạt, có số đo
+- [ ] Test lõi, giao diện, Python và SQL (`ROLLBACK`) đạt, ghi số đạt/lỗi
+- [ ] RLS: kiểm admin / thường / anon
+- [ ] Review chéo xong; từng phát hiện đã kiểm chứng
+- [ ] `?v=` đã tăng; `README.md` đã cập nhật
+- [ ] `specs/00`, `01`, `02` cập nhật cùng đợt
+- [ ] Dữ liệu test trên DB thật đã dọn sạch (đếm dòng trước/sau)
+- [ ] Mục 11 đã điền
+
+## 11. Trạng thái triển khai
+
+### Đợt 1 (25/12/2026) — xong mã, test; đã áp lên DB thật 25/12/2026
+**Đã làm:** quy tắc Bảng 1.3, I-CVI, S-CVI/Ave, dự trữ, tối đa 7 tiêu chí/nhóm; tổng hợp AHP chỉ gồm chuyên gia hợp lệ, ngưỡng 8 người; RI(11); `save_criteria_weights`; đóng đọc công khai `delphi_experts`; `kha_nang_do` 1–3 ở SQL, CSV, `delphi.html`; 6 lỗi mục 4.5; nhãn "Hậu quả".
+
+**Khác với thiết kế ban đầu:**
+- Migration đợt 1 là `sql/delphi_ahp_de_cuong_20261225.sql` (phần khóa phiên bản để đợt 2, nên `save_criteria_weights` chưa kiểm bản khóa).
+- RPC nhận thêm số phiếu và thời điểm phiếu mới nhất: từ chối lưu khi có phiếu AHP đổi sau lúc tổng hợp (Codex phát hiện).
+- Lõi `ahp-core.js` trước đây cũng thiếu RI(11), không chỉ trigger SQL.
+- Thêm nút **Xuất đối chiếu** và `tools/doi_chieu_2_nguoi.py` cho Delphi và AHP: sổ công thức Excel cho người 1, so với kết quả của người 2, xuất bảng và biên bản. Điểm nguy cơ, AUC thuộc đợt 2, 3.
+
+**Kiểm thử:** 16 tệp test JS, `simulation_e2e.js`, `delphi_csv_test.py`, `delphi_real_headers_test.py`, `diff stats_core.py` đều đạt. `doi_chieu_2_nguoi_test.py`: Excel thật khớp công cụ web ở 187/187 chỉ số trên dữ liệu tổng hợp. SQL `ROLLBACK`: `run_delphi_ahp_de_cuong_test.sh` (áp hai lần), `delphi_round2_test.sql`, `run_csccn_active_test.sh` (24/24) đều đạt; DB thật không đổi sau test. Gỡ từng quy tắc (6 đột biến) đều làm `kamet_rules_test.js` fail.
+
+**Toàn quy trình (25/12/2026):** `node test/sim/quy_trinh_db_rollback.js` áp 3 migration và đi từ CSV 10 phiếu giả đến kiểm chứng thống kê trên Supabase thật trong một giao dịch `ROLLBACK`: đạt; dấu vết 9 bảng, cột, ràng buộc, chính sách, hàm trước và sau giống hệt.
+
+**Review chéo:** Codex 4 phát hiện, sửa 3 (phiếu đổi khi đang lưu, tập hội đồng, thứ tự xét dưới 6 câu trả lời); bỏ 1 (CR ở `pipeline-core.js`) vì `trg_validate_ahp` từ chối CR > 0,10 khi nộp. agy 5 phát hiện, sửa 1 (thoát HTML ở cảnh báo AHP); bỏ ma trận sai dạng (trigger đã chặn), 3 mục mức thấp không tái hiện được với dữ liệu qua RPC và `check` hiện có.
+
+**Đã triển khai:** sao lưu rồi áp 3 tệp SQL; 8 trọng số cũ còn nguyên; Google Form vòng 1 đã sửa và đối chiếu đúng cấu trúc.
+
+**Còn mở:** Chưa thử giao diện admin bằng trình duyệt với phiếu thật vì DB chưa có phiếu.
+
+### Đợt 2, 3
+Chưa triển khai.

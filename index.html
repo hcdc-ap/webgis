@@ -971,16 +971,16 @@
       <script defer src="https://unpkg.com/leaflet.browser.print@2.0.2/dist/leaflet.browser.print.min.js" integrity="sha384-Ew157ulXB/iD4kg1NWyrQ1RU/ROFfBNeg5eSj6phTDE9xIbsbHSJboOcyC0R14IO" crossorigin="anonymous"></script>
       <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js" integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2" crossorigin="anonymous"></script>
       <!-- MODULE 2: lõi tính toán AHP dùng chung (đã kiểm định qua test/ahp_test.js) -->
-      <script defer src="ahp-core.js?v=20261212b"></script>
+      <script defer src="ahp-core.js?v=20261225a"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
       <script defer src="scoring-core.js?v=20261211d"></script>
       <script defer src="init-core.js?v=20261214c"></script>
       <script defer src="csccn-core.js?v=20261216a"></script>
       <script defer src="water-value-core.js?v=20261224a"></script>
-      <script defer src="app.js?v=20261224a"></script>
-      <script defer src="delphi-import-core.js?v=20261212e"></script>
-      <script defer src="pipeline-core.js?v=20261212e"></script>
-      <script defer src="pipeline.js?v=20261213a"></script>
+      <script defer src="app.js?v=20261225b"></script>
+      <script defer src="delphi-import-core.js?v=20261225a"></script>
+      <script defer src="pipeline-core.js?v=20261225b"></script>
+      <script defer src="pipeline.js?v=20261225b"></script>
       <script defer src="idw-core.js?v=20261212k"></script>
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
@@ -1499,10 +1499,10 @@
         <div class="gis-modal-body kamet-body">
           <p style="font-size: 12.5px; color: #666; margin-bottom: 10px">
             <i class="fa-solid fa-circle-info"></i>
-            Chốt <b>giữ</b> nếu Mqi≥3,5 &amp; Qqi≤0,5 &amp; Vqi&lt;15%; <b>loại</b> nếu
-            Mqi&lt;3,5; còn lại chuyển <b>vòng sau</b>. Toàn bộ số liệu tính
-            trực tiếp từ bảng <code>delphi_responses</code> (phương diện
-            can_thiet), không hard-code.
+            Vòng 1 chỉ để phản hồi: chốt vòng 1 sẽ mở vòng 2 cho mọi tiêu chí. Sau vòng 2,
+            <b>giữ</b> khi Mqi≥3,5; Qqi≤0,5; Vqi&lt;15% (hoặc không ai đổi quá 1 mức) và I-CVI≥0,78;
+            <b>không đồng thuận</b> khi Qqi&gt;0,5; <b>loại</b> khi Mqi&lt;3,5 hoặc I-CVI&lt;0,78;
+            <b>dự trữ</b> khi dưới 6 câu trả lời, khả thi&lt;3,5, trên 50% "Chưa có dữ liệu" hoặc quá 7 tiêu chí/nhóm.
           </p>
 
           <div class="kamet-summary-bar" id="kamet-summary-bar">
@@ -1529,6 +1529,9 @@
             style="margin: 0"
           >
             <i class="fa-solid fa-rotate"></i> Tính lại
+          </button>
+          <button class="btn-secondary" onclick="xuatDoiChieu()" style="margin: 0" title="Dữ liệu ẩn danh và kết quả Delphi, AHP cho bước hai người tính độc lập">
+            <i class="fa-solid fa-file-export"></i> Xuất đối chiếu
           </button>
           <button
             id="btn-kamet-commit"
@@ -1585,6 +1588,9 @@
             style="margin: 0"
           >
             <i class="fa-solid fa-rotate"></i> Tính lại
+          </button>
+          <button class="btn-secondary" onclick="xuatDoiChieu()" style="margin: 0" title="Dữ liệu ẩn danh và kết quả Delphi, AHP cho bước hai người tính độc lập">
+            <i class="fa-solid fa-file-export"></i> Xuất đối chiếu
           </button>
           <button
             id="btn-ahp-agg-save"

@@ -22,43 +22,38 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 
 ## 1. Module 1 — KAMET (duyệt tiêu chí bằng Delphi)
 
-**Vị trí mã:** `app.js` (khối "MODULE 1", `computeKametStats`, `percentileLinear`), `ahp-core.js` (`kametDecision`), `delphi-import-core.js`, `delphi.html/js`, `pipeline-core.js/pipeline.js`; SQL: `sql/kamet_rls.sql`, `sql/delphi_experts_cg06_cg10_20261212.sql`, `sql/delphi_round2_20261212.sql`.
+**Vị trí mã:** `app.js` (khối "MODULE 1", chỉ hiển thị), `ahp-core.js` (`phanTichDelphi`, `kametDecision`, `quyetDinhTieuChi`, `chonToiDa`, `NGUONG`), `delphi-import-core.js`, `delphi.html/js`, `pipeline-core.js/pipeline.js`; SQL: `sql/kamet_rls.sql`, `sql/delphi_experts_cg06_cg10_20261212.sql`, `sql/delphi_round2_20261212.sql`.
 
-**Đầu vào:** `delphi_responses` (điểm 1–5, phương diện `can_thiet`, theo mã chuyên gia + tiêu chí + vòng); danh mục `delphi_criteria`.
+**Đầu vào:** `delphi_responses` (`can_thiet` cho KAMET, `phu_hop` cho I-CVI, `kha_thi`, `kha_nang_do` 1–3; theo mã chuyên gia + tiêu chí + vòng); danh mục `delphi_criteria`.
 
 **Phép tính (theo mã), từng tiêu chí:**
 - Mdqi = trung vị; Mqi = trung bình; Qqi = (Q3 − Q1)/2 với tứ phân vị nội suy tuyến tính (`percentileLinear`); Vqi = **% chuyên gia đổi điểm** giữa vòng 1 và vòng 2 (ghép theo mã chuyên gia; chỉ tính được khi đã có vòng 2). Dùng vòng **mới nhất hiện có** để tính Mdqi/Mqi/Qqi.
-- Quy tắc cố định theo Bảng 1.3 (`kametDecision`, một nguồn duy nhất):
+- Quy tắc cố định theo Bảng 1.3 và mục 2.4.2 đề cương sau rà soát (SPEC-018), xét theo thứ tự; bảng đầy đủ ở `HUONG_DAN_NGHIEN_CUU.md` Bước 1:
+  dưới 6 câu trả lời vòng 2 → `du_tru`; chưa có Vqi → `vong_sau` (vòng 1 luôn vào đây); Qqi > 0,5 → `khong_dong_thuan`; Mqi < 3,5 → `loai`; Vqi ≥ 15% và có người đổi quá 1 mức → `khong_dong_thuan`; I-CVI < 0,78 → `loai`; khả thi < 3,5 hoặc trên 50% "chưa có dữ liệu" → `du_tru`; còn lại `giu_lai`, tối đa 7 mỗi nhóm.
 
-| Điều kiện | Kết luận (`trang_thai`) |
-|---|---|
-| Mqi ≥ 3,5 và Qqi ≤ 0,5 và (Vqi chưa có hoặc Vqi < 15%) | `giu_lai` |
-| Mqi < 3,5 và Qqi ≤ 0,5 và (Vqi chưa có hoặc Vqi ≤ 15%) | `loai` |
-| Còn lại, hoặc thiếu Mqi/Qqi | `vong_sau` |
-
-- Mới có vòng 1 (chưa có Vqi): bỏ điều kiện Vqi. Đã có vòng 2 nhưng không ghép được chuyên gia: không tính Vqi → luôn `vong_sau` kèm cảnh báo.
-
-**Đầu ra:** `delphi_criteria.{mqi, mdqi, qqi, vqi, trang_thai}` ghi khi admin bấm **CHỐT KẾT QUẢ VÀO delphi_criteria** (có xác nhận).
+**Đầu ra:** `delphi_criteria.{mqi, mdqi, qqi, vqi, doi_toi_da, icvi, mqi_kha_thi, ty_le_chua_co_dl, trang_thai}` ghi khi admin bấm **CHỐT KẾT QUẢ VÀO delphi_criteria** (có xác nhận).
 
 **Bất biến:**
-- Ngưỡng 3,5 / 0,5 / 15% **không chỉnh tay**, chỉ ở `kametDecision`.
-- Chỉ **2 vòng** Delphi. Sau vòng 2 còn `vong_sau` thì bảng điều phối **dừng** và báo hội đồng quyết định giữ/loại, `trang_thai` sửa thủ công; hệ thống không tự đóng.
+- Mọi ngưỡng **không chỉnh tay**, chỉ ở `NGUONG` của `ahp-core.js`.
+- Chỉ **2 vòng** Delphi. Sau vòng 2 còn `vong_sau` (không ghép được mã chuyên gia) thì bảng điều phối **dừng**, yêu cầu kiểm tra mã; hệ thống không tự đóng.
 - Quy trình tự động không cho chốt KAMET khi vòng 2 chưa đủ phiếu (chuyên gia × tiêu chí vòng 2).
 - Chỉ các tiêu chí `giu_lai` được đưa sang AHP.
-- Nhập CSV vòng 1: kiểm toàn bộ trước, **có lỗi thì không ghi gì**; chỉ lưu mã chuyên gia và điểm (bỏ họ tên, đơn vị). Nhập lại CSV sau khi KAMET đã chốt có tác dụng phụ lên trạng thái tiêu chí (chi tiết ở `HUONG_DAN_NGHIEN_CUU.md`, Bước 1); đọc kỹ trước khi sửa luồng nhập.
+- Thu vòng 1 tự động (SPEC-019): Google Form → Apps Script (cùng lõi `delphi-import-core.js`) → RPC `delphi_form_submit`; đóng khi chốt KAMET lần đầu. Mở bảng điều phối tự chạy chấm điểm và kiểm chứng, **không bao giờ tự chốt** KAMET hay trọng số.
+- Dự phòng, nhập CSV vòng 1: kiểm toàn bộ trước, **có lỗi thì không ghi gì**; chỉ lưu mã chuyên gia và điểm (bỏ họ tên, đơn vị). Nhập lại CSV sau khi KAMET đã chốt có tác dụng phụ lên trạng thái tiêu chí (chi tiết ở `HUONG_DAN_NGHIEN_CUU.md`, Bước 1); đọc kỹ trước khi sửa luồng nhập.
 - Link vòng 2 và AHP chỉ mở khi đúng mã bí mật **và** `active = true` (RPC `DEFINER`).
 
 **Test chống hồi quy:** `node test/kamet_rules_test.js` (từng dòng Bảng 1.3), `node test/pipeline_core_test.js`, `node test/delphi_import_core_test.js`, `python test/delphi_csv_test.py`, SQL `bash test/sql/run_delphi_round2_test.sh`. (`test/kamet_test.js` đang hỏng, xem INV mục E.)
 
 ## 2. Module 2 — AHP (trọng số)
 
-**Vị trí mã:** `ahp-core.js` (lõi), `ahp.html/ahp.js` (trang chuyên gia), `app.js` (khối "MODULE 2", tổng hợp admin); SQL: `sql/ahp_schema.sql`, `sql/ahp_server_validation_20261211.sql`, `sql/ahp_token_20261212.sql`.
+**Vị trí mã:** `ahp-core.js` (lõi), `ahp.html/ahp.js` (trang chuyên gia), `app.js` (khối "MODULE 2", hiển thị); lõi tổng hợp `tongHopAhp`; SQL: `sql/ahp_schema.sql`, `sql/ahp_server_validation_20261211.sql`, `sql/ahp_token_20261212.sql`, `sql/delphi_ahp_de_cuong_20261225.sql`.
 
 **Đầu vào:** `ahp_submissions` (ma trận so sánh cặp của từng chuyên gia, **qua RPC `ahp_submit` kèm mã bí mật**); tiêu chí `giu_lai`.
 
 **Phép tính (theo mã):**
-- Thang Saaty 1–9 (giá trị âm trong giao diện nghĩa là vế sau lớn hơn); bảng **Random Index** một nơi (`ahp-core.js`, `getRI`; RI(1)=RI(2)=0, RI(3)=0,58, RI(4)=0,90, RI(5)=1,12...); CI = (λmax − n)/(n − 1); **CR = CI/RI**.
+- Thang Saaty 1–9 (giá trị âm trong giao diện nghĩa là vế sau lớn hơn); bảng **Random Index** một nơi (`ahp-core.js`, `getRI`; RI(1)=RI(2)=0, RI(3)=0,58, RI(4)=0,90, RI(5)=1,12... RI(11)=1,51); CI = (λmax − n)/(n − 1); **CR = CI/RI**.
 - Bốn ma trận: **GROUP** (giữa nhóm KN/HQ/DBP), **KN**, **HQ**, **DBP** (trong nhóm). Chỉ một nhóm → bỏ ma trận GROUP; nhóm một tiêu chí → hệ số 1.
+- Chỉ gộp chuyên gia hợp lệ: thuộc hội đồng Delphi vòng 1, đủ mọi ma trận đúng bộ tiêu chí hiện tại, từng CR ≤ 0,10. Dưới 8 người hợp lệ thì gắn nhãn **sơ bộ**.
 - Tổng hợp nhiều chuyên gia: **trung bình nhân từng ô**, rồi tính lại trọng số và CR tổng hợp.
 - Trọng số toàn cục = trọng số nhóm × trọng số cục bộ (`computeGlobalWeights`).
 
@@ -66,10 +61,10 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 - Chuyên gia chỉ gửi được khi **mọi ma trận có CR ≤ 0,10**; admin kiểm lại **CR tổng hợp ≤ 0,10** ở mọi ma trận.
 - Gửi lại ghi đè bản cũ của chính chuyên gia đó (theo cặp chuyên gia + ma trận).
 - Kiểm phía server (trigger `trg_validate_ahp`): ma trận vuông, đường chéo = 1, a_ij·a_ji = 1, giá trị ∈ [1/9, 9].
-- **Lưu trọng số toàn cục ghi đè `criteria_weights`**; từ chối lưu nếu |Σ w_toan_cuc − 1| > 0,001.
+- **Lưu trọng số qua RPC `save_criteria_weights`** (một giao dịch): xóa trọng số của tiêu chí không còn giữ rồi ghi bộ mới; từ chối nếu bộ khác `giu_lai`, tổng lệch quá 0,001, hoặc phiếu AHP đã đổi sau khi tổng hợp.
 - Tên mã tiêu chí khớp `ScoringCore.CRITERIA_MAP`.
 
-**Test chống hồi quy:** `node test/ahp_test.js` (khớp Bảng 2.2/2.3 đề cương), SQL `test/sql/ahp_token_test_body.sql`.
+**Test chống hồi quy:** `node test/ahp_test.js` (khớp ví dụ Bảng 2.3–2.4 đề cương), `node test/kamet_rules_test.js`, `python test/doi_chieu_2_nguoi_test.py`, `bash test/sql/run_delphi_ahp_de_cuong_test.sh`, SQL `test/sql/ahp_token_test_body.sql`.
 
 ## 3. Module 3 — Gộp mẫu → điểm và chấm điểm nguy cơ R
 

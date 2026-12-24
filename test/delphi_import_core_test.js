@@ -14,6 +14,7 @@ const CRIT = [['KN01', 'KN', 'Vị trí cuối mạng'], ['KN02', 'KN', 'Áp l�
   ['HQ03', 'HQ', 'Trọng số ca bệnh đường tiêu hóa'], ['DBP01', 'DBP', 'Vùng mù (khu vực chưa có điểm giám sát)'], ['DBP02', 'DBP', 'Khoảng cách/mật độ điểm giám sát']]
   .map((c, i) => ({ ma_tieu_chi: c[0], nhom: c[1], ten_tieu_chi: c[2], thu_tu: i + 1 }));
 const ROWS = ['Cần thiết', 'Phù hợp', 'Khả thi', 'Khả năng đo lường'], LAB = ['Rất không đồng ý', 'Không đồng ý', 'Trung lập', 'Đồng ý', 'Rất đồng ý'];
+const DO = ['Chưa có dữ liệu', 'Có thể thu thập trong kỳ', 'Có sẵn ngay'];
 const q = (s) => '"' + s.replace(/"/g, '""') + '"';
 function makeCsv(experts, mut) {
   const head = ['Timestamp', 'Mã chuyên gia', 'Họ và tên', 'Đơn vị công tác', 'Lĩnh vực chuyên môn', 'Số năm kinh nghiệm'];
@@ -22,7 +23,7 @@ function makeCsv(experts, mut) {
   const lines = [head.map(q).join(',')];
   experts.forEach(([code, base]) => {
     const row = ['2026/12/20 9:00:00', code, 'TÊN-BÍ-MẬT', 'ĐƠN-VỊ-BÍ-MẬT', 'Y tế công cộng', '10 -14 năm'];
-    for (let i = 0; i < 16; i++) { for (let k = 0; k < 4; k++) row.push(LAB[(base + i + k) % 5]); if (i === 10 || i === 13 || i === 15) row.push('ý kiến tự do'); }
+    for (let i = 0; i < 16; i++) { for (let k = 0; k < 4; k++) row.push(k === 3 ? DO[(base + i) % 3] : LAB[(base + i + k) % 5]); if (i === 10 || i === 13 || i === 15) row.push('ý kiến tự do'); }
     row.push('nhận xét'); lines.push(row.map(q).join(','));
   });
   const t = lines.join('\r\n'); return mut ? mut(t) : t;
@@ -33,7 +34,10 @@ const run = (t, o) => Core.convert(t, 1, ALLOWED, CRIT, o);
 let r = run(makeCsv([['CG01', 0], ['cg02 ', 2], ['CG10', 4]]));
 assert.deepStrictEqual(r.errors, []); assert.strictEqual(r.records.length, 48); assert.deepStrictEqual(r.experts, ['CG01', 'CG02', 'CG10']);
 const kn01 = r.records.find((x) => x.ma_chuyen_gia === 'CG01' && x.ma_tieu_chi === 'KN01');
-assert.deepStrictEqual([kn01.can_thiet, kn01.phu_hop, kn01.kha_thi, kn01.kha_nang_do], [1, 2, 3, 4]);
+assert.deepStrictEqual([kn01.can_thiet, kn01.phu_hop, kn01.kha_thi, kn01.kha_nang_do], [1, 2, 3, 1]);
+assert.ok(run(makeCsv([['CG01', 0]], (t) => t.replace('Có sẵn ngay', 'Đồng ý'))).errors.some((e) => /khả năng đo lường/.test(e)), 'nhãn Likert ở khả năng đo lường bị từ chối');
+assert.ok(run(makeCsv([['CG01', 0]], (t) => t.replace('Có sẵn ngay', '4'))).errors.length, 'khả năng đo lường chỉ nhận 1-3');
+assert.strictEqual(run(makeCsv([['CG01', 0]], (t) => t.replace('Có sẵn ngay', '3').replace('trong kỳ', 'trong kỳ nghiên cứu'))).errors.length, 0);
 assert.ok(!JSON.stringify(r.records).includes('BÍ-MẬT') && !JSON.stringify(r.records).includes('tự do'), 'không lộ họ tên/ý kiến tự do');
 assert.ok(r.records.every((x) => [1, 2, 3, 4, 5].includes(x.can_thiet)));
 // lỗi

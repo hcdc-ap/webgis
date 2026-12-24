@@ -10,7 +10,7 @@ const SUPABASE_URL = IS_LOCAL_HOST ? window.location.origin : 'https://yjtbvlydp
 const SUPABASE_KEY = IS_LOCAL_HOST ? 'local-proxy-key' : 'sb_publishable_8LF17KEVZ3XqMyAnyA6S-Q_hCGqhA5v';
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const GROUP_LABEL = { KN: 'Khả năng (KN)', HQ: 'Hiệu quả (HQ)', DBP: 'DBP (Điểm mù/mật độ)' };
+const GROUP_LABEL = { KN: 'Khả năng (KN)', HQ: 'Hậu quả (HQ)', DBP: 'DBP (Điểm mù/mật độ)' };
 
 let currentExpert = null;
 let hierarchy = null; // kết quả AHPCore.buildAhpHierarchy

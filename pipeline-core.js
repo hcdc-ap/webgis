@@ -12,6 +12,8 @@
   var uniq = function (a) { return Array.from(new Set(a || [])); };
   var has = function (c, st) { return c.some(function (x) { return x.trang_thai === st; }); };
 
+  var TOI_THIEU_AHP = (typeof module === 'object' && module.exports ? require('./ahp-core.js') : self.AHPCore).NGUONG.toiThieuChuyenGiaAhp;
+
   /** Ma trận AHP bắt buộc theo cấu trúc tiêu chí 'giu_lai' hiện tại: {GROUP:[nhóm...], KN:[mã...], ...} (đồng bộ với ahp.js/AHPCore). */
   function requiredAhp(crit) {
     var keep = (crit || []).filter(function (x) { return x.trang_thai === 'giu_lai'; }), byG = {}, groups = [], req = {};
@@ -38,8 +40,8 @@
 
     // 1. Nhập Delphi vòng 1
     var expected = (s.experts || []).length;
-    add('import1', '1. Nhập Delphi vòng 1 (CSV Google Form)', nPanel ? 'done' : 'ready',
-      nPanel ? nPanel + '/' + expected + ' chuyên gia đã có điểm vòng 1' : 'Chưa có dữ liệu. Chọn file CSV vòng 1 để nhập.');
+    add('import1', '1. Thu phiếu Delphi vòng 1 (tự động từ Google Form, hoặc CSV)', nPanel ? 'done' : 'ready',
+      nPanel ? nPanel + '/' + expected + ' chuyên gia đã có điểm vòng 1' : 'Chưa có phiếu. Phiếu nộp trên Google Form tự vào đây; dự phòng: chọn file CSV vòng 1.');
     var ok1 = nPanel > 0;
 
     // 2-3. KAMET (+ vòng 2 nếu cần)
@@ -52,23 +54,24 @@
     var kametDone = ok1 && !unjudged && !second;
     var kStatus, kDetail;
     if (!ok1) { kStatus = 'blocked'; kDetail = 'Cần dữ liệu vòng 1.'; }
-    else if (unjudged) { kStatus = 'gate'; kDetail = 'Tính KAMET (Bảng 1.3) và chờ bạn bấm chốt.'; }
+    else if (unjudged) { kStatus = 'gate'; kDetail = 'Đã có ' + nPanel + '/' + expected + ' phiếu; chốt sẽ ĐÓNG vòng 1, không nhận thêm phiếu. Tính thống kê vòng 1 và chờ bạn bấm chốt để mở vòng 2 cho mọi tiêu chí (vòng 1 không giữ hay loại).'; }
     else if (second && !r2Have) { kStatus = 'waiting'; kDetail = secondCrit.length + ' tiêu chí chuyển vòng sau: gửi link vòng 2 cho chuyên gia.'; }
     else if (second && !r2Done) { kStatus = 'waiting'; kDetail = 'Vòng 2: ' + r2Have + '/' + r2Need + ' phiếu (chuyên gia × tiêu chí vòng 2). Chờ đủ phiếu mới chốt (tránh chốt khi thiếu phiếu).'; }
-    else if (second && decidedAfterR2) { kStatus = 'blocked'; kDetail = 'Sau vòng 2 vẫn còn ' + secondCrit.length + ' tiêu chí chưa đồng thuận. Hệ thống chỉ có 2 vòng: hội đồng cần quyết định (giữ/loại) rồi cập nhật trang_thai.'; }
+    else if (second && decidedAfterR2) { kStatus = 'blocked'; kDetail = 'Sau vòng 2 vẫn còn ' + secondCrit.length + ' tiêu chí chưa kết luận được. Kiểm tra mã chuyên gia ở hai vòng rồi tính lại KAMET.'; }
     else if (second) { kStatus = 'gate'; kDetail = 'Đủ phiếu vòng 2. Tính lại KAMET và chốt.'; }
-    else { kStatus = 'done'; kDetail = crit.filter(function (x) { return x.trang_thai === 'giu_lai'; }).length + ' tiêu chí giữ lại, ' + crit.filter(function (x) { return x.trang_thai === 'loai'; }).length + ' loại.'; }
+    else { kStatus = 'done'; kDetail = crit.filter(function (x) { return x.trang_thai === 'giu_lai'; }).length + ' tiêu chí giữ lại, ' + crit.filter(function (x) { return x.trang_thai === 'loai'; }).length + ' loại, ' + crit.filter(function (x) { return x.trang_thai === 'khong_dong_thuan'; }).length + ' không đồng thuận, ' + crit.filter(function (x) { return x.trang_thai === 'du_tru'; }).length + ' dự trữ.'; }
     add('kamet', '2. KAMET duyệt tiêu chí' + (second || r2.length ? ' (gồm vòng 2)' : ''), kStatus, kDetail);
 
     // 4. AHP: thu ma trận so sánh cặp
     var nKeep = crit.filter(function (x) { return x.trang_thai === 'giu_lai'; }).length;
     var req = requiredAhp(crit), ahp = ahpComplete(r1, s.ahpSubs, req);
-    var ahpDone = ahp.length >= nPanel && nPanel > 0 && Object.keys(req).length > 0;
+    var duAhp = ahp.length >= TOI_THIEU_AHP;                          // đủ 8 người hợp lệ thì admin được đóng, không phải chờ cả hội đồng
+    var ahpDone = nPanel > 0 && Object.keys(req).length > 0 && (duAhp || ahp.length >= nPanel);
     var aStatus, aDetail;
     if (!kametDone) { aStatus = 'blocked'; aDetail = 'Chờ KAMET xong.'; }
     else if (nKeep < 2 || !Object.keys(req).length) { aStatus = 'blocked'; aDetail = 'Cần ít nhất 2 tiêu chí giữ lại (và có ma trận cần so sánh).'; }
     else if (!ahpDone) { aStatus = 'waiting'; aDetail = 'AHP: ' + ahp.length + '/' + nPanel + ' chuyên gia nộp đủ ma trận. Gửi link AHP và bật active cho chuyên gia.'; }
-    else { aStatus = 'done'; aDetail = ahp.length + '/' + nPanel + ' chuyên gia đã nộp ma trận.'; }
+    else { aStatus = 'done'; aDetail = ahp.length + '/' + nPanel + ' chuyên gia đã nộp đủ ma trận hợp lệ' + (duAhp ? '.' : ' (SƠ BỘ: dưới ' + TOI_THIEU_AHP + ' người).') + (duAhp && ahp.length < nPanel ? ' Có thể chờ thêm hoặc lưu trọng số để đóng bước này.' : ''); }
     add('ahp', '3. AHP thu so sánh cặp', aStatus, aDetail);
 
     // 5. Lưu trọng số (gate)
@@ -92,5 +95,7 @@
     var next = steps.filter(function (x) { return x.status !== 'done'; })[0] || null;
     return { steps: steps, next: next, panel: nPanel };
   }
-  return { assess: assess, requiredAhp: requiredAhp, ahpComplete: ahpComplete };
+  /** Bước được chạy ngay khi mở bảng điều phối: chỉ bước tính toán, KHÔNG BAO GIỜ là điểm người duyệt (SPEC-019). */
+  function tuChay(step) { return !!step && step.status === 'ready' && (step.id === 'scoring' || step.id === 'validation'); }
+  return { tuChay: tuChay, assess: assess, requiredAhp: requiredAhp, ahpComplete: ahpComplete };
 });

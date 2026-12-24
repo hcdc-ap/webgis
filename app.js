@@ -3187,133 +3187,10 @@ async function executeImport() {
         // danh sách hay ngưỡng tiêu chí. Chỉ ADMIN mới xem/duyệt được vì
         // dữ liệu delphi_responses có thể định danh chuyên gia (RLS chặn
         // vai trò khác đọc bảng này).
-        // Quy tắc chốt trang_thai:
-        //   - Mqi >= 3.5 & Qqi <= 0.5 & Vqi(%) < 15       -> 'giu_lai'
-        //   - Mqi < 3.5 & Qqi <= 0.5 & Vqi(%) <= 15       -> 'loai'
-        //   - Còn lại                                     -> 'vong_sau'
-        //   (vòng 1 chưa có Vqi: bỏ điều kiện Vqi)
+        // Công thức và quy tắc: AHPCore.phanTichDelphi (Bảng 1.3 và mục 2.4.2 đề cương, SPEC-018).
         // ================================================================
         let kametAnalysisResult = []; // Cache kết quả tính toán gần nhất (chưa commit)
         let kametCoverage = { r1: 0, r2: 0 }; // số chuyên gia đã nộp vòng 1 / vòng 2 (cảnh báo chốt khi thiếu phiếu vòng 2)
-
-        /**
-         * Hàm thống kê: percentile kiểu nội suy tuyến tính (giống Excel
-         * PERCENTILE.INC / numpy mặc định 'linear'). p trong khoảng [0,1].
-         */
-        function percentileLinear(sortedArr, p) {
-          const n = sortedArr.length;
-          if (n === 0) return null;
-          if (n === 1) return sortedArr[0];
-          const idx = p * (n - 1);
-          const lo = Math.floor(idx);
-          const hi = Math.ceil(idx);
-          if (lo === hi) return sortedArr[lo];
-          const frac = idx - lo;
-          return sortedArr[lo] + (sortedArr[hi] - sortedArr[lo]) * frac;
-        }
-
-        function meanOf(arr) {
-          if (!arr.length) return null;
-          return arr.reduce((s, v) => s + v, 0) / arr.length;
-        }
-
-        /**
-         * Tính Mdqi/Mqi/Qqi/Vqi cho TỪNG tiêu chí trong delphi_criteria,
-         * dựa trên toàn bộ delphi_responses hiện có.
-         * @returns {Array} danh sách kết quả phân tích, mỗi phần tử gồm:
-         *   ma_tieu_chi, ten_tieu_chi, nhom, vong_dùng, n_chuyen_gia,
-         *   mdqi, mqi, qqi, vqi (số hoặc null nếu không đủ dữ liệu),
-         *   de_xuat (giu_lai/loai/vong_sau), trang_thai_hien_tai
-         */
-        function computeKametStats(criteriaList, responsesList) {
-          // Gom nhóm responses theo ma_tieu_chi
-          const byCriteria = {};
-          responsesList.forEach((r) => {
-            if (!byCriteria[r.ma_tieu_chi]) byCriteria[r.ma_tieu_chi] = [];
-            byCriteria[r.ma_tieu_chi].push(r);
-          });
-
-          return criteriaList.map((crit) => {
-            const rows = byCriteria[crit.ma_tieu_chi] || [];
-            const validRows = rows.filter(
-              (r) => r.can_thiet !== null && r.can_thiet !== undefined
-            );
-
-            if (validRows.length === 0) {
-              return {
-                ma_tieu_chi: crit.ma_tieu_chi,
-                ten_tieu_chi: crit.ten_tieu_chi,
-                nhom: crit.nhom,
-                vong_dung: null,
-                n_chuyen_gia: 0,
-                mdqi: null,
-                mqi: null,
-                qqi: null,
-                vqi: null,
-                de_xuat: 'vong_sau',
-                trang_thai_hien_tai: crit.trang_thai,
-                canh_bao: 'Chưa có dữ liệu Delphi cho tiêu chí này',
-              };
-            }
-
-            // Vòng dùng để tính Mdqi/Mqi/Qqi = vòng đánh giá MỚI NHẤT hiện có
-            const maxVong = Math.max(...validRows.map((r) => r.vong));
-            const latestRows = validRows.filter((r) => r.vong === maxVong);
-            const scores = latestRows
-              .map((r) => r.can_thiet)
-              .sort((a, b) => a - b);
-
-            const mdqi = percentileLinear(scores, 0.5);
-            const mqi = meanOf(scores);
-            const q1 = percentileLinear(scores, 0.25);
-            const q3 = percentileLinear(scores, 0.75);
-            const qqi = q1 !== null && q3 !== null ? (q3 - q1) / 2 : null;
-
-            // Vqi: % chuyên gia đổi điểm can_thiet giữa vòng 1 <-> vòng 2,
-            // ghép theo ma_chuyen_gia (chỉ tính được nếu có đủ 2 vòng)
-            let vqi = null;
-            const v1Map = {};
-            const v2Map = {};
-            validRows.forEach((r) => {
-              if (r.vong === 1) v1Map[r.ma_chuyen_gia] = r.can_thiet;
-              if (r.vong === 2) v2Map[r.ma_chuyen_gia] = r.can_thiet;
-            });
-            const pairedExperts = Object.keys(v1Map).filter(
-              (cg) => cg in v2Map
-            );
-            if (pairedExperts.length > 0) {
-              const changed = pairedExperts.filter(
-                (cg) => v1Map[cg] !== v2Map[cg]
-              ).length;
-              vqi = (changed / pairedExperts.length) * 100;
-            }
-
-            // --- QUY TẮC CHỐT: đúng Bảng 1.3 đề cương (xem AHPCore.kametDecision) ---
-            // Đã có vòng 2 mà không ghép được chuyên gia giữa 2 vòng -> không tính được Vqi, không được bỏ điều kiện Vqi
-            const thieuGhepCap = maxVong >= 2 && vqi === null;
-            const de_xuat = thieuGhepCap ? 'vong_sau' : AHPCore.kametDecision(mqi, qqi, vqi);
-            const canh_bao = thieuGhepCap
-              ? 'Có vòng 2 nhưng không ghép được chuyên gia giữa 2 vòng (kiểm tra mã chuyên gia) -> chưa tính được Vqi'
-              : de_xuat === 'vong_sau' && vqi === null
-              ? 'Mới có vòng 1: Vqi chưa áp dụng; tiêu chí chưa đủ đồng thuận (Qqi>0,5) sang vòng 2'
-              : null;
-
-            return {
-              ma_tieu_chi: crit.ma_tieu_chi,
-              ten_tieu_chi: crit.ten_tieu_chi,
-              nhom: crit.nhom,
-              vong_dung: maxVong,
-              n_chuyen_gia: latestRows.length,
-              mdqi,
-              mqi,
-              qqi,
-              vqi,
-              de_xuat,
-              trang_thai_hien_tai: crit.trang_thai,
-              canh_bao,
-            };
-          });
-        }
 
         function kametBadge(status) {
           const map = {
@@ -3321,6 +3198,8 @@ async function executeImport() {
             loai: '<span class="badge bg-danger">LOẠI</span>',
             vong_sau: '<span class="badge bg-warning text-dark">VÒNG SAU</span>',
             ung_vien: '<span class="badge bg-secondary">ỨNG VIÊN</span>',
+            khong_dong_thuan: '<span class="badge bg-warning text-dark">KHÔNG ĐỒNG THUẬN</span>',
+            du_tru: '<span class="badge bg-info text-dark">DỰ TRỮ</span>',
           };
           return (
             map[status] ||
@@ -3349,28 +3228,22 @@ async function executeImport() {
           try {
             const [
               { data: criteria, error: errCrit },
-              { data: responses, error: errResp },
+              responses,
             ] = await Promise.all([
               supabaseClient
                 .from('delphi_criteria')
                 .select('*')
                 .order('thu_tu', { ascending: true }),
-              supabaseClient
-                .from('delphi_responses')
-                .select('ma_chuyen_gia, ma_tieu_chi, nhom, vong, can_thiet'),
+              fetchAllRows('delphi_responses', 'ma_chuyen_gia, ma_tieu_chi, vong, can_thiet, phu_hop, kha_thi, kha_nang_do', (q) => q.order('id')),
             ]);
 
             if (errCrit) throw errCrit;
-            if (errResp) throw errResp;
 
-            kametAnalysisResult = computeKametStats(
-              criteria || [],
-              responses || []
-            );
-            const coverOf = (v) => new Set((responses || []).filter((r) => r.vong === v).map((r) => r.ma_chuyen_gia)).size;
+            kametAnalysisResult = AHPCore.phanTichDelphi(criteria || [], responses);
+            const coverOf = (v) => new Set(responses.filter((r) => r.vong === v).map((r) => r.ma_chuyen_gia)).size;
             kametCoverage = { r1: coverOf(1), r2: coverOf(2) };
 
-            renderKametSummary(kametAnalysisResult, (responses || []).length);
+            renderKametSummary(kametAnalysisResult, responses.length);
             renderKametTable(kametAnalysisResult);
             return true;
           } catch (err) {
@@ -3385,12 +3258,15 @@ async function executeImport() {
         function renderKametSummary(results, nResponses) {
           const summaryBar = document.getElementById('kamet-summary-bar');
           if (!summaryBar) return;
-          const counts = { giu_lai: 0, loai: 0, vong_sau: 0 };
+          const counts = { giu_lai: 0, loai: 0, vong_sau: 0, khong_dong_thuan: 0, du_tru: 0 };
           results.forEach((r) => counts[r.de_xuat]++);
           summaryBar.innerHTML = `
             <span class="kamet-summary-chip kamet-chip-giu"><i class="fa-solid fa-check-circle ic-ok"></i> Đề xuất giữ: ${counts.giu_lai}</span>
             <span class="kamet-summary-chip kamet-chip-loai"><i class="fa-solid fa-xmark ic-no"></i> Đề xuất loại: ${counts.loai}</span>
             <span class="kamet-summary-chip kamet-chip-vongsau"><i class="fa-solid fa-rotate"></i> Đề xuất vòng sau: ${counts.vong_sau}</span>
+            <span class="kamet-summary-chip kamet-chip-vongsau">Không đồng thuận: ${counts.khong_dong_thuan}</span>
+            <span class="kamet-summary-chip kamet-chip-vongsau">Dự trữ: ${counts.du_tru}</span>
+            <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">S-CVI/Ave: ${fmtNum(AHPCore.scviAve(results))} (yêu cầu ≥ 0,90)</span>
             <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">
               Tổng ${results.length} tiêu chí · ${nResponses} lượt trả lời
             </span>`;
@@ -3401,7 +3277,7 @@ async function executeImport() {
           if (!tableEl) return;
           const groupLabel = {
             KN: 'Khả năng',
-            HQ: 'Hiệu quả',
+            HQ: 'Hậu quả',
             DBP: 'DBP (Điểm mù/mật độ)',
           };
           const head = `
@@ -3410,6 +3286,7 @@ async function executeImport() {
                 <th>Mã</th><th>Tên tiêu chí</th><th>Nhóm</th>
                 <th>Vòng dùng</th><th>N.CG</th><th>Mdqi</th>
                 <th>Mqi</th><th>Qqi</th><th>Vqi (%)</th>
+                <th>Đổi tối đa</th><th>I-CVI</th><th>TB khả thi</th><th>Chưa có dữ liệu</th>
                 <th>Đề xuất (mới)</th><th>Trạng thái hiện tại</th>
               </tr>
             </thead>`;
@@ -3436,6 +3313,10 @@ async function executeImport() {
                 <td>${fmtNum(r.mqi)}</td>
                 <td>${fmtNum(r.qqi)}</td>
                 <td>${r.vqi === null ? '—' : fmtNum(r.vqi, 1) + '%'}</td>
+                <td>${r.doi_toi_da ?? '—'}</td>
+                <td>${fmtNum(r.icvi)}</td>
+                <td>${fmtNum(r.mqi_kha_thi)}</td>
+                <td>${r.ty_le_chua_co_dl === null ? '—' : fmtNum(r.ty_le_chua_co_dl * 100, 0) + '%'}</td>
                 <td>${kametBadge(r.de_xuat)}${
                 isDiff ? ' <span class="kamet-diff-flag">●</span>' : ''
               }</td>
@@ -3473,16 +3354,18 @@ async function executeImport() {
             );
           }
 
-          const counts = { giu_lai: 0, loai: 0, vong_sau: 0 };
+          const counts = { giu_lai: 0, loai: 0, vong_sau: 0, khong_dong_thuan: 0, du_tru: 0 };
           kametAnalysisResult.forEach((r) => counts[r.de_xuat]++);
 
           const confirmResult = await Swal.fire({
             icon: 'question',
             title: 'Xác nhận CHỐT kết quả KAMET?',
-            html: `Sẽ cập nhật <b>trang_thai</b> (và Mdqi/Mqi/Qqi/Vqi) cho ${kametAnalysisResult.length} tiêu chí vào bảng <code>delphi_criteria</code>:<br><br>
+            html: `Sẽ cập nhật <b>trang_thai</b> (và các chỉ số) cho ${kametAnalysisResult.length} tiêu chí vào bảng <code>delphi_criteria</code>:<br><br>
                    <i class="fa-solid fa-check-circle ic-ok"></i> Giữ lại: <b>${counts.giu_lai}</b> &nbsp;|&nbsp;
                    <i class="fa-solid fa-xmark ic-no"></i> Loại: <b>${counts.loai}</b> &nbsp;|&nbsp;
-                   <i class="fa-solid fa-rotate"></i> Vòng sau: <b>${counts.vong_sau}</b><br><br>
+                   <i class="fa-solid fa-rotate"></i> Vòng sau: <b>${counts.vong_sau}</b> &nbsp;|&nbsp;
+                   Không đồng thuận: <b>${counts.khong_dong_thuan}</b> &nbsp;|&nbsp; Dự trữ: <b>${counts.du_tru}</b><br><br>
+                   ${counts.vong_sau && !kametCoverage.r2 ? `<div style="color:#c0392b;font-weight: 500;margin-bottom:6px"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> Đã có ${kametCoverage.r1} chuyên gia nộp vòng 1. Chốt sẽ ĐÓNG vòng 1 và mở vòng 2; phiếu vòng 1 nộp sau đó bị từ chối.</div>` : ''}
                    ${kametCoverage.r2 > 0 && kametCoverage.r2 < kametCoverage.r1 ? `<div style="color:#c0392b;font-weight: 500;margin-bottom:6px"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> Vòng 2 mới có ${kametCoverage.r2}/${kametCoverage.r1} chuyên gia nộp phiếu. Chốt bây giờ sẽ dựa trên phiếu chưa đủ.</div>` : ''}
                    <small style="color:#c0392b">Hành động này sẽ ghi đè trạng thái hiện tại.</small>`,
             showCancelButton: true,
@@ -3510,6 +3393,10 @@ async function executeImport() {
                   mqi: r.mqi,
                   qqi: r.qqi,
                   vqi: r.vqi,
+                  doi_toi_da: r.doi_toi_da,
+                  icvi: r.icvi,
+                  mqi_kha_thi: r.mqi_kha_thi,
+                  ty_le_chua_co_dl: r.ty_le_chua_co_dl,
                 })
                 .eq('ma_tieu_chi', r.ma_tieu_chi)
             );
@@ -3562,6 +3449,7 @@ async function executeImport() {
             const [
               { data: criteria, error: errCrit },
               { data: submissions, error: errSub },
+              vong1,
             ] = await Promise.all([
               supabaseClient
                 .from('delphi_criteria')
@@ -3570,7 +3458,8 @@ async function executeImport() {
                 .order('thu_tu', { ascending: true }),
               supabaseClient
                 .from('ahp_submissions')
-                .select('ma_chuyen_gia, ma_tran_key, items, matrix'),
+                .select('ma_chuyen_gia, ma_tran_key, items, matrix, thoi_gian'),
+              fetchAllRows('delphi_responses', 'ma_chuyen_gia', (q) => q.eq('vong', 1).order('id')),
             ]);
 
             if (errCrit) throw errCrit;
@@ -3585,10 +3474,10 @@ async function executeImport() {
             }
 
             const hierarchy = AHPCore.buildAhpHierarchy(criteria);
-            ahpAggregateResult = computeAhpAggregation(
-              hierarchy,
-              submissions || []
-            );
+            ahpAggregateResult = AHPCore.tongHopAhp(hierarchy, submissions || [], vong1.map((r) => r.ma_chuyen_gia));
+            // máy chủ từ chối lưu nếu có phiếu nộp sau mốc này
+            ahpAggregateResult.soPhieu = (submissions || []).length;
+            ahpAggregateResult.phieuMoiNhat = (submissions || []).map((s) => s.thoi_gian).sort().pop() || null;
 
             renderAhpAggSummary(ahpAggregateResult, submissions || []);
             renderAhpAggTable(ahpAggregateResult);
@@ -3602,109 +3491,6 @@ async function executeImport() {
           }
         }
 
-        /**
-         * Gộp nhiều chuyên gia -> trọng số toàn cục, hoàn toàn data-driven
-         * theo hierarchy động (KHÔNG hard-code số lượng nhóm/tiêu chí).
-         * Với mỗi ma trận cần thiết (GROUP + từng nhóm có >=2 tiêu chí):
-         *   1. Lấy tất cả submissions khớp ma_tran_key, gộp ma trận bằng
-         *      trung bình nhân (AHPCore.aggregateMatricesGeometric).
-         *   2. Tính lại trọng số + CR TỔNG HỢP bằng AHPCore.computeWeights.
-         * Ca đặc biệt (1 nhóm / 1 tiêu chí trong nhóm) không cần submission
-         * nào, trọng số tự động = 1 (xử lý trong AHPCore.computeGlobalWeights).
-         */
-        function computeAhpAggregation(hierarchy, submissions) {
-          const byKey = {};
-          submissions.forEach((s) => {
-            if (!byKey[s.ma_tran_key]) byKey[s.ma_tran_key] = [];
-            byKey[s.ma_tran_key].push(s);
-          });
-
-          const matrixResults = {};
-          const warnings = [];
-
-          function aggregateOne(key, expectedItems) {
-            const subs = byKey[key] || [];
-            if (subs.length === 0) {
-              warnings.push(`Chưa có chuyên gia nào nộp ma trận "${key}".`);
-              return null;
-            }
-            const orderMaCode = expectedItems.map((it) => it.ma_tieu_chi);
-            const matrices = [];
-            subs.forEach((s) => {
-              const subOrder = (s.items || []).map((it) => it.ma_tieu_chi);
-              const sameSet =
-                subOrder.length === orderMaCode.length &&
-                orderMaCode.every((code) => subOrder.includes(code));
-              if (!sameSet) return;
-
-              const idxMap = subOrder.map((code) => orderMaCode.indexOf(code));
-              const n = orderMaCode.length;
-              const reordered = [];
-              for (let i = 0; i < n; i++) {
-                const row = [];
-                for (let j = 0; j < n; j++) {
-                  const srcI = idxMap.indexOf(i);
-                  const srcJ = idxMap.indexOf(j);
-                  row.push(s.matrix[srcI][srcJ]);
-                }
-                reordered.push(row);
-              }
-              matrices.push(reordered);
-            });
-
-            if (matrices.length === 0) {
-              warnings.push(
-                `Các bản nộp cho ma trận "${key}" không khớp bộ tiêu chí hiện tại.`
-              );
-              return null;
-            }
-
-            const aggMatrix = AHPCore.aggregateMatricesGeometric(matrices);
-            const result = AHPCore.computeWeights(aggMatrix);
-            return {
-              nExperts: matrices.length,
-              matrix: aggMatrix,
-              weights: result.weights,
-              lambdaMax: result.lambdaMax,
-              ci: result.ci,
-              cr: result.cr,
-            };
-          }
-
-          let groupWeights = {};
-          if (hierarchy.needsGroupMatrix) {
-            const groupItems = hierarchy.groups.map((g) => ({ ma_tieu_chi: g }));
-            const r = aggregateOne('GROUP', groupItems);
-            if (r) {
-              matrixResults['GROUP'] = r;
-              hierarchy.groups.forEach((g, idx) => (groupWeights[g] = r.weights[idx]));
-            }
-          } else if (hierarchy.groups.length === 1) {
-            groupWeights[hierarchy.groups[0]] = 1;
-          }
-
-          const localWeightsByGroup = {};
-          hierarchy.groups.forEach((g) => {
-            if (hierarchy.needsLocalMatrix[g]) {
-              const r = aggregateOne(g, hierarchy.itemsByGroup[g]);
-              if (r) {
-                matrixResults[g] = r;
-                localWeightsByGroup[g] = r.weights;
-              }
-            }
-          });
-
-          const globalWeights = AHPCore.computeGlobalWeights(
-            hierarchy,
-            groupWeights,
-            localWeightsByGroup
-          );
-
-          const sumGlobal = globalWeights.reduce((s, r) => s + r.w_toan_cuc, 0);
-
-          return { hierarchy, matrixResults, globalWeights, sumGlobal, warnings };
-        }
-
         function renderAhpAggSummary(agg, submissions) {
           const bar = document.getElementById('ahp-agg-summary-bar');
           if (!bar) return;
@@ -3712,7 +3498,7 @@ async function executeImport() {
           const sumOk = Math.abs(agg.sumGlobal - 1) < 0.001;
           let html = `
             <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">
-              ${experts.size} chuyên gia · ${submissions.length} lượt nộp
+              ${agg.hop_le.length} chuyên gia hợp lệ / ${experts.size} đã nộp · ${submissions.length} ma trận
             </span>
             <span class="kamet-summary-chip ${sumOk ? 'kamet-chip-giu' : 'kamet-chip-loai'}">
               Tổng trọng số toàn cục = ${agg.sumGlobal.toFixed(4)} ${
@@ -3720,7 +3506,7 @@ async function executeImport() {
           }
             </span>`;
           agg.warnings.forEach((w) => {
-            html += `<span class="kamet-summary-chip kamet-chip-vongsau"><i class="fa-solid fa-triangle-exclamation"></i> ${w}</span>`;
+            html += `<span class="kamet-summary-chip kamet-chip-vongsau"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(w)}</span>`;
           });
           bar.innerHTML = html;
         }
@@ -3745,7 +3531,7 @@ async function executeImport() {
             })
             .join('');
 
-          const groupLabel = { KN: 'Khả năng', HQ: 'Hiệu quả', DBP: 'DBP' };
+          const groupLabel = { KN: 'Khả năng', HQ: 'Hậu quả', DBP: 'DBP' };
           let globalRows = [...agg.globalWeights]
             .sort((a, b) => b.w_toan_cuc - a.w_toan_cuc)
             .map(
@@ -3813,7 +3599,7 @@ async function executeImport() {
           const confirmResult = await Swal.fire({
             icon: 'question',
             title: 'Lưu trọng số toàn cục?',
-            html: `Sẽ ghi đè <b>${ahpAggregateResult.globalWeights.length}</b> dòng vào bảng <code>criteria_weights</code>, dùng làm đầu vào chấm điểm Module 3.`,
+            html: `Sẽ ghi đè <b>${ahpAggregateResult.globalWeights.length}</b> dòng vào bảng <code>criteria_weights</code> (tiêu chí không còn trong bộ sẽ bị xóa khỏi bảng này), dùng làm đầu vào chấm điểm Module 3.${ahpAggregateResult.so_bo ? '<br><br><b style="color:#c0392b">Kết quả SƠ BỘ: dưới 8 chuyên gia hợp lệ.</b>' : ''}`,
             showCancelButton: true,
             confirmButtonText: 'Xác nhận LƯU',
             cancelButtonText: 'Hủy bỏ',
@@ -3828,18 +3614,16 @@ async function executeImport() {
           }
 
           try {
+            const { soPhieu, phieuMoiNhat } = ahpAggregateResult;
             const rows = ahpAggregateResult.globalWeights.map((r) => ({
               ma_tieu_chi: r.ma_tieu_chi,
               nhom: r.nhom,
               w_nhom: r.w_nhom,
               w_cuc_bo: r.w_cuc_bo,
               w_toan_cuc: r.w_toan_cuc,
-              updated_at: new Date().toISOString(),
             }));
 
-            const { error } = await supabaseClient
-              .from('criteria_weights')
-              .upsert(rows, { onConflict: 'ma_tieu_chi' });
+            const { error } = await supabaseClient.rpc('save_criteria_weights', { p_rows: rows, p_so_phieu: soPhieu, p_phieu_moi_nhat: phieuMoiNhat });
 
             if (error) throw error;
 
@@ -3856,6 +3640,30 @@ async function executeImport() {
               btn.innerHTML =
                 '<i class="fa-solid fa-floppy-disk"></i> Lưu trọng số toàn cục';
             }
+          }
+        }
+
+        /**
+         * Tệp JSON cho bước đối chiếu hai người (tools/doi_chieu_2_nguoi.py): phiếu thô chỉ có mã chuyên gia
+         * + kết quả webapp tính ngay từ chính phiếu đó. Không ghi gì vào DB.
+         */
+        async function xuatDoiChieu() {
+          try {
+            const [{ data: criteria, error: e1 }, responses, { data: subs, error: e2 }] = await Promise.all([
+              supabaseClient.from('delphi_criteria').select('ma_tieu_chi, ten_tieu_chi, nhom, thu_tu, trang_thai').order('thu_tu'),
+              fetchAllRows('delphi_responses', 'ma_chuyen_gia, ma_tieu_chi, vong, can_thiet, phu_hop, kha_thi, kha_nang_do', (q) => q.order('id')),
+              supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, matrix').order('ma_chuyen_gia'),
+            ]);
+            if (e1 || e2) throw e1 || e2;
+            if (!responses.some((r) => r.vong === 2)) return showToast('warning', 'Chưa có phiếu Delphi vòng 2 nên chưa đối chiếu được.');
+            const goi = AHPCore.goiDoiChieu(criteria, responses, subs || [], new Date().toISOString());
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(goi, null, 1)], { type: 'application/json' }));
+            link.download = 'doi_chieu_' + new Date().toISOString().slice(0, 10) + '.json';
+            link.click();
+          } catch (err) {
+            console.error('❌ Lỗi xuất đối chiếu:', err);
+            showToast('error', 'Không xuất được tệp đối chiếu: ' + err.message);
           }
         }
 
