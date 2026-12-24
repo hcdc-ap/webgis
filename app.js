@@ -107,6 +107,8 @@
           'NCC, HD',
           'NCC',
         ];
+        // SPEC-016: chỉ 'Không đạt' mới là không đạt; 'Chưa đánh giá' (hl_vs trống) là nhóm riêng
+        const isDanhGiaFail = (v) => v === 'Không đạt';
         const WATER_PARAMS = [
           // ================= VI SINH =================
           { name: 'Coliform tổng số', key: 'coli_tong' },
@@ -870,7 +872,7 @@
             }
             g.total++;
             g.pts.add(ptKey);
-            if (s.danh_gia_tu_dong !== 'Đạt') g.fail++;
+            if (isDanhGiaFail(s.danh_gia_tu_dong)) g.fail++;
             if (dd < g.d) { g.d = dd; g.lat = s.lat; g.lng = s.lng; }
           });
           const stations = [...stationMap.values()].sort((a, b) => a.d - b.d);
@@ -1173,7 +1175,7 @@
             const mGen =
               general === 'all' ||
               (general === 'fail'
-                ? d.danh_gia_tu_dong !== 'Đạt'
+                ? isDanhGiaFail(d.danh_gia_tu_dong)
                 : d.danh_gia_tu_dong === general);
             const mParam =
               checkedParams.length === 0 ||
@@ -1223,7 +1225,7 @@
           const newMarkers = [];
           const rowsFrag = document.createDocumentFragment();
           filteredData.forEach((p) => {
-            const isFail = p.danh_gia_tu_dong !== 'Đạt';
+            const isFail = isDanhGiaFail(p.danh_gia_tu_dong);
             const errs = geterrs(p);
 
             // --- BƯỚC 1: XỬ LÝ VẼ LÊN BẢN ĐỒ (CHỐNG LỖI LAT/LNG NULL) ---
@@ -1355,7 +1357,8 @@
             loadLib('chartjs').then(() => renderCharts()).catch((e) => showToast('error', e.message));
             return;
           }
-          const total = statsData.length;
+          // SPEC-016: mẫu "Chưa đánh giá" (hl_vs trống) không vào tử số lẫn mẫu số
+          const total = statsData.filter((d) => d.danh_gia_tu_dong === 'Đạt' || isDanhGiaFail(d.danh_gia_tu_dong)).length;
           // Tìm phần tử hiển thị thời gian trên Dashboard
           const displayElement = document.getElementById('dashboard-period');
           // Tìm phần tử chứa ngày ở Sidebar
@@ -1371,7 +1374,7 @@
           const pass = statsData.filter(
             (d) => d.danh_gia_tu_dong === 'Đạt'
           ).length;
-          const fail = total - pass;
+          const fail = statsData.filter((d) => isDanhGiaFail(d.danh_gia_tu_dong)).length;
           const passRate = ((pass / total) * 100).toFixed(1);
           const failRate = ((fail / total) * 100).toFixed(1);
           const unitCount = [...new Set(statsData.map((d) => d.csccn_name))]
@@ -1420,7 +1423,7 @@
           // --- BIỂU ĐỒ 2: THÔNG SỐ LỖI NHIỀU NHẤT (BAR NGANG) ---
           const paramCounts = {};
           statsData
-            .filter((d) => d.danh_gia_tu_dong !== 'Đạt')
+            .filter((d) => isDanhGiaFail(d.danh_gia_tu_dong))
             .forEach((p) => {
               geterrs(p).forEach((err) => {
                 const name = err.split(':')[0];
@@ -1472,8 +1475,8 @@
           };
           const groupValues = Object.keys(groups).map((key) => {
             const count = statsData.filter(
-              (d) => d[groups[key]] === 'K'
-            ).length;
+              (d) => (d.danh_gia_tu_dong === 'Đạt' || isDanhGiaFail(d.danh_gia_tu_dong)) && d[groups[key]] === 'K'
+            ).length; // SPEC-016: cùng tập đã đánh giá với mẫu số `total`
             const percent = ((count / total) * 100).toFixed(1);
             return {
               label: `${key} (${percent}%)`,
@@ -1954,10 +1957,13 @@ async function previewExcel(input) {
         }
         return { data: rows };
       };
-      const [resReports, resUnits] = await Promise.all([
+      const [resReports, resUnits, resThr] = await Promise.all([
         fetchExistingReports(),
         supabaseClient.from('units').select('*').range(0, 10000), // '*': chạy được cả khi DB chưa có cột SPEC-012
+        supabaseClient.from('threshold_configs').select('param_code, limit_min, limit_max'), // SPEC-016: đọc ND/<x theo ngưỡng
       ]);
+      const thrMap = new Map((resThr.data || []).map((t) => [t.param_code, t]));
+      const loaiMauLa = new Set();
 
       // --- BƯỚC MỚI: Tạo bộ khóa 3 cột (Composite Key) từ DB trả về ---
       const usedSampleCodes = new Set(
@@ -2056,18 +2062,30 @@ async function previewExcel(input) {
         }
         
         if (sampleCode && !seenCodeStt.has(sampleCode)) seenCodeStt.set(sampleCode, sttExcel);
+        // --- SPEC-016: chuẩn hóa thông số (ND, <x, dấu phẩy) và mã loại mẫu ---
+        // Cùng kết quả này dùng cho bảng xem trước VÀ payload INSERT (cleanData bên dưới).
+        const norm = WaterValueCore.normalizeReportRow(row, {
+          paramKeys: WATER_PARAMS.map((p) => p.key).filter((k) => k !== 'muivi'), // muivi là cột text
+          numericExtra: ['lat', 'lng'], // '10,8' không được parseFloat thành 10
+          thresholds: thrMap,
+          validLoaiMau: VALID_LOAI_MAU,
+        });
+        norm.errors.forEach((e) => rowErrors.push(escapeHtml(((WATER_PARAMS.find((p) => p.key === e.key) || {}).name || e.key) + ': ' + e.note)));
+        const paramVals = norm.values;
+        const lm = norm.loaiMau;
+        if (!lm.known) loaiMauLa.add(lm.code);
         const isValid = rowErrors.length === 0;
         if (isValid && inputMaphuongLower && inactiveByCode.has(inputMaphuongLower)) inactiveHits.set(inputMaphuong, inactiveByCode.get(inputMaphuongLower)); // chỉ dòng hợp lệ (SPEC-013)
         if (isValid) {
           validCount++;
           if (isDuplicate) duplicateCount++;
           
-          let cleanData = { ...row };
+          let cleanData = { ...row, ...paramVals };
           cleanData.sample_code = sampleCode;
           cleanData.maphuong_temp = inputMaphuong;
           cleanData.sampling_date = dbDate;
-          cleanData.lat = parseFloat(row.lat);
-          cleanData.lng = parseFloat(row.lng);
+          cleanData.lat = paramVals.lat === undefined ? parseFloat(row.lat) : paramVals.lat;
+          cleanData.lng = paramVals.lng === undefined ? parseFloat(row.lng) : paramVals.lng;
           delete cleanData.mamau; 
           delete cleanData.maphuong;
           delete cleanData.ngaylaymau;
@@ -2087,7 +2105,7 @@ async function previewExcel(input) {
           <td class="text-center"><strong>${sttExcel}</strong></td>
           <td>${inputMaphuong || '---'}</td>
           <td>${escapeHtml(row.diachi || '---')}</td>
-          <td>${row.loaimau_id || '---'}</td>
+          <td>${escapeHtml(String(row.loaimau_id || '---'))}</td>
           <td>${displayDate || row.ngaylaymau || '---'}</td>
           <td>${sampleCode || '---'}</td>
           <td class="text-center"><strong>${
@@ -2135,6 +2153,7 @@ async function previewExcel(input) {
       `;
       
       document.getElementById('btn-final-import').disabled = validCount === 0;
+      if (loaiMauLa.size) showToast('warning', 'Mã loại mẫu không thuộc 12 mã chuẩn (vẫn nhập, hãy kiểm tra): ' + [...loaiMauLa].map(escapeHtml).join(', '));
       if (inactiveHits.size) showToast('warning', 'Lưu ý: ' + [...inactiveHits].map(([c, l]) => c + ' (' + l + ')').join(', ') + ' không còn hoạt động; các dòng này vẫn được nhập bình thường.');
       input.value = ''; 
     } catch (err) {
@@ -2546,40 +2565,11 @@ async function executeImport() {
 
         // Tương tự, hãy cập nhật renderDetailTable và renderSummaryTable dùng hàm getTableBody
         function checkStatus(paramCode, value, thresholdMap) {
-          if (
-            value === null ||
-            value === undefined ||
-            value === '' ||
-            value === 'N/A'
-          )
-            return true;
-
+          // SPEC-016: đọc/so ngưỡng ở WaterValueCore (ND, <x, dấu phẩy). Thiếu dữ liệu hoặc không có
+          // cấu hình ngưỡng -> true (không tính là không đạt); giá trị không đọc được/bị chặn -> false.
           const config = thresholdMap.get(paramCode);
-          if (!config) return true;
-
-          const val = parseFloat(value);
-          const min =
-            config.limit_min !== null
-              ? parseFloat(config.limit_min)
-              : -Infinity;
-          const max =
-            config.limit_max !== null ? parseFloat(config.limit_max) : Infinity;
-
-          // Vi sinh: Đạt khi bằng 0 hoặc ghi "Không phát hiện"
-          if (
-            [
-              'coli_tong',
-              'ecoli',
-              'ps_aeruginosa',
-              'staphylococcus_aureus',
-            ].includes(paramCode)
-          ) {
-            return (
-              val === 0 || value.toString().toLowerCase().includes('không')
-            );
-          }
-
-          return val >= min && val <= max;
+          const r = WaterValueCore.evaluateValue(value, config, paramCode); // thiếu cấu hình: số hợp lệ vẫn đạt, '<x'/chữ rác bị chặn
+          return r.ok === null ? true : r.ok;
         }
         /**
          * Render bảng Tổng hợp (Tab 1) - 12 cột
@@ -2779,14 +2769,10 @@ async function executeImport() {
 
             reports.forEach((r) => {
               const val = r[param.key];
-              if (
-                val !== undefined &&
-                val !== null &&
-                val !== '' &&
-                val !== 'N/A'
-              ) {
+              const ev = WaterValueCore.evaluateValue(val, thresholdMap.get(param.key), param.key);
+              if (ev.ok !== null) { // thiếu/N/A/chuỗi trắng không vào mẫu số
                 count++;
-                if (checkStatus(param.key, val, thresholdMap)) ok++;
+                if (ev.ok) ok++;
                 else fail++;
               }
             });
@@ -4614,7 +4600,9 @@ async function executeImport() {
         function countGroup(samples, field) {
           const byKey = {};
           samples.forEach((s) => {
-            const key = s[field] === null || s[field] === undefined ? '(trống)' : s[field];
+            let key = s[field] === null || s[field] === undefined ? '(trống)' : s[field];
+            // SPEC-016: gộp biến thể mã loại mẫu ('NMN ', 'NCC,HD', 'TCN>1000') về mã chuẩn khi đọc, không sửa DB
+            if (field === 'loaimau_id' && key !== '(trống)') key = WaterValueCore.normalizeLoaiMau(key, VALID_LOAI_MAU).code || '(trống)';
             if (!byKey[key]) byKey[key] = { n: 0, k: 0 };
             byKey[key].n++;
             if (isSampleFail(s)) byKey[key].k++;
@@ -7240,7 +7228,7 @@ async function executeImport() {
           // so ngưỡng số). Chỉ khi thiếu cột này mới tự so ngưỡng.
           const isSampleFailed = (r) => {
             const dg = (r.danh_gia_tu_dong ?? '').toString().trim();
-            return dg ? dg.toLowerCase() !== 'đạt' : getNumericFailed(r).length > 0;
+            return dg ? dg.toLowerCase() === 'không đạt' : getNumericFailed(r).length > 0; // SPEC-016: 'Chưa đánh giá' không phải không đạt
           };
 
           // Danh sách thông số không đạt: chỉ xét mẫu KHÔNG ĐẠT; nếu không thông số số nào vượt

@@ -64,6 +64,9 @@ async function main() {
   console.log('✅ Đã trích xuất isFailValue, isSampleFail, countGroup (nguyên trạng, không copy tay).');
 
   // eval theo đúng thứ tự phụ thuộc: isFailValue -> isSampleFail -> countGroup
+  // SPEC-016: countGroup chuẩn hóa mã loại mẫu qua WaterValueCore + VALID_LOAI_MAU (lấy đúng danh sách từ app.js)
+  const WaterValueCore = require('../water-value-core.js');
+  const VALID_LOAI_MAU = eval(appJsCode.match(/const VALID_LOAI_MAU = (\[[\s\S]*?\]);/)[1]);
   const isFailValue = eval(`(${isFailValueSrc})`);
   const isSampleFail = eval(`(${isSampleFailSrc})`);
   const countGroup = eval(`(${countGroupSrc})`);

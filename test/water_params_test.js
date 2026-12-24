@@ -23,7 +23,7 @@ const viewCols = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'vi
 const thrCodes = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'threshold_param_codes.json'), 'utf8'));
 const T10 = ['t_1_1_1_tricloroetan', 't_1_2_dicloroetan', 't_1_2_dicloroeten', 't_1_2_diclorobenzen', 't_1_2_dibromo_3_cloropropan', 't_1_2_dicloropropan', 't_1_3_dichloropropen', 't_2_4_d', 't_2_4_db', 't_2_4_6_triclorophenol'];
 
-const sb = { out: null };
+const sb = { out: null, WaterValueCore: require('../water-value-core.js') }; // SPEC-016: checkStatus gọi WaterValueCore
 vm.createContext(sb);
 vm.runInContext(wpSrc.replace('const WATER_PARAMS', 'var WATER_PARAMS') + '\n' + checkSrc + '\n' + detailSrc + `
 var tbodyHtml = '';
