@@ -98,7 +98,7 @@ begin
   if coalesce(cardinality(p_ids), 0) = 0 then raise exception 'Chưa chọn vùng nào'; end if;
   update research_lop_nguon set trang_thai = p_trang_thai, nguoi_duyet = u, duyet_luc = now() where id = any (p_ids) and trang_thai <> p_trang_thai;
   get diagnostics n = row_count;
-  if n > 0 then update research_points set can_tinh_lai = true, cap_nhat = now(); end if;   -- mọi bộ dữ liệu đều phải tính lại tiêu chí
+  if n > 0 then update research_points set can_tinh_lai = true, cap_nhat = now() where true; end if;   -- mọi bộ dữ liệu đều phải tính lại tiêu chí
   return n;
 end $$;
 

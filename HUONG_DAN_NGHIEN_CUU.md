@@ -37,6 +37,7 @@ Chạy một hàm: mở dự án, chọn tên hàm ở thanh trên, bấm **Run*
 |---|---|---|---|
 | `caiDat` | A, B | **Một lần** khi cài. Chạy lại sẽ đổi khóa và kênh ngừng cho tới khi nạp mã băm mới | Dòng "BĂM KHÓA KÊNH", gửi cho người quản trị CSDL |
 | `chinhForm` | A | Một lần, trước khi mời chuyên gia | Mỗi người một phiếu, được sửa phiếu |
+| `themCauNguong` | A (thêm tệp `tools/appscript_delphi_form.gs`) | Một lần, trước khi mở vòng 1. Form đã có phiếu thì hàm từ chối | "Đã thêm 8 câu hỏi ngưỡng" |
 | `thuNghiem` | A | Trước khi mời chuyên gia và sau mỗi lần thay mã | "ĐẠT"; nhận ba thư mẫu |
 | `hangNgay` | A | Khi muốn gửi thư ngay, không chờ sáng hôm sau | Thư đi cho người đang bật |
 | `napLai` | A | Khi nhận thư báo phiếu không vào CSDL, sau khi đã sửa nguyên nhân | Phiếu vào CSDL |
@@ -237,9 +238,11 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 462 mẫu ngoại kiểm ứng với 462 điểm, mã NK26-001 đến NK26-462. Bể chứa và căn hộ trong cùng chung cư trùng tọa độ vẫn là hai điểm riêng.
 
 **Thu thuộc tính (tự động hằng ngày):**
-1. Trang `Data_2026` trong Google Sheet: đơn vị cấp nước điền XR01–XR07, XR10, XR11. Tiêu đề và hướng dẫn bằng tiếng Việt; script đọc theo đúng tiêu đề nên không sửa dòng này. Thiếu thì chọn "Chưa có số liệu", không ghi 0 và không phỏng đoán. Giá trị ước lượng phải ghi mã ở cột "Mục nào chỉ là ước lượng?".
+1. Trang `Data_2026` trong Google Sheet: đơn vị cấp nước điền XR01–XR07, XR10, XR11. Tiêu đề và hướng dẫn bằng tiếng Việt; script đọc theo đúng tiêu đề nên không sửa dòng này. Thiếu thì chọn "Chưa có số liệu", không ghi 0 và không phỏng đoán. Giá trị ước lượng phải ghi mã ở cột "Mục nào chỉ là ước lượng?". **XR05** cần ngưỡng của chuyên gia, chưa có thì chọn "Chưa có số liệu". **XR07** hỏi chính điểm lấy mẫu; chỉ biết ở mức phường/xã thì ghi XR07 vào cột ước lượng, giá trị đó chỉ dùng ở phân tích độ nhạy. **XR10** đếm theo phường/xã: các điểm cùng phường/xã phải ghi cùng một số, lệch thì bị báo ở `Loi_dong_bo` và coi là thiếu.
 2. Chủ trang tạo dự án riêng tại script.google.com, dán `tools/appscript_thuoc_tinh_2026.gs`, điền `ID_TRANG_TINH`, chạy `caiDat` rồi gửi dòng BĂM KHÓA KÊNH cho người quản trị CSDL. Sau khi khóa được nạp thì chạy `chayThu`.
 3. Từ đó khoảng 6–7 giờ sáng mỗi ngày dữ liệu tự vào CSDL. Ô sai được liệt kê ở trang `Loi_dong_bo`; lỗi cả lần đồng bộ thì chủ trang nhận email và CSDL giữ dữ liệu cũ.
+
+**Ngưỡng do chuyên gia đề xuất (XR02, XR05, XR08, XR09, HQ02):** nằm ở các cột cuối của trang trả lời vòng 1. Nhóm lấy trung vị, trình lại ở vòng 2 và ghi vào biên bản khóa. Web không tự tổng hợp.
 
 **Khi có tọa độ mới:** đơn vị ghi vào **cả hai** cột "Vĩ độ đúng" và "Kinh độ đúng" trên trang `Data_2026`; hai cột "hiện có" do HCDC khóa. Chỉ ghi một cột thì bị báo lỗi ở `Loi_dong_bo`. Sáng hôm sau script tạo đề xuất và gửi thư cho chủ trang. CSDL chưa đổi cho tới khi admin mở **Chấm điểm nguy cơ**, bấm **Duyệt tọa độ**, chọn điểm rồi duyệt hoặc từ chối. Xếp mức định vị phải ghi căn cứ. Duyệt xong thì tính lại tiêu chí từ bản đồ. Khi bộ dữ liệu đã khóa thì không nhận tọa độ mới.
 

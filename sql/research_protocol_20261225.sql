@@ -338,7 +338,7 @@ begin
       create temp table _x on commit drop as
         select f->'properties'->>'tenXa' ten, ST_Transform(ST_SetSRID(ST_MakeValid(ST_GeomFromGeoJSON(f->'geometry')), 4326), 32648) g
         from settings s, jsonb_array_elements(s.geojson->'features') f where s.name = 'HCM_Boundaries';
-      update _t set xa_moi = (select ten from _x where ST_Intersects(_x.g, _t.g) order by ten limit 1), xa_cu = (select ten from _x where ST_Intersects(_x.g, _t.g_cu) order by ten limit 1);
+      update _t set xa_moi = (select ten from _x where ST_Intersects(_x.g, _t.g) order by ten limit 1), xa_cu = (select ten from _x where ST_Intersects(_x.g, _t.g_cu) order by ten limit 1) where true;   -- kênh API chặn UPDATE không có WHERE
       drop table _x;
     end if;
     select array_agg(diem_id order by diem_id) into ngoai from _t where xa_moi is null;

@@ -43,15 +43,15 @@ function uocLuong_(v) {
 }
 var COT = [
   ['XR01. Điểm nằm ở đầu, giữa hay cuối mạng cấp nước?', 'vi_tri_mang', viTri_], ['XR02. Áp lực nước tại điểm (mét cột nước)', 'ap_luc_m', so_(0, 200)], ['XR03. Thời gian nước lưu trong ống trước khi tới điểm (giờ)', 'water_age_gio', so_(0, 2000)],
-  ['XR04. Tuổi đoạn ống tại điểm (năm)', 'tuoi_ong_nam', so_(0, 150)], ['XR04. Vật liệu đoạn ống tại điểm', 'vat_lieu_ong', chu_], ['XR05. Điểm có bất lợi về thủy lực không?', 'diem_bat_loi', coKhong_],
-  ['XR06. Nước có qua bể chứa hoặc trạm tăng áp trước khi tới người dùng không?', 'qua_be_chua', coKhong_], ['XR07. Khu dân cư tại đây có dùng giếng khoan hoặc nguồn tự khai thác không?', 'nguon_gieng', coKhong_],
-  ['XR10. Số vụ phản ánh, khiếu nại về chất lượng nước trong năm 2026', 'so_khieu_nai', so_(0, 100000, true)], ['XR11. Khu vực này có mới đấu nối hoặc mở rộng mạng trong năm 2026 không?', 'moi_dau_noi', coKhong_],
+  ['XR04. Tuổi đoạn ống tại điểm (năm)', 'tuoi_ong_nam', so_(0, 150)], ['XR04. Vật liệu đoạn ống tại điểm', 'vat_lieu_ong', chu_], ['XR05. Điểm có bất lợi về thủy lực theo ngưỡng hướng dẫn không?', 'diem_bat_loi', coKhong_],
+  ['XR06. Nước có qua bể chứa hoặc trạm tăng áp trước khi tới người dùng không?', 'qua_be_chua', coKhong_], ['XR07. Nước tại chính điểm này có lấy từ giếng khoan hoặc nguồn tự khai thác không?', 'nguon_gieng', coKhong_],
+  ['XR10. Số vụ phản ánh, khiếu nại về chất lượng nước trong phường/xã, năm 2026', 'so_khieu_nai', so_(0, 100000, true)], ['XR11. Khu vực này có mới đấu nối hoặc mở rộng mạng trong năm 2026 không?', 'moi_dau_noi', coKhong_],
   ['Số liệu lấy từ đâu?', 'nguon_du_lieu', chu_], ['Ngày điền (ngày/tháng/năm)', 'ngay_thu_thap', ngay_], ['Mục nào chỉ là ước lượng? (ghi mã, ví dụ: XR02, XR04)', 'uoc_luong', uocLuong_],
 ];
 /** bang = getValues(). Trả { dong: [...], loi: [[dòng, mã điểm, cột, giá trị, lý do]] }. Thiếu cột hoặc trùng mã thì dừng hẳn. */
 function chuyenBang(bang) {
-  var h = bang[0].map(function (v) { return chu_(v).replace(/\s+/g, ' '); }), vt = {}, dong = [], loi = [], daCo = {};
-  ['Mã điểm'].concat(COT.map(function (c) { return c[0]; })).forEach(function (c) {
+  var h = bang[0].map(function (v) { return chu_(v).replace(/\s+/g, ' '); }), vt = {}, dong = [], loi = [], daCo = {}, theoXa = {};
+  ['Mã điểm', 'Phường/xã'].concat(COT.map(function (c) { return c[0]; })).forEach(function (c) {
     vt[c] = h.indexOf(c);
     if (vt[c] < 0 || h.lastIndexOf(c) !== vt[c]) throw new Error('Trang ' + TRANG + ' thiếu hoặc trùng cột "' + c + '"');
   });
@@ -67,6 +67,15 @@ function chuyenBang(bang) {
       try { o[c[1]] = c[2](v); } catch (e) { loi.push([i + 2, ma, c[0], chu_(v), e.message]); if (c[1] === 'uoc_luong') o.uoc_luong = COT_UOC_LUONG_TAT_CA; }
     });
     dong.push(o);
+    var xa = chu_(r[vt['Phường/xã']]).toLowerCase().replace(/\s+/g, ' ');
+    if (xa && o.so_khieu_nai !== null) (theoXa[xa] = theoXa[xa] || []).push(o);
+  });
+  // SPEC-020: XR10 đếm theo phường/xã nên mọi điểm cùng phường/xã phải cùng một số; lệch thì coi là thiếu, không tự chọn số nào
+  var cotXa = COT.filter(function (c) { return c[1] === 'so_khieu_nai'; })[0][0];
+  Object.keys(theoXa).forEach(function (xa) {
+    var ds = theoXa[xa];
+    if (ds.every(function (o) { return o.so_khieu_nai === ds[0].so_khieu_nai; })) return;
+    ds.forEach(function (o) { loi.push([daCo[o.diem_id], o.diem_id, cotXa, String(o.so_khieu_nai), 'các điểm cùng phường/xã ghi số vụ khác nhau']); o.so_khieu_nai = null; });
   });
   return { dong: dong, loi: loi };
 }

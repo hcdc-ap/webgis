@@ -9,10 +9,11 @@ const CRIT = TEN.map(([nhom, t], i) => ({ ma_tieu_chi: 'T' + i, ten_tieu_chi: t,
 function gia({ phieu = 0, hangLa = false, khongSheet = false } = {}) {
   const items = [], log = { copy: 0, dest: [] };
   const mk = (type, title, rows) => { const it = { type, title, rows, getTitle: () => it.title, setTitle(t) { it.title = t; return it; }, getRows: () => it.rows, setRows(r) { it.rows = r; return it; },
-    setChoiceValues(c) { it.choices = c; return it; }, setRequired(b) { it.req = b; return it; }, getIndex: () => items.indexOf(it), asGridItem: () => it }; return it; };
+    setChoiceValues(c) { it.choices = c; return it; }, setRequired(b) { it.req = b; return it; }, setHelpText(h) { it.help = h; return it; }, getIndex: () => items.indexOf(it), asGridItem: () => it }; return it; };
   items.push(mk('TEXT', 'Mã chuyên gia'));
   TEN.forEach(([n, t], i) => { items.push(mk('GRID', ({ KN: N1, HQ: N2, DBP: N3 })[n] + (i % 2 ? '  ' : '\n') + t, [...A.HANG_LIKERT, hangLa && i === 9 ? 'Lạ' : 'Khả năng đo lường'])); if (i === 10) items.push(mk('TEXT', 'Đề xuất bổ sung')); });
-  const form = { items, log, getResponses: () => Array(phieu), getItems: (t) => items.filter((x) => x.type === t), getId: () => 'x', getTitle: () => 'F', setDescription(d) { log.moTa = d; },
+  const form = { items, log, getResponses: () => Array(phieu), getItems: (t) => items.filter((x) => !t || x.type === t), getId: () => 'x', getTitle: () => 'F', setDescription(d) { log.moTa = d; },
+    addTextItem() { const it = mk('TEXT', ''); items.push(it); return it; }, addSectionHeaderItem() { const it = mk('SECTION', ''); items.push(it); return it; },
     addMultipleChoiceItem() { const it = mk('MC', ''); items.push(it); return it; }, moveItem(a, b) { items.splice(b, 0, items.splice(a, 1)[0]); },
     getDestinationId() { if (khongSheet) throw new Error('no destination'); return 's'; }, removeDestination() { log.dest.push('bo'); }, setDestination(t, id) { log.dest.push(id); } };
   global.FormApp = { getActiveForm: () => form, ItemType: { GRID: 'GRID', MULTIPLE_CHOICE: 'MC' }, DestinationType: { SPREADSHEET: 'S' } };
@@ -31,4 +32,10 @@ let t = anh(f); assert.strictEqual(A.suaForm(), 0); assert.strictEqual(anh(f), t
 f = gia({ phieu: 1 }); t = anh(f); assert.throws(A.suaForm, /đã có phiếu/); assert.strictEqual(anh(f), t);
 f = gia({ hangLa: true }); t = anh(f); assert.throws(A.suaForm, /khác mong đợi/); assert.strictEqual(anh(f), t); assert.strictEqual(f.log.copy, 0);
 f = gia({ khongSheet: true }); assert.strictEqual(A.suaForm(), 16); assert.deepStrictEqual(f.log.dest, []);
+// SPEC-020: câu hỏi ngưỡng ở cuối, không bắt buộc, chạy lại không trùng, không làm hỏng bộ nhập
+f = gia(); A.suaForm(); const truoc = f.items.length; assert.strictEqual(A.themCauNguong(), A.CAU_NGUONG.length); assert.strictEqual(f.items.length, truoc + 1 + A.CAU_NGUONG.length);
+assert.ok(f.items.slice(truoc + 1).every((x) => x.type === 'TEXT' && x.req === false && x.help)); t = anh(f); assert.strictEqual(A.themCauNguong(), 0); assert.strictEqual(anh(f), t); assert.strictEqual(f.log.copy, 2); assert.strictEqual(A.suaForm(), 0);
+f.items.splice(truoc + 3, 1); assert.strictEqual(A.themCauNguong(), 1); assert.strictEqual(f.items.filter((x) => x.type === 'SECTION').length, 1);
+const them = A.CAU_NGUONG.map((c) => c[0]), r2 = Core.convert([[...head, ...them], [...row, ...them.map((_, i) => (i % 2 ? '' : '300'))]].map((l) => l.map(q).join(',')).join('\n'), 1, ['CG01'], CRIT, {}); assert.deepStrictEqual(r2, r);
+f = gia({ phieu: 1 }); t = anh(f); assert.throws(A.themCauNguong, /đã có phiếu/); assert.strictEqual(anh(f), t); assert.strictEqual(f.log.copy, 0);
 console.log('✅ appscript_delphi_form: tất cả đạt');
