@@ -3,9 +3,10 @@
 Chạy từ thư mục gốc dự án:  python vendor/fontawesome/subset.py
 Nguồn: all.full.min.css (Font Awesome Free 6.0.0, đã đổi font-display sang swap, chỉ giữ woff2).
 """
+import glob
 import re
 
-SOURCES = ['index.html', 'app.js', 'ahp-core.js', 'scoring-core.js']
+SOURCES = ['index.html'] + sorted(glob.glob('*.js'))
 FULL = 'vendor/fontawesome/css/all.full.min.css'
 OUT = 'vendor/fontawesome/css/all.min.css'
 

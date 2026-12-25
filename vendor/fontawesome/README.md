@@ -4,7 +4,7 @@
 - Chỉ dùng file `.woff2`.
 - `css/all.min.css` đã được **lọc chỉ giữ icon đang dùng** (~19KB thay vì ~88KB).
 
-**Khi thêm icon mới** (`fa-...`) vào `index.html` hoặc `app.js`, chạy lại:
+**Khi thêm icon mới** (`fa-...`) vào `index.html` hoặc tệp `.js` ở thư mục gốc, chạy lại:
 
 ```bash
 python vendor/fontawesome/subset.py
