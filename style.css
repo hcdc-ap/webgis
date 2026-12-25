@@ -812,9 +812,9 @@
         border-left: 5px solid #ffc107 !important;
       }
 
-      /* Đảm bảo Toast luôn nằm trên bản đồ Leaflet */
+      /* Thông báo và hộp hỏi phải nằm trên cả cửa sổ .gis-modal (99999), nếu không người dùng bấm nút mà không thấy gì */
       .swal2-container {
-        z-index: 10000 !important;
+        z-index: 100001 !important;
       }
 
       /* ==================== MODAL IMPORT DATA ==================== */

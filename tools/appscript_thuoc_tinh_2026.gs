@@ -118,7 +118,7 @@ function chay_(thu, choGiam) {
     console.log((thu ? 'ĐẠT (chạy thử, không lưu): ' : 'Đã đồng bộ: ') + r.n + ' điểm, ' + loi.length + ' ô lỗi. Số ô có dữ liệu: ' + JSON.stringify(r.co_du_lieu));
     var x = goi_('research_toado_nhan', { p_dataset: BO_DU_LIEU, p_rows: td.dong, p_thu: thu });
     console.log('Tọa độ: ' + x.moi + ' đề xuất mới, ' + x.cho_duyet + ' đang chờ duyệt trên webapp.' + (x.ngoai_ranh_gioi.length ? ' Ngoài ranh giới TP.HCM, không nhận: ' + x.ngoai_ranh_gioi.join(', ') : ''));
-    if (!thu && x.moi) MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '[Data_2026] Có ' + x.moi + ' đề xuất tọa độ mới', 'Vào webapp, Module 3, khối "Bộ dữ liệu nghiên cứu 2026", bấm "Duyệt tọa độ". CSDL chưa đổi cho tới khi duyệt.');
+    if (!thu && x.moi) MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '[Data_2026] Có ' + x.moi + ' đề xuất tọa độ mới', 'Vào webapp, nút "Chấm điểm nguy cơ", khối "Bộ dữ liệu nghiên cứu 2026", bấm "Duyệt tọa độ". CSDL chưa đổi cho tới khi duyệt.');
   } catch (e) {
     MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '[Data_2026] Không đồng bộ được', e.message + '\n\nCSDL giữ nguyên dữ liệu lần đồng bộ trước.');
     throw e;

@@ -2,6 +2,8 @@
 const assert = require('assert'), fs = require('fs'), vm = require('vm'), path = require('path'), goc = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(goc, 'app.js'), 'utf8').replace(/\r\n/g, '\n'), a = src.indexOf("const NC_BO = 'nk2026'"), b = src.indexOf('/**', src.indexOf('function ncKhoa()')), khoi = src.slice(a, b);
 assert.ok(a > 0 && b > a); assert.ok(!/water_reports|hl_vs|khong_dat|monitoring_points|point_attributes/.test(khoi), 'khoi 2026 khong duoc doc ket cuc');
+const css = fs.readFileSync(path.join(goc, 'style.css'), 'utf8'), lop = (r) => Number(r.exec(css)[1]);
+assert.ok(lop(/\.swal2-container \{\s*z-index: (\d+)/) > lop(/z-index: (\d+) !important; \/\* Phải có !important để đè lớp bản đồ/), 'hop hoi phai nam tren cua so');
 const el = {}, bao = [], rpc = []; let chon = [], cho = [], khoa = null, swal = [], csv = '';
 const diem = Array.from({ length: 10 }, (_, i) => ({ diem_id: 'NK26-' + i, vi_tri_mang: ['Đầu', 'Giữa', 'Cuối'][i % 3], mat_do_dan_cu: i * 100, vung_mu: false, uoc_luong: [], cap_nhat: '2027-01-0' + (1 + i % 3) }));
 const bang = { criteria_weights: [['HQ01', 0.4], ['KN01', 0.6]].map(([ma_tieu_chi, w_toan_cuc]) => ({ ma_tieu_chi, w_toan_cuc })), delphi_criteria: [{ ma_tieu_chi: 'KN01', bat_buoc: true, trang_thai: 'giu_lai' }, { ma_tieu_chi: 'HQ01', bat_buoc: true, trang_thai: 'giu_lai' }, { ma_tieu_chi: 'KN02', bat_buoc: true, trang_thai: 'loai' }] };

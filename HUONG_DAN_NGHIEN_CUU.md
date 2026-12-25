@@ -20,6 +20,45 @@ Bước 6  Đề xuất kế hoạch lấy mẫu năm Y ≥ 2026 → bảng samp
 
 Các nút của bước 1–3 nằm ở thanh bên trái (chỉ admin thấy): **KAMET - duyệt tiêu chí**, **Tổng hợp trọng số AHP**, **Chấm điểm nguy cơ**, **Kết quả nghiên cứu** và **Đề xuất kế hoạch lấy mẫu** (Module 6). Bảng điều phối **Quy trình tự động** nối các bước 1–4.
 
+## Thao tác theo thứ tự (Apps Script và web)
+
+Làm từ trên xuống. "Web" là webapp, đăng nhập tài khoản admin; các nút nghiên cứu nằm ở **thanh bên trái, kéo xuống dưới bộ lọc**. Vừa cập nhật web mà chưa thấy nút mới thì bấm **Ctrl + F5**.
+
+**Có hai dự án Apps Script riêng, không trộn mã:**
+
+| Dự án | Mở ở đâu | Mã nguồn | Lịch tự chạy |
+|---|---|---|---|
+| A. Phiếu Delphi và thư mời | Google Form > dấu ba chấm > Apps Script | `tools/appscript_delphi_tu_dong.gs` + `delphi-import-core.js` | Khoảng 8–9 giờ sáng |
+| B. Dữ liệu `Data_2026` | script.google.com > Dự án mới (**không** mở từ trang tính) | `tools/appscript_thuoc_tinh_2026.gs` | Khoảng 6–7 giờ sáng |
+
+Chạy một hàm: mở dự án, chọn tên hàm ở thanh trên, bấm **Run**, xem kết quả ở **Execution log**.
+
+| Hàm | Dự án | Khi nào chạy | Kết quả đúng |
+|---|---|---|---|
+| `caiDat` | A, B | **Một lần** khi cài. Chạy lại sẽ đổi khóa và kênh ngừng cho tới khi nạp mã băm mới | Dòng "BĂM KHÓA KÊNH", gửi cho người quản trị CSDL |
+| `chinhForm` | A | Một lần, trước khi mời chuyên gia | Mỗi người một phiếu, được sửa phiếu |
+| `thuNghiem` | A | Trước khi mời chuyên gia và sau mỗi lần thay mã | "ĐẠT"; nhận ba thư mẫu |
+| `hangNgay` | A | Khi muốn gửi thư ngay, không chờ sáng hôm sau | Thư đi cho người đang bật |
+| `napLai` | A | Khi nhận thư báo phiếu không vào CSDL, sau khi đã sửa nguyên nhân | Phiếu vào CSDL |
+| `chayThu` | B | Sau khi mã băm đã nạp và sau mỗi lần thay mã | "ĐẠT (chạy thử, không lưu): 462 điểm" |
+| `dongBo` | B | Khi muốn đưa dữ liệu vào ngay | "Đã đồng bộ: 462 điểm" |
+| `dongBoChoPhepGiam` | B | Chỉ khi cố ý xóa nhiều ô (giảm quá 10%) | Như `dongBo` |
+
+**Trình tự cả nghiên cứu:**
+
+| # | Việc | Nơi làm | Xong khi |
+|---|---|---|---|
+| 1 | Cài dự án A, B; nạp hai mã băm | Apps Script | `thuNghiem` và `chayThu` đều báo ĐẠT |
+| 2 | Gửi trang `Data_2026` cho đơn vị cấp nước | Google Sheet | Đơn vị điền xong, trang `Loi_dong_bo` không còn ô lỗi |
+| 3 | Điền Danh bạ, rồi **Quy trình tự động** > **Hiện danh sách** > **Đang bật** | Google Sheet, Web | Chuyên gia nhận thư mời |
+| 4 | Chốt vòng 1, chốt bộ tiêu chí sau vòng 2 | Web: **KAMET - duyệt tiêu chí** | Có danh sách tiêu chí giữ lại |
+| 5 | Lưu trọng số khi đủ ít nhất 8 chuyên gia nộp AHP | Web: **Tổng hợp trọng số AHP** | Trọng số khớp các tiêu chí giữ lại |
+| 6 | **Duyệt tọa độ** nếu có đề xuất, rồi **Tính tiêu chí từ bản đồ** (nhập ngưỡng áp lực đã chốt) | Web: **Chấm điểm nguy cơ** | Báo "Đã tính … cho 462 điểm" |
+| 7 | **Chấm thử R và R_NC**, **Xuất số liệu đối chiếu** cho người tính thứ hai | Như trên | Hai người lệch không quá 0,001 |
+| 8 | **Khóa tiêu chí và trọng số** | Như trên | Hiện "Đang khóa" và mã băm |
+
+Chưa xong bước 5 mà bấm **Chấm thử** thì web báo "bộ trọng số chưa khớp các tiêu chí được giữ sau Delphi". Đó là đúng thiết kế, không phải lỗi. Bước 6 chạy trước được để xem thử, nhưng phải chạy lại khi có ngưỡng áp lực hoặc tọa độ mới. Kiểm chứng trên bộ 2026 sau bước 8 chưa có trên web.
+
 ## Nguyên tắc để kết quả đáng tin
 
 1. **Không dùng dữ liệu test.** Các file `sql/*_seed_test.sql` chỉ để kiểm thử phần mềm. Chạy chúng trên cơ sở dữ liệu thật sẽ trộn dữ liệu giả vào nghiên cứu.
@@ -201,9 +240,9 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 2. Chủ trang tạo dự án riêng tại script.google.com, dán `tools/appscript_thuoc_tinh_2026.gs`, điền `ID_TRANG_TINH`, chạy `caiDat` rồi gửi dòng BĂM KHÓA KÊNH cho người quản trị CSDL. Sau khi khóa được nạp thì chạy `chayThu`.
 3. Từ đó khoảng 6–7 giờ sáng mỗi ngày dữ liệu tự vào CSDL. Ô sai được liệt kê ở trang `Loi_dong_bo`; lỗi cả lần đồng bộ thì chủ trang nhận email và CSDL giữ dữ liệu cũ.
 
-**Khi có tọa độ mới:** sửa trên trang `Data_2026`, ở hai cột "hiện có" hoặc hai cột "đúng" (điền đủ cả hai). Sáng hôm sau script tạo đề xuất và gửi thư cho chủ trang. CSDL chưa đổi cho tới khi admin vào Module 3, bấm **Duyệt tọa độ**, chọn điểm rồi duyệt hoặc từ chối. Xếp mức định vị phải ghi căn cứ. Duyệt xong thì tính lại tiêu chí từ bản đồ. Khi bộ dữ liệu đã khóa thì không nhận tọa độ mới.
+**Khi có tọa độ mới:** đơn vị ghi vào **cả hai** cột "Vĩ độ đúng" và "Kinh độ đúng" trên trang `Data_2026`; hai cột "hiện có" do HCDC khóa. Chỉ ghi một cột thì bị báo lỗi ở `Loi_dong_bo`. Sáng hôm sau script tạo đề xuất và gửi thư cho chủ trang. CSDL chưa đổi cho tới khi admin mở **Chấm điểm nguy cơ**, bấm **Duyệt tọa độ**, chọn điểm rồi duyệt hoặc từ chối. Xếp mức định vị phải ghi căn cứ. Duyệt xong thì tính lại tiêu chí từ bản đồ. Khi bộ dữ liệu đã khóa thì không nhận tọa độ mới.
 
-**Chấm và khóa (admin, Module 3, khối "Bộ dữ liệu nghiên cứu 2026"):**
+**Chấm và khóa (admin, nút **Chấm điểm nguy cơ**, khối "Bộ dữ liệu nghiên cứu 2026"):**
 1. **Tính tiêu chí từ bản đồ:** HQ01, HQ02, BP01, BP02 (12 tháng trước kỳ xét là năm 2025). Nhập ngưỡng áp lực XR02 khi hội đồng chuyên gia đã xác nhận.
 2. **Chấm thử R và R_NC:** xem tỷ lệ có dữ liệu; tiêu chí bắt buộc dưới 70% tự chuyển sang tùy chọn. Chấm thử không lưu gì.
 3. **Xuất số liệu đối chiếu** cho người tính thứ hai làm lại bằng Excel; lệch quá 0,001 phải giải thích trước khi khóa.
