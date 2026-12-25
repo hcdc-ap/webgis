@@ -140,5 +140,40 @@ begin
     'bo_sung', exists (select 1 from research_locks where dataset_id = p_dataset and id <> l.id and outcome_opened_at is not null), 'diem', kq);
 end $$;
 
+-- ---------- Mức định vị (Bảng 2.6 đề cương, SPEC-018 mục 4.10) ----------
+create or replace function public.research_dinh_vi_xem(p_dataset text)
+returns table (diem_id text, dia_chi text, ten_xa text, lat numeric, lng numeric, muc smallint, can_cu text)
+language plpgsql security definer set search_path = public, pg_temp stable as $$
+begin
+  perform _research_admin();
+  return query select p.diem_id, (select min(w.diachi::text) from research_dataset_samples s join water_reports w on w.sample_code = s.sample_code where s.dataset_id = p.dataset_id and s.diem_id = p.diem_id and w.status = 'approved'),
+    p.ma_xa, p.lat, p.lng, p.muc_dinh_vi, p.can_cu_dinh_vi from research_points p where p.dataset_id = p_dataset order by p.diem_id;
+end $$;
+
+-- Nạp cả tệp trong một giao dịch: một dòng sai thì không ghi gì. Tọa độ trong tệp phải còn trùng CSDL, để mức không gắn nhầm vào vị trí đã đổi.
+create or replace function public.research_dinh_vi_nap(p_dataset text, p_dong jsonb)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare x text; n int;
+begin
+  perform _research_admin();
+  perform _research_mo(p_dataset);
+  if jsonb_typeof(p_dong) is distinct from 'array' or jsonb_array_length(p_dong) not between 1 and 5000 then raise exception 'Tệp phải có từ 1 đến 5.000 dòng đã xếp mức'; end if;
+  create temp table _dv on commit drop as select e->>'diem_id' ma, (e->>'lat')::numeric la, (e->>'lng')::numeric ln, (e->>'muc')::int muc, (e->>'muc_cu')::int muc_cu, btrim(e->>'can_cu') cc from jsonb_array_elements(p_dong) e;
+  select string_agg(ma, ', ') into x from (select ma from _dv group by ma having count(*) > 1 limit 10) t;
+  if x is not null then raise exception 'Mã điểm lặp lại: %', x; end if;
+  select string_agg(coalesce(ma, '(trống)'), ', ') into x from (select ma from _dv where muc is null or muc not between 1 and 3 or coalesce(length(cc), 0) not between 5 and 500 limit 10) t;
+  if x is not null then raise exception 'Mức phải là 1, 2, 3 và căn cứ từ 5 đến 500 ký tự: %', x; end if;
+  select string_agg(coalesce(ma, '(trống)'), ', ') into x from (select ma from _dv left join research_points p on p.dataset_id = p_dataset and p.diem_id = ma where p.diem_id is null or la is null or ln is null or abs(p.lat - la) > 0.000001 or abs(p.lng - ln) > 0.000001 limit 10) t;
+  if x is not null then raise exception 'Không có mã điểm, hoặc tọa độ đã đổi so với tệp (tải tệp mới rồi xếp lại): %', x; end if;
+  select string_agg(ma, ', ') into x from (select ma from _dv join research_points p on p.dataset_id = p_dataset and p.diem_id = ma where p.muc_dinh_vi <> muc and p.muc_dinh_vi is distinct from muc_cu limit 10) t;
+  if x is not null then raise exception 'Người khác đã đổi mức sau khi bạn tải tệp (tải tệp mới): %', x; end if;
+  update research_points p set muc_dinh_vi = d.muc, can_cu_dinh_vi = d.cc, cap_nhat = now() from _dv d
+    where p.dataset_id = p_dataset and p.diem_id = d.ma and (p.muc_dinh_vi, p.can_cu_dinh_vi) is distinct from (d.muc::smallint, d.cc);
+  get diagnostics n = row_count; drop table _dv;
+  return jsonb_build_object('doi', n, 'con_trong', (select count(*) from research_points where dataset_id = p_dataset and muc_dinh_vi is null));
+end $$;
+
+revoke all on function public.research_dinh_vi_xem(text), public.research_dinh_vi_nap(text, jsonb) from public, anon;
+grant execute on function public.research_dinh_vi_xem(text), public.research_dinh_vi_nap(text, jsonb) to authenticated;
 revoke all on function public.research_tinh_tieu_chi(text, numeric, numeric), public.research_lop_xem(text), public.research_lop_duyet(text[], text), public.research_open_outcome(text, uuid) from public, anon;
 grant execute on function public.research_tinh_tieu_chi(text, numeric, numeric), public.research_lop_xem(text), public.research_lop_duyet(text[], text), public.research_open_outcome(text, uuid) to authenticated;

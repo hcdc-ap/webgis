@@ -64,6 +64,10 @@ assert.deepStrictEqual(['KN08', 'HQ01', 'DBP02'].map(S.maHienThi), ['XR08', 'HQ0
   assert.strictEqual(d.phuong_an.filter((x) => x.loai === 'trong_so').length, 12); assert.ok(d.phuong_an.every((x) => x.ly_do || x.r_nc.length === 12));
   assert.ok(m.xr08_250.r_nc[4] < d.goc.diem[4].r_nc && m.xr08_1000.r_nc[1] > d.goc.diem[1].r_nc && m.xr08_1000.r_nc[11] === null, 'ban kinh nho thi it diem gan hon, lon thi nhieu hon, trong van trong');
   assert.ok(m.hq02_500.r_nc[1] > d.goc.diem[1].r_nc && m.hq02_200.r_nc[1] === d.goc.diem[1].r_nc); assert.deepStrictEqual(m.kn.r_nc.slice(0, 2), [1, 0]);
+  { const d = (ma, m, c, la = 10.7) => ({ 'Mã điểm': ma, 'Vĩ độ': la, 'Kinh độ': '106,7', 'Mức định vị': m, 'Căn cứ': c });
+    const r = S.docDinhVi([d('A', 1, 'GPS tại vòi'), d('B', ' mức 2 ', 'Đúng đường và phường'), d('C', null, null), {}, d('D', 4, 'GPS tại vòi'), d('E', 1, null), d('F', null, 'có căn cứ'), d('G', 3, 'Tâm phường', null)]);
+    assert.deepStrictEqual(r.dong, [{ diem_id: 'A', lat: 10.7, lng: 106.7, muc: 1, muc_cu: null, can_cu: 'GPS tại vòi' }, { diem_id: 'B', lat: 10.7, lng: 106.7, muc: 2, muc_cu: null, can_cu: 'Đúng đường và phường' }]); assert.strictEqual(r.trong, 2, 'co ghi chu ma chua xep thi bo qua'); assert.deepStrictEqual(r.loi.map((x) => x.slice(0, 10)), ['dòng 6 (D)', 'dòng 7 (E)', 'dòng 9 (G)']);
+    assert.match(S.docDinhVi([d('A', 1, 'GPS tại vòi'), d('A', null, null)]).loi[0], /lặp lại/); }
   { const X = (a, b) => [{ diem_id: 'a', gan_co_so_nhay_cam: true, mat_do_dan_cu: 0, uoc_luong: [] }, { diem_id: 'b', gan_co_so_nhay_cam: false, mat_do_dan_cu: 9, uoc_luong: [] }], z = Object.fromEntries(S.phuongAnDoNhay(X(), { trong_so: { HQ01: 0.5, HQ02: 0.5 }, tieu_chi: [] }).phuong_an.map((x) => [x.ma, x]));
     assert.ok(Math.abs(z['w_HQ02_0.2'].r_nc[0] - 0.6) < 1e-12 && Math.abs(z['w_HQ02_0.2'].r_nc[1] - 0.4) < 1e-12, 'tang 20% la 0,5 thanh 0,6'); }
   const gh = m['w_HQ01_0.1'].giu_hang; assert.ok(gh.spearman > 0.9 && gh.giu_top20 > 0 && gh.giu_top20 <= 1);

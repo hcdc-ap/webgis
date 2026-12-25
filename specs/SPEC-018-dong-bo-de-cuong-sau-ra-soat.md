@@ -249,6 +249,17 @@ Thay phần `stats_core.py` của mục 4.2: thêm hàm mới, **không sửa** 
 
 **Không làm trong đợt này:** vùng mù lưới 500 m (chưa chọn vùng thử nghiệm); GEE hoặc mô hình hỗn hợp; bộ mở rộng từ 01/7/2025 (xem mục 9, dòng 16).
 
+### 4.10 Xếp mức định vị bằng tệp Excel (bổ sung 25/12/2026, **đã duyệt**)
+
+**Vấn đề:** `research_toado_duyet` chỉ ghi mức khi đổi tọa độ, nên điểm giữ nguyên tọa độ không xếp được mức và bộ dữ liệu không khóa được.
+
+- Admin tải tệp Excel (mã điểm, địa chỉ, tọa độ, mức, căn cứ, liên kết bản đồ), nhóm điền mức 1, 2, 3 theo Bảng 2.6 và căn cứ, rồi nạp lại. Ô mức để trống nghĩa là chưa xếp. Hệ thống không tự gán mức.
+- `research_dinh_vi_xem(p_dataset)`: chỉ admin, trả địa chỉ, không trả kết quả xét nghiệm.
+- `research_dinh_vi_nap(p_dataset, p_dong)`: chỉ admin, từ chối khi đang khóa. Một dòng sai thì cả tệp không được ghi: mã lạ, mã lặp, mức ngoài 1–3, căn cứ dưới 5 ký tự, tọa độ khác CSDL quá 0,000001 độ, hoặc mức đã bị người khác đổi sau lúc tải tệp. Chỉ cập nhật dòng có thay đổi.
+- `ScoringCore.docDinhVi` đọc và kiểm tệp trước khi gửi. Giao diện hiện tỷ lệ Mức 1 và 2 so với mục tiêu 90%.
+- Mỗi điểm chỉ giữ mức và căn cứ hiện hành, không có nhật ký các lần nạp.
+- Review chéo: Codex 3, đã sửa cả ba; agy 1 góp ý chặn ký tự công thức ở cột Căn cứ, bỏ vì ô .xlsx lưu dạng chữ và chỉ admin nạp.
+
 ## 5. Thuật toán và quy tắc nghiệp vụ
 
 ### 5.1 Quyết định tiêu chí (sau vòng 2)
@@ -383,7 +394,7 @@ Mỗi lỗi sửa kèm test fail khi gỡ bản sửa.
 **Mục 4.7 (25/12/2026):** bảng `research_toado_de_xuat`, ba hàm `research_toado_nhan`, `research_toado_cho`, `research_toado_duyet`, nút **Duyệt tọa độ**, script gửi tọa độ sau mỗi lần đồng bộ. Khác thiết kế:
 - Thêm `research_toado_cho` để giao diện lấy địa chỉ mà không đọc `water_reports`.
 - Thêm cột `can_tinh_lai`: điểm mới nạp hoặc vừa đổi tọa độ thì không chấm, không khóa được cho tới khi tính lại tiêu chí từ bản đồ.
-- Chưa có cách xếp `muc_dinh_vi` cho điểm không đổi tọa độ; cần quyết cùng căn cứ của nhóm.
+- Xếp `muc_dinh_vi` cho điểm không đổi tọa độ: đã bổ sung ở mục 4.10.
 - Tọa độ nhóm đã sửa trước khi nạp được ghi thẳng một đợt (có sao lưu), nên lần nạp đầu không tạo đề xuất.
 
 Diễn tập trên 462 điểm thật (`ROLLBACK`): nhận 0,3 giây, duyệt cả 462 điểm 0,2 giây; cột khác của `water_reports` không đổi.
@@ -397,7 +408,7 @@ Review chéo mục 4.7: Codex 5, agy 2; sửa 4 (khóa dòng mẫu trước khi 
 
 **Khác thiết kế:**
 - Mở kết cục đòi mọi điểm đã xếp mức định vị và nhận mã bản khóa mà người dùng vừa xác nhận. Điểm Mức 3 bị loại khi phân tích nhưng vẫn góp vào giá trị nhỏ nhất, lớn nhất và ngưỡng Jenks đã khóa.
-- **Còn mở:** giao diện chỉ xếp mức định vị khi duyệt tọa độ mới; điểm giữ nguyên tọa độ chưa xếp được nên chưa khóa được.
+- Xếp mức định vị cho điểm giữ nguyên tọa độ: mục 4.10.
 - Hàm trả thêm `khong_dat_nhom_a`: kết cục chỉ từ mẫu đủ nhóm A.
 - Còn vùng chờ rà thì XR08 trống, không chỉ khi thiếu lớp khu công nghiệp.
 - Hồi quy và phân tích phụ dùng tiêu chí của R_NC (KN, HQ).

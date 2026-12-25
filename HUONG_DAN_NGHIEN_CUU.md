@@ -248,12 +248,12 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 2. **Tính tiêu chí từ bản đồ:** HQ01, HQ02, XR08, BP01, BP02 (12 tháng trước kỳ xét là năm 2025). Nhập ngưỡng áp lực XR02 và bán kính XR08 đã được hội đồng chuyên gia chốt. XR08 chưa xét xâm nhập mặn khi chưa có dữ liệu.
 3. **Chấm thử R và R_NC:** xem tỷ lệ có dữ liệu; tiêu chí bắt buộc dưới 70% tự chuyển sang tùy chọn. Chấm thử không lưu gì.
 4. **Xuất số liệu đối chiếu** cho người tính thứ hai làm lại bằng Excel; lệch quá 0,001 phải giải thích trước khi khóa.
-5. **Khóa tiêu chí và trọng số:** mọi điểm phải được xếp mức định vị trước (Bảng 2.6 đề cương). Ghi người tham dự, hệ thống lưu mã băm. Sau đó không sửa được phiếu, tiêu chí, trọng số, thuộc tính. Hủy khóa phải ghi lý do và bản khóa cũ vẫn được giữ.
+5. **Khóa tiêu chí và trọng số:** mọi điểm phải được xếp mức định vị trước: bấm **Mức định vị**, tải tệp Excel, điền mức và căn cứ theo Bảng 2.6 đề cương, rồi nạp lại. Chưa có căn cứ thì để trống. Ghi người tham dự, hệ thống lưu mã băm. Sau đó không sửa được phiếu, tiêu chí, trọng số, thuộc tính. Hủy khóa phải ghi lý do và bản khóa cũ vẫn được giữ.
 6. **Mở kết quả và kiểm chứng:** chỉ chạy được khi đang khóa. Lần đầu phải gõ xác nhận; thời điểm mở được ghi vĩnh viễn. Nếu sau đó hủy khóa và khóa lại, mọi kết quả mới mang nhãn "phân tích bổ sung".
 
 **Đọc kết quả kiểm chứng:** phân tích chính là AUC của R_NC trên mẫu định kỳ. Dưới 10 điểm không đạt thì không kết luận; từ 10 điểm thì kết luận ở mức thăm dò. Định vị Mức 3 và mẫu chưa có kết luận đạt/không đạt bị loại, không tính là đạt. Mỗi điểm chỉ có một mẫu nên phân tích "chỉ mẫu đầu tiên" trùng với phân tích chính. Nút xuất cuối trang cho người thứ hai đủ số liệu để tính lại.
 
-**Chưa có:** bản đồ xâm nhập mặn cho XR08; XR09 (thiếu ngưỡng và định nghĩa mùa); cách xếp mức định vị cho điểm không đổi tọa độ; vùng mù lưới 500 m.
+**Chưa có:** bản đồ xâm nhập mặn cho XR08; XR09 (thiếu ngưỡng và định nghĩa mùa); vùng mù lưới 500 m.
 
 ### 3.1. BƯỚC 1: GỘP MẪU → ĐIỂM
 1. Bấm **BƯỚC 1: GỘP MẪU → ĐIỂM**.

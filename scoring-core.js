@@ -469,7 +469,22 @@
     return { spearman: spearman(x, y), giu_top20: tx.filter(function (z, i) { return z && ty[i]; }).length / tx.filter(Boolean).length };
   }
 
+  // Đọc tệp xếp mức định vị (Bảng 2.6). Ô mức trống là chưa xếp, bỏ qua; không tự gán.
+  function docDinhVi(rows) {
+    var dong = [], loi = [], trong = 0, thay = {}, chu = function (v) { return v === null || v === undefined ? '' : String(v).normalize('NFC').trim(); }, so = function (v) { v = chu(v).replace(',', '.'); return v === '' ? NaN : Number(v); };
+    rows.forEach(function (r, i) {
+      var ma = chu(r['Mã điểm']), m = chu(r['Mức định vị']), cc = chu(r['Căn cứ']), k = /^(?:mức\s*)?([123])$/i.exec(m), la = so(r['Vĩ độ']), ln = so(r['Kinh độ']);
+      if (!ma && !m && !cc) return;
+      var lap = ma && thay[ma]; thay[ma] = true;
+      if (ma && !m && !lap) { trong++; return; }
+      var l = !ma ? 'thiếu mã điểm' : lap ? 'mã điểm lặp lại' : !k ? 'mức phải là 1, 2 hoặc 3' : cc.length < 5 || cc.length > 500 ? 'căn cứ phải từ 5 đến 500 ký tự' : !(isFinite(la) && isFinite(ln)) ? 'thiếu tọa độ' : '';
+      if (l) loi.push('dòng ' + (i + 2) + ' (' + (ma || 'trống') + '): ' + l); else dong.push({ diem_id: ma, lat: la, lng: ln, muc: Number(k[1]), muc_cu: Number(chu(r['Mức lúc tải tệp'])) || null, can_cu: cc });
+    });
+    return { dong: dong, loi: loi, trong: trong };
+  }
+
   return {
+    docDinhVi: docDinhVi,
     khongXetMan: khongXetMan, chuanBiDiem: chuanBiDiem, phuongAnDoNhay: phuongAnDoNhay,
     maHienThi: maHienThi, boUocLuong: boUocLuong, jenksBreaks: jenksBreaks, tertileBreaks: tertileBreaks, nhom3: nhom3, spearman: spearman,
     capChongLan: capChongLan, chamBoDuLieu: chamBoDuLieu,

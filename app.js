@@ -3886,7 +3886,7 @@ async function executeImport() {
             } else {
               if (!ncCham) throw new Error('cần chấm thử và xem kết quả trước khi khóa');
               const { kq, points, capNhat } = ncCham, chuaMuc = points.filter((p) => !p.muc_dinh_vi).length;
-              if (chuaMuc) throw new Error(`còn ${chuaMuc} điểm chưa xếp mức định vị (Bảng 2.6 của đề cương)`);
+              if (chuaMuc) throw new Error(`còn ${chuaMuc} điểm chưa xếp mức định vị: bấm nút Mức định vị để xếp theo Bảng 2.6 của đề cương`);
               if (kq.chong_lan.length) throw new Error('còn tiêu chí chồng lấn chưa xử lý');
               if (!kq.jenks_r_nc) throw new Error('chưa phân được 3 nhóm R_NC');
               const h = await Swal.fire({ icon: 'warning', title: 'Khóa tiêu chí và trọng số?', input: 'text', inputLabel: `Sau khi khóa không sửa được phiếu, tiêu chí, trọng số và thuộc tính. ${kq.n_r}/${kq.n} điểm có R. Ghi tên những người tham dự:`, showCancelButton: true, confirmButtonText: 'Khóa', cancelButtonText: 'Để sau',
@@ -3923,6 +3923,44 @@ async function executeImport() {
             const n = await ncRpc('research_lop_duyet', { p_ids: ids, p_trang_thai: tt });
             ncCham = null; showToast('success', `Đã cập nhật ${n} vùng. Cần tính lại tiêu chí từ bản đồ.`);
             await ncBangLop();
+          });
+        }
+
+        // Mức định vị (Bảng 2.6 đề cương, mục 4.10): tải tệp, nhóm điền mức và căn cứ, nạp lại. Hệ thống không tự gán mức.
+        async function ncBangDinhVi() {
+          const ds = await ncRpc('research_dinh_vi_xem', { p_dataset: NC_BO }), dem = (m) => ds.filter((d) => d.muc === m).length, n12 = dem(1) + dem(2);
+          ncHien(`<p>${ds.length} điểm: Mức 1 <b>${dem(1)}</b>, Mức 2 <b>${dem(2)}</b>, Mức 3 <b>${dem(3)}</b>, chưa xếp <b>${dem(null)}</b>. Đạt Mức 1 hoặc 2: ${ds.length ? ncPt(n12 / ds.length) : 'chưa có điểm'} (mục tiêu từ 90%).</p>
+            <ul><li>Mức 1: GPS tại vòi hoặc khớp chính xác địa chỉ.</li><li>Mức 2: đúng đoạn đường và đúng phường, sai số không quá 200 m.</li><li>Mức 3: tâm đơn vị hành chính, ngoài ranh giới hoặc sai số lớn; bị loại khỏi kiểm chứng.</li></ul>
+            <p>Tải tệp, điền hai cột "Mức định vị" và "Căn cứ", rồi nạp lại. Để trống mức nếu chưa có căn cứ. Không sửa mã điểm, tọa độ và cột "Mức lúc tải tệp". Phải xếp đủ mới khóa được.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn-secondary" style="margin:0" onclick="ncTaiDinhVi()"><i class="fa-solid fa-file-excel"></i> Tải tệp Excel</button>
+            <label>Tệp đã điền: <input type="file" id="nc-dv-tep" accept=".xlsx"></label><button class="btn-execute" onclick="ncNapDinhVi()">Nạp mức định vị</button></div>`);
+        }
+        function ncDinhVi() { return ncChay('Không đọc được mức định vị', ncBangDinhVi); }
+        function ncTaiDinhVi() {
+          return ncChay('Không tải được tệp', async () => {
+            const [ds] = await Promise.all([ncRpc('research_dinh_vi_xem', { p_dataset: NC_BO }), loadLib('xlsx')]);
+            const ws = XLSX.utils.json_to_sheet(ds.map((d) => ({ 'Mã điểm': d.diem_id, 'Địa chỉ': PlannerCore.csvSafe(d.dia_chi || ''), 'Vĩ độ': Number(d.lat), 'Kinh độ': Number(d.lng), 'Mức định vị': d.muc, 'Căn cứ': d.can_cu, 'Mức lúc tải tệp': d.muc, 'Mở bản đồ': `https://www.google.com/maps?q=${d.lat},${d.lng}` })));
+            ws['!cols'] = [12, 55, 14, 14, 12, 50, 14, 50].map((wch) => ({ wch }));
+            const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Muc_dinh_vi');
+            XLSX.writeFile(wb, 'muc_dinh_vi_2026_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+          });
+        }
+        function ncNapDinhVi() {
+          return ncChay('Không nạp được', async () => {
+            const f = document.getElementById('nc-dv-tep').files[0];
+            if (!f) throw new Error('chưa chọn tệp');
+            await loadLib('xlsx');
+            const wb = XLSX.read(await f.arrayBuffer()), ws = wb.Sheets.Muc_dinh_vi;
+            if (!ws) throw new Error('tệp không có trang Muc_dinh_vi');
+            const { dong, loi, trong } = ScoringCore.docDinhVi(XLSX.utils.sheet_to_json(ws, { defval: null, blankrows: true }));
+            if (loi.length) throw new Error(`${loi.length} dòng sai, chưa ghi gì: ${loi.slice(0, 5).join('; ')}`);
+            if (!dong.length) throw new Error('chưa có điểm nào được xếp mức');
+            const dem = (m) => dong.filter((d) => d.muc === m).length;
+            const h = await Swal.fire({ icon: 'question', title: `Ghi mức cho ${dong.length} điểm?`, text: `Mức 1: ${dem(1)}, Mức 2: ${dem(2)}, Mức 3: ${dem(3)}. ${trong} dòng để trống được bỏ qua.`, showCancelButton: true, confirmButtonText: 'Ghi', cancelButtonText: 'Hủy' });
+            if (!h.isConfirmed) return;
+            const r = await ncRpc('research_dinh_vi_nap', { p_dataset: NC_BO, p_dong: dong });
+            ncCham = null; showToast('success', `Đã đổi ${r.doi} điểm, còn ${r.con_trong} điểm chưa xếp mức.`);
+            await ncBangDinhVi();
           });
         }
 

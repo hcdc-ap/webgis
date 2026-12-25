@@ -176,7 +176,7 @@ do $$ begin assert pg_temp.loi($q$insert into research_lop_nguon (id, loai, ngay
 set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', true);
 do $$ begin assert pg_temp.loi('select * from research_lop_nguon', 'permission denied') and pg_temp.loi($q$select research_lop_duyet('{way/1}', 'dung')$q$, 'permission denied') and pg_temp.loi($q$select * from research_lop_xem('tt')$q$, 'permission denied') and pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'permission denied'), 'anon dot 3'; end $$;
 reset role; select set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', us)::text, true) from _u; set local role authenticated;
-do $$ begin assert (select count(*) from research_lop_nguon) = 0 and pg_temp.loi($q$select research_lop_duyet('{way/1}', 'dung')$q$, 'Chỉ admin') and pg_temp.loi($q$select * from research_lop_xem('tt')$q$, 'Chỉ admin') and pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'Chỉ admin'), 'nguoi thuong dot 3'; end $$;
+do $$ begin assert (select count(*) from research_lop_nguon) = 0 and pg_temp.loi($q$select research_lop_duyet('{way/1}', 'dung')$q$, 'Chỉ admin') and pg_temp.loi($q$select * from research_lop_xem('tt')$q$, 'Chỉ admin') and pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'Chỉ admin') and pg_temp.loi($q$select * from research_dinh_vi_xem('tt')$q$, 'Chỉ admin') and pg_temp.loi($q$select research_dinh_vi_nap('tt', '[]')$q$, 'Chỉ admin'), 'nguoi thuong dot 3'; end $$;
 reset role; select set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', ad, 'email', 'admin@test')::text, true) from _u; set local role authenticated;
 do $$ declare x jsonb; begin
   assert pg_temp.loi($q$update research_lop_nguon set trang_thai = 'dung'$q$, 'permission denied') and pg_temp.loi($q$select research_lop_duyet('{}', 'dung')$q$, 'Chưa chọn') and pg_temp.loi($q$select research_lop_duyet('{way/1}', 'x')$q$, 'không hợp lệ'), 'dau vao duyet lop';
@@ -194,6 +194,23 @@ do $$ declare x jsonb; begin
   perform research_lop_duyet('{way/1}', 'dung'); perform research_tinh_tieu_chi('tt', null, 500);
 end $$;
 
+-- ===== mức định vị =====
+reset role; update research_points set muc_dinh_vi = null, can_cu_dinh_vi = null where dataset_id = 'tt';
+create function pg_temp.dv(m int default 2, c text default 'Đúng đường và phường', lech numeric default 0) returns jsonb language sql as $f$ select jsonb_agg(jsonb_build_object('diem_id', diem_id, 'lat', lat + lech, 'lng', lng, 'muc', m, 'can_cu', c)) from research_points where dataset_id = 'tt' and diem_id <= 'T02' $f$;
+set local role authenticated;
+do $$ declare r jsonb; t0 timestamptz; begin
+  assert pg_temp.loi($q$select research_dinh_vi_nap('tt', pg_temp.dv(4))$q$, 'Mức phải là'), 'muc 4'; assert pg_temp.loi($q$select research_dinh_vi_nap('tt', pg_temp.dv(1, ' x '))$q$, 'căn cứ'), 'thieu can cu';
+  assert pg_temp.loi($q$select research_dinh_vi_nap('tt', pg_temp.dv(1, 'GPS tại vòi', 0.0001))$q$, 'tọa độ đã đổi'), 'tep cu'; assert pg_temp.loi($q$select research_dinh_vi_nap('tt', pg_temp.dv() || pg_temp.dv())$q$, 'lặp lại'), 'lap';
+  assert pg_temp.loi($q$select research_dinh_vi_nap('tt', '[]')$q$, 'từ 1 đến'), 'rong'; assert pg_temp.loi($q$select research_dinh_vi_nap('tt', pg_temp.dv() || '[{"diem_id":"LA","lat":1,"lng":1,"muc":1,"can_cu":"GPS tai voi"}]')$q$, 'LA'), 'ma la';
+  assert (select count(muc_dinh_vi) = 0 from research_points where dataset_id = 'tt'), 'loi ma van ghi';
+  r := research_dinh_vi_nap('tt', pg_temp.dv()); assert (r->>'doi')::int = 2 and (r->>'con_trong')::int = (select count(*) - 2 from research_points where dataset_id = 'tt'), 'nap dung'; assert (select count(*) = 2 from research_dinh_vi_xem('tt') where muc = 2), 'xem';
+  assert (research_dinh_vi_nap('tt', pg_temp.dv())->>'doi')::int = 0, 'nap lai khong doi gi';
+  assert pg_temp.loi($q$select research_dinh_vi_nap('tt', pg_temp.dv(3))$q$, 'Người khác đã đổi'), 'tep cu ghi de muc moi';
+  assert (research_dinh_vi_nap('tt', (select jsonb_agg(e || '{"muc_cu":2}') from jsonb_array_elements(pg_temp.dv(3)) e))->>'doi')::int = 2, 'doi muc bang tep moi';
+end $$;
+reset role; update research_points set muc_dinh_vi = null, can_cu_dinh_vi = null where dataset_id = 'tt';
+do $$ begin assert not has_function_privilege('anon', 'research_dinh_vi_xem(text)', 'execute') and not has_function_privilege('anon', 'research_dinh_vi_nap(text, jsonb)', 'execute'), 'anon'; end $$;
+
 -- ===== đợt 3: mở kết cục (kết cục GIẢ, mẫu giả tạo trong giao dịch) =====
 reset role; delete from research_dataset_samples where dataset_id = 'tt';
 insert into water_reports (sample_code, status, sampling_date, hl_vs, lat, lng, ph, ecoli) select 'TT-' || k, 'approved', ('2026-03-01'::date + k), h, 10.7, 106.7, 7, case when k = 1 then null else 0 end
@@ -207,6 +224,7 @@ do $$ begin
   assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'Chưa khóa'), 'mo khi chua khoa'; assert pg_temp.loi($q$select research_open_outcome('khong-co', null)$q$, 'Chưa khóa'), 'bo la';
   perform research_lock('tt', pg_temp.pl(), d, 'Nguoi A', t) from _d;
   assert pg_temp.loi($q$select research_open_outcome('tt', gen_random_uuid())$q$, 'đã thay đổi'), 'mo ban khoa khac'; assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'chưa xếp mức'), 'chua xep muc dinh vi';
+  assert pg_temp.loi($q$select research_dinh_vi_nap('tt', pg_temp.dv())$q$, 'đang khóa'), 'dang khoa van xep muc';
   reset role; update research_points set muc_dinh_vi = 1 where dataset_id = 'tt'; set local role authenticated;
   assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'không khớp đúng một'), 'thieu ket qua xet nghiem';
   assert (select outcome_opened_at is null from research_locks where dataset_id = 'tt' and huy_luc is null), 'mo loi ma da ghi moc';
