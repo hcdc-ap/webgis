@@ -3724,6 +3724,7 @@ async function executeImport() {
           document.getElementById('scoring-progress').innerHTML = '';
           document.getElementById('scoring-summary-bar').innerHTML = '';
           document.getElementById('scoring-table').innerHTML = '';
+          ncHienKhoa();
         }
 
         function closeScoringModal() {
@@ -3734,6 +3735,164 @@ async function executeImport() {
         function setScoringProgress(html) {
           const el = document.getElementById('scoring-progress');
           if (el) el.innerHTML = html;
+        }
+
+        // ----------------------------------------------------------------
+        // SPEC-018 đợt 2: bộ dữ liệu nghiên cứu 2026. Mọi công thức ở ScoringCore.chamBoDuLieu; ở đây chỉ đọc, hiện, gọi RPC.
+        // Không truy vấn water_reports hay hl_vs trong khối này.
+        // ----------------------------------------------------------------
+        const NC_BO = 'nk2026';
+        let ncCham = null; // kết quả chấm thử gần nhất, kèm mốc dữ liệu
+
+        const ncHien = (html) => { document.getElementById('nc-ket-qua').innerHTML = html; };
+        const ncSo = (v, k = 3) => (v === null || v === undefined ? 'thiếu' : Number(v).toFixed(k).replace('.', ','));
+        const ncPt = (v) => (100 * v).toFixed(1).replace('.', ',') + '%';
+        async function ncRpc(ham, ts) {
+          const { data, error } = await supabaseClient.rpc(ham, ts);
+          if (error) throw error;
+          return data;
+        }
+        async function ncChay(ten, viec) {
+          const nut = document.querySelectorAll('#nc-nut button');
+          nut.forEach((b) => { b.disabled = true; });
+          try { return await viec(); } catch (err) {
+            console.error('❌ ' + ten + ':', err);
+            showToast('error', ten + ': ' + (err.message || err));
+          } finally { nut.forEach((b) => { b.disabled = false; }); }
+        }
+        async function ncKhoaHienTai() {
+          const { data, error } = await supabaseClient.from('research_locks').select('id, sha256, nguoi_lap, nguoi_tham_du, locked_at').eq('dataset_id', NC_BO).is('huy_luc', null).maybeSingle();
+          if (error) throw error;
+          return data;
+        }
+        function ncHienKhoa() {
+          return ncChay('Không đọc được trạng thái khóa', async () => {
+            const k = await ncKhoaHienTai();
+            document.getElementById('nc-khoa').innerHTML = k ? '<i class="fa-solid fa-lock-open"></i> Hủy khóa' : '<i class="fa-solid fa-lock"></i> Khóa tiêu chí và trọng số';
+            ncHien(k ? `<b>Đang khóa</b> từ ${new Date(k.locked_at).toLocaleString('vi-VN')}, người lập ${escapeHtml(k.nguoi_lap)}; tham dự: ${escapeHtml(k.nguoi_tham_du)}.<br>Mã băm SHA-256: <code style="word-break:break-all">${escapeHtml(k.sha256)}</code>` : 'Chưa khóa.');
+          });
+        }
+
+        function ncTinhTieuChi() {
+          return ncChay('Không tính được tiêu chí', async () => {
+            const { data: d, error } = await supabaseClient.from('research_datasets').select('nguong_ap_luc_m').eq('id', NC_BO).maybeSingle();
+            if (error) throw error;
+            if (!d) throw new Error('chưa nạp bộ dữ liệu 2026');
+            const h = await Swal.fire({
+              title: 'Tính tiêu chí từ bản đồ', input: 'text', inputValue: d.nguong_ap_luc_m === null ? '' : String(d.nguong_ap_luc_m).replace('.', ','),
+              inputLabel: 'Ngưỡng áp lực thấp XR02 (m cột nước) do hội đồng chuyên gia xác nhận. Để trống nếu chưa có.',
+              showCancelButton: true, confirmButtonText: 'Tính', cancelButtonText: 'Hủy',
+              inputValidator: (v) => (v.trim() && !(Number(v.replace(',', '.')) > 0) ? 'Nhập số lớn hơn 0 hoặc để trống' : undefined),
+            });
+            if (!h.isConfirmed) return;
+            const v = h.value.trim(), k = await ncRpc('research_tinh_tieu_chi', { p_dataset: NC_BO, p_nguong_ap_luc_m: v ? Number(v.replace(',', '.')) : null });
+            ncCham = null;
+            ncHien(`Đã tính HQ01, HQ02, BP01, BP02 cho <b>${k.n}</b> điểm, dựa trên ${k.vi_tri_12_thang_truoc} vị trí ngoại kiểm trong 12 tháng trước kỳ xét.
+              Vùng mù: ${k.BP01} điểm. Gần trường học, bệnh viện, phòng khám: ${k.HQ02} điểm. Cách ranh giới phường dưới 200 m: ${k.giap_ranh} điểm.
+              ${k.ngoai_ranh_gioi ? `<br><b>${k.ngoai_ranh_gioi} điểm nằm ngoài ranh giới hành chính</b>, cần kiểm tra tọa độ.` : ''}
+              <br>Chưa tính: XR08 (thiếu lớp khu công nghiệp và xâm nhập mặn), XR09 (chờ ngưỡng từ Delphi).`);
+          });
+        }
+
+        // SPEC-018 mục 4.7: gợi ý mức theo câu trả lời của đơn vị, admin quyết định
+        const ncGoiYMuc = (x) => (/^Đúng – (đã đo GPS|khớp chính xác)/.test(x || '') ? 'Mức 1' : /^Gần đúng/.test(x || '') ? 'Mức 2' : 'chưa đủ căn cứ');
+        async function ncBangToaDo() {
+          const ds = await ncRpc('research_toado_cho', { p_dataset: NC_BO });
+          ncHien(!ds.length ? 'Không có đề xuất tọa độ nào đang chờ duyệt.' : `<p><b>${ds.length}</b> đề xuất chờ duyệt, lệch nhiều xếp trước. Duyệt sẽ đổi tọa độ thật của điểm và mẫu; sau đó phải tính lại tiêu chí từ bản đồ.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
+              <label>Mức định vị<br><select id="nc-td-muc"><option value="">Chưa xếp</option><option value="1">Mức 1: GPS tại vòi hoặc khớp chính xác địa chỉ</option><option value="2">Mức 2: đúng đoạn đường, đúng phường, sai số tối đa 200 m</option><option value="3">Mức 3: còn lại</option></select></label>
+              <label style="flex:1;min-width:220px">Căn cứ xếp mức, hoặc lý do từ chối<br><input id="nc-td-ghi-chu" type="text" maxlength="300" style="width:100%"></label>
+              <button class="btn-execute" onclick="ncXuLyToaDo(true)">Duyệt điểm đã chọn</button><button class="btn-secondary" style="margin:0" onclick="ncXuLyToaDo(false)">Từ chối điểm đã chọn</button></div>
+            <div class="table-responsive"><table class="table table-bordered"><thead><tr><th><input type="checkbox" aria-label="Chọn tất cả" onchange="document.querySelectorAll('.nc-td').forEach((o) => { o.checked = this.checked; })"></th><th>Mã điểm</th><th>Địa chỉ</th><th>Phường/xã cũ</th><th>Phường/xã mới</th><th>Lệch (m)</th><th>Tọa độ mới</th><th>Đơn vị xác nhận</th><th>Gợi ý mức</th></tr></thead><tbody>
+            ${ds.map((d) => `<tr><td><input type="checkbox" class="nc-td" value="${Number(d.id)}" aria-label="Chọn ${escapeHtml(d.diem_id)}"></td><td>${escapeHtml(d.diem_id)}</td><td>${escapeHtml(d.dia_chi || '')}</td><td>${escapeHtml(d.xa_cu || 'ngoài ranh giới')}</td><td>${d.xa_cu === d.xa_moi ? escapeHtml(d.xa_moi) : `<b>${escapeHtml(d.xa_moi)}</b>`}</td>
+              <td>${Number(d.lech_m) > 1000 ? `<b>${ncSo(d.lech_m, 0)} (trên 1 km)</b>` : ncSo(d.lech_m, 0)}</td><td>${Number(d.lat)}, ${Number(d.lng)}</td><td>${escapeHtml(d.xac_nhan || 'chưa trả lời')}</td><td>${ncGoiYMuc(d.xac_nhan)}</td></tr>`).join('')}</tbody></table></div>`);
+        }
+        function ncToaDo() { return ncChay('Không đọc được đề xuất tọa độ', ncBangToaDo); }
+        function ncXuLyToaDo(duyet) {
+          return ncChay(duyet ? 'Không duyệt được' : 'Không từ chối được', async () => {
+            const ids = [...document.querySelectorAll('.nc-td')].filter((o) => o.checked).map((o) => Number(o.value));
+            const muc = document.getElementById('nc-td-muc').value, ghiChu = document.getElementById('nc-td-ghi-chu').value.trim();
+            if (!ids.length) throw new Error('chưa chọn điểm nào');
+            if (!ghiChu && (!duyet || muc)) throw new Error(duyet ? 'xếp mức định vị thì phải ghi căn cứ' : 'phải ghi lý do từ chối');
+            const h = await Swal.fire({ title: duyet ? `Đổi tọa độ thật của ${ids.length} điểm?` : `Từ chối ${ids.length} đề xuất?`, text: duyet ? 'Tọa độ cũ được lưu trong nhật ký.' : 'Đề xuất không hiện lại nếu số trên trang tính không đổi.', showCancelButton: true, confirmButtonText: duyet ? 'Duyệt' : 'Từ chối', cancelButtonText: 'Hủy' });
+            if (!h.isConfirmed) return;
+            const k = await ncRpc('research_toado_duyet', { p_dataset: NC_BO, p_ids: ids, p_duyet: duyet, p_ghi_chu: ghiChu, p_muc: duyet && muc ? Number(muc) : null });
+            ncCham = null;
+            showToast('success', duyet ? `Đã đổi tọa độ ${k.n} điểm (${k.mau} mẫu). Cần tính lại tiêu chí từ bản đồ.` : `Đã từ chối ${k.n} đề xuất.`);
+            await ncBangToaDo();
+          });
+        }
+
+        async function ncTaiVaCham() {
+          const [points, { data: w, error: e1 }, { data: tc, error: e2 }] = await Promise.all([
+            fetchAllRows('research_points', '*', (q) => q.eq('dataset_id', NC_BO).order('diem_id')),
+            supabaseClient.from('criteria_weights').select('ma_tieu_chi, w_toan_cuc').order('ma_tieu_chi'),
+            supabaseClient.from('delphi_criteria').select('ma_tieu_chi, bat_buoc, trang_thai'),
+          ]);
+          if (e1 || e2) throw e1 || e2;
+          if (!points.length) throw new Error('chưa nạp bộ dữ liệu 2026');
+          if (points.some((p) => p.can_tinh_lai)) throw new Error('có điểm mới hoặc vừa đổi tọa độ. Bấm "Tính tiêu chí từ bản đồ" trước.');
+          const giu = tc.filter((t) => t.trang_thai === 'giu_lai').map((t) => t.ma_tieu_chi).sort();
+          if (!w.length || giu.join() !== w.map((x) => x.ma_tieu_chi).join()) throw new Error('bộ trọng số chưa khớp các tiêu chí được giữ sau Delphi. Cần chốt Delphi và lưu trọng số AHP trước.');
+          const kq = ScoringCore.chamBoDuLieu(points, w, tc.filter((t) => t.bat_buoc).map((t) => t.ma_tieu_chi));
+          return { kq, points, capNhat: points.map((p) => p.cap_nhat).sort().pop() };
+        }
+
+        function ncChamThu() {
+          return ncChay('Không chấm được', async () => {
+            ncCham = await ncTaiVaCham();
+            const k = ncCham.kq, ten = ScoringCore.maHienThi, dem = (g) => k.diem.filter((d) => d.nhom_nc === g).length;
+            const top = k.diem.filter((d) => d.xep_hang).sort((a, b) => a.xep_hang - b.xep_hang).slice(0, 30);
+            ncHien(`<p><b>${k.n_r}/${k.n}</b> điểm đủ điều kiện xếp hạng (${ncPt(k.ty_le_du_dieu_kien)}); <b>${k.n_r_nc}</b> điểm có R_NC.
+              ${k.ty_le_du_dieu_kien < 0.7 ? '<br><b>Dưới 70%:</b> theo đề cương, phải báo cáo là kết quả về tính khả thi và thực hiện phương án dự phòng.' : ''}</p>
+              <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>Tiêu chí</th><th>Trọng số</th><th>Điểm có dữ liệu</th><th>Tỷ lệ</th><th>Dự kiến</th><th>Sau rà soát</th></tr></thead><tbody>
+              ${k.tieu_chi.map((t) => `<tr><td>${escapeHtml(ten(t.ma))}</td><td>${ncSo(k.trong_so[t.ma])}</td><td>${t.n}</td><td>${ncPt(t.ty_le)}</td><td>${t.du_kien}</td><td>${t.chot === t.du_kien ? t.chot : `<b>${t.chot}</b> (dưới 70%)`}</td></tr>`).join('')}</tbody></table></div>
+              <p>${k.jenks_r_nc ? `Ngưỡng Jenks của R_NC: ${k.jenks_r_nc.map((x) => ncSo(x)).join(' và ')}. Thấp ${dem('Thấp')}, trung bình ${dem('Trung bình')}, cao ${dem('Cao')} điểm; trùng cách chia tertile ${ncPt(k.khop_tertile)}.` : 'Không phân nhóm được: R_NC có dưới 3 giá trị khác nhau.'}
+              ${k.chong_lan.length ? `<br><b>Tiêu chí chồng lấn (Spearman từ 0,8):</b> ${k.chong_lan.map((c) => `${ten(c.a)} và ${ten(c.b)} (${ncSo(c.rho, 2)})`).join('; ')}. Cần bỏ một tiêu chí theo quy tắc của đề cương rồi làm lại AHP trước khi khóa.` : ''}</p>
+              ${top.length ? `<div class="table-responsive"><table class="table table-bordered"><caption>30 điểm có R cao nhất</caption><thead><tr><th>Hạng</th><th>Mã điểm</th><th>R</th><th>Độ phủ</th><th>R_NC</th><th>Nhóm R_NC</th></tr></thead><tbody>
+              ${top.map((d) => `<tr><td>${d.xep_hang}</td><td>${escapeHtml(d.diem_id)}</td><td>${ncSo(d.r)}</td><td>${ncPt(d.do_phu_r)}</td><td>${ncSo(d.r_nc)}</td><td>${d.nhom_nc || 'chưa đủ dữ liệu'}</td></tr>`).join('')}</tbody></table></div>` : ''}`);
+          });
+        }
+
+        function ncXuatCsv() {
+          return ncChay('Không xuất được', async () => {
+            const { kq, points } = await ncTaiVaCham(), codes = kq.tieu_chi.map((t) => t.ma), f = (v) => (v === null || v === undefined ? 'NA' : typeof v === 'number' ? v.toFixed(6) : v);
+            const dong = kq.diem.map((d, i) => {
+              const p = ScoringCore.boUocLuong(points[i]), tho = codes.map((c) => ScoringCore.getFeatureValue(p, ScoringCore.CRITERIA_MAP[c]));
+              const chuan = codes.map((c) => ScoringCore.normalizeValue(c, ScoringCore.getRawValue(p, ScoringCore.CRITERIA_MAP[c]), kq.chuan_hoa));
+              return [d.diem_id, ...tho.map(f), ...chuan.map(f), f(d.do_phu_r), f(d.r), d.xep_hang || 'NA', f(d.do_phu_nc), f(d.r_nc), d.nhom_nc || 'NA'];
+            });
+            const dau = [['# trong_so', ...codes.map((c) => kq.trong_so[c])], ['# bat_buoc', ...kq.bat_buoc.map(ScoringCore.maHienThi)], ['# jenks_r_nc', ...(kq.jenks_r_nc || ['NA'])],
+              ['ma_diem', ...codes.map((c) => ScoringCore.maHienThi(c) + '_tho'), ...codes.map((c) => ScoringCore.maHienThi(c) + '_chuan'), 'do_phu_R', 'R', 'hang', 'do_phu_R_NC', 'R_NC', 'nhom_R_NC']];
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob(['\ufeff' + dau.concat(dong).map((r) => r.map((v) => PlannerCore.csvSafe(v)).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
+            link.download = 'doi_chieu_diem_nguy_co_' + new Date().toISOString().slice(0, 10) + '.csv'; link.click();
+          });
+        }
+
+        function ncKhoa() {
+          return ncChay('Không thực hiện được', async () => {
+            const k = await ncKhoaHienTai();
+            if (k) {
+              const h = await Swal.fire({ icon: 'warning', title: 'Hủy khóa?', input: 'textarea', inputLabel: 'Lý do (bắt buộc, được lưu vĩnh viễn cùng bản khóa cũ). Điểm R và R_NC đã lưu sẽ bị xóa.', showCancelButton: true, confirmButtonText: 'Hủy khóa', cancelButtonText: 'Giữ khóa',
+                inputValidator: (v) => (v.trim().length < 10 ? 'Ghi lý do ít nhất 10 ký tự' : undefined) });
+              if (!h.isConfirmed) return;
+              await ncRpc('research_unlock', { p_lock: k.id, p_ly_do: h.value.trim() });
+              showToast('success', 'Đã hủy khóa.');
+            } else {
+              if (!ncCham) throw new Error('cần chấm thử và xem kết quả trước khi khóa');
+              const { kq, capNhat } = ncCham;
+              if (kq.chong_lan.length) throw new Error('còn tiêu chí chồng lấn chưa xử lý');
+              if (!kq.jenks_r_nc) throw new Error('chưa phân được 3 nhóm R_NC');
+              const h = await Swal.fire({ icon: 'warning', title: 'Khóa tiêu chí và trọng số?', input: 'text', inputLabel: `Sau khi khóa không sửa được phiếu, tiêu chí, trọng số và thuộc tính. ${kq.n_r}/${kq.n} điểm có R. Ghi tên những người tham dự:`, showCancelButton: true, confirmButtonText: 'Khóa', cancelButtonText: 'Để sau',
+                inputValidator: (v) => (v.trim().length < 3 ? 'Ghi tên người tham dự' : undefined) });
+              if (!h.isConfirmed) return;
+              const { diem, ...payload } = kq;
+              await ncRpc('research_lock', { p_dataset: NC_BO, p_payload: { ...payload, nguong_kamet: AHPCore.NGUONG, phien_ban: { scoring_core: 'spec018-dot2' } }, p_diem: diem, p_nguoi_tham_du: h.value.trim(), p_cap_nhat: capNhat });
+              ncCham = null; showToast('success', 'Đã khóa tiêu chí và trọng số.');
+            }
+            setTimeout(ncHienKhoa);
+          });
         }
 
         /**

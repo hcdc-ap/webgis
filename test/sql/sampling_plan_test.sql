@@ -46,8 +46,8 @@ begin
 
   -- 6. admin ghi/đọc được bảng mới; ràng buộc hoạt động
   insert into public.sampling_quota_config(nam_ke_hoach, unit_code, tong_mau_dinh_muc, min_dau, min_giua, min_cuoi)
-    values (2027, (select unit_code from public.water_units order by unit_code limit 1), 10, 3, 4, 3);
-  insert into _t values ((select count(*) from public.sampling_quota_config where nam_ke_hoach = 2027 and tong_mau_dinh_muc = 10 and min_dau = 3 and unit_code = (select unit_code from public.water_units order by unit_code limit 1)) = 1, 'admin: ghi/doc sampling_quota_config');
+    values (2090, (select unit_code from public.water_units order by unit_code limit 1), 10, 3, 4, 3);
+  insert into _t values ((select count(*) from public.sampling_quota_config where nam_ke_hoach = 2090 and tong_mau_dinh_muc = 10 and min_dau = 3 and unit_code = (select unit_code from public.water_units order by unit_code limit 1)) = 1, 'admin: ghi/doc sampling_quota_config');
   begin insert into public.sampling_quota_config(nam_ke_hoach, unit_code, tong_mau_dinh_muc, min_dau, min_giua, min_cuoi)
     values (2028, (select unit_code from public.water_units limit 1), 5, 3, 3, 3); insert into _t values (false,'check min<=tong phai chan');
   exception when check_violation then insert into _t values (true,'check min<=tong chan dung'); end;

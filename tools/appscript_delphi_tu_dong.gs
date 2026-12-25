@@ -2,18 +2,26 @@
  * SPEC-019: phiếu Delphi vòng 1 nộp trên Google Form tự vào CSDL; tự gửi link và nhắc chuyên gia (vòng 1, vòng 2, AHP).
  * Gắn với form (mở form > dấu ba chấm > Apps Script), chạy bằng tài khoản CHỦ form, kèm nguyên tệp delphi-import-core.js.
  *   1. caiDat()     tạo khóa kênh, trang "Danh bạ", 2 trigger; in ra BĂM của khóa để nạp vào CSDL. Chạy lại = đổi khóa.
- *   2. thuNghiem()  đi trọn đường phiếu -> CSDL bằng phiếu giả KHÔNG nộp, CSDL tự hoàn tác; gửi 1 thư mẫu cho chính bạn.
- *   3. napLai()     nạp lại mọi phiếu đã nộp (dùng sau khi sửa Danh bạ hoặc mất mạng).
+ *   2. thuNghiem()  đi trọn đường phiếu -> CSDL bằng phiếu giả KHÔNG nộp, CSDL tự hoàn tác; gửi 3 thư mẫu cho chính bạn.
+ *   3. chinhForm()  bật: mỗi người 1 phiếu, được sửa phiếu; tắt: xem tổng hợp câu trả lời của người khác. Không đổi khóa.
+ *   4. napLai()     nạp lại mọi phiếu đã nộp (dùng sau khi sửa Danh bạ hoặc mất mạng).
  * Chỉ gửi mã chuyên gia và điểm ra ngoài Google. Thư chỉ gửi cho người có ô "Đang bật" trong webapp.
  */
 var API = 'https://yjtbvlydphuvuebsyavh.supabase.co/rest/v1/rpc/', KHOA_CONG_KHAI = 'sb_publishable_8LF17KEVZ3XqMyAnyA6S-Q_hCGqhA5v';
 var WEB = 'https://hcdc-ap.github.io/webgis/';
 var TRANG_DANH_BA = 'Danh bạ', COT_DANH_BA = ['Mã chuyên gia', 'Email', 'Giai đoạn', 'Số lần gửi', 'Gửi gần nhất'];
 var CACH_NGAY = 3, TOI_DA_GUI = 4;   // 1 thư mời + 3 thư nhắc
+var DE_TAI = 'Xây dựng bộ tiêu chí xác định vị trí điểm lấy mẫu giám sát ngoại kiểm chất lượng nước sạch sử dụng cho mục đích sinh hoạt tại Thành phố Hồ Chí Minh';
 var THU = {
-  vong1: ['Phiếu Delphi vòng 1', 'chấm điểm 16 tiêu chí ứng viên'],
-  vong2: ['Phiếu Delphi vòng 2', 'xem lại điểm của mình cùng ý kiến chung (ẩn danh) của nhóm ở vòng 1 và chấm lại'],
-  ahp: ['Phiếu so sánh cặp AHP', 'so sánh mức quan trọng giữa các tiêu chí được giữ lại'],
+  vong1: { buoc: 'Bước 1/3', ten: 'Phiếu Delphi vòng 1', nut: 'Mở phiếu vòng 1', viec: 'chấm điểm 16 tiêu chí ứng viên',
+    cach: ['Đăng nhập đúng tài khoản Google của địa chỉ email này để phiếu được ghi nhận.', 'Mã chuyên gia đã được điền sẵn, xin giữ nguyên.', 'Mỗi tiêu chí chấm ba phương diện theo thang 1–5 và chọn một mức khả năng đo lường.'],
+    sua: 'Anh/Chị có thể mở lại phiếu để sửa cho đến khi vòng 1 đóng.' },
+  vong2: { buoc: 'Bước 2/3', ten: 'Phiếu Delphi vòng 2', nut: 'Mở phiếu vòng 2', viec: 'xem lại điểm của mình cùng ý kiến chung của nhóm ở vòng 1, sau đó giữ nguyên hoặc chấm lại',
+    cach: ['Không cần đăng nhập: đường dẫn trong thư này là của riêng Anh/Chị.', 'Điểm vòng 1 của Anh/Chị đã được điền sẵn, chỉ cần đổi ở tiêu chí muốn đổi.', 'Ý kiến của nhóm chỉ hiển thị dưới dạng thống kê, không kèm tên người.'],
+    sua: 'Anh/Chị có thể mở lại đường dẫn để sửa và gửi lại cho đến khi vòng 2 đóng.' },
+  ahp: { buoc: 'Bước 3/3', ten: 'Phiếu so sánh cặp AHP', nut: 'Mở phiếu so sánh', viec: 'so sánh mức quan trọng giữa các tiêu chí đã được giữ lại',
+    cach: ['Không cần đăng nhập: đường dẫn trong thư này là của riêng Anh/Chị.', 'Với mỗi cặp, chọn tiêu chí quan trọng hơn và mức độ theo thang 1–9.', 'Trang tự kiểm tra tính nhất quán và chỉ cho gửi khi đạt (CR ≤ 0,10).'],
+    sua: 'Anh/Chị có thể mở lại đường dẫn để sửa và gửi lại cho đến khi bước này đóng.' },
 };
 
 function caiDat() {
@@ -30,7 +38,13 @@ function caiDat() {
   console.log('Điền mã (CG01, CG02...) và email vào trang "' + TRANG_DANH_BA + '" của Sheet trả lời.');
 }
 
-/** Trigger: có phiếu mới. */
+/** Mỗi chuyên gia đúng một phiếu và sửa được phiếu đó; không ai xem được câu trả lời của người khác (nguyên tắc Delphi). */
+function chinhForm() {
+  FormApp.getActiveForm().setLimitOneResponsePerUser(true).setAllowResponseEdits(true).setShowLinkToRespondAgain(false).setPublishingSummary(false);
+  console.log('Đã chỉnh cài đặt form.');
+}
+
+/** Trigger: có phiếu mới hoặc phiếu được sửa. */
 function khiNopPhieu(e) {
   try { LockService.getScriptLock().waitLock(300000); xuLyPhieu_(e.response, trangThai_(), docDanhBa_().theoMa); }
   catch (err) { baoChu_('Phiếu vòng 1 CHƯA vào CSDL', err.message + '\nSửa xong thì chạy napLai().'); }
@@ -59,7 +73,7 @@ function hangNgay() {
     var so = db.trang.getRange(d.dong, 3, 1, 3);
     try {
       so.setValues([[tt.giai_doan, lan + 1, nay]]);   // ghi sổ trước khi gửi để không bao giờ gửi lặp
-      guiThu_(d.email, tt.giai_doan, link_(tt.giai_doan, cg), lan > 0);
+      guiThu_(d.email, tt.giai_doan, link_(tt.giai_doan, cg), lan > 0, cg.ma);
     } catch (err) { so.setValues([[d.giaiDoan, d.lan, d.luc.getTime() ? d.luc : '']]); loi.push(cg.ma + ': ' + err.message); }   // chưa gửi được thì mai thử lại
   });
   if (loi.length) baoChu_('Có chuyên gia chưa gửi được thư', loi.join('\n'));
@@ -77,8 +91,8 @@ function thuNghiem() {
   });
   var kq = goi_('delphi_form_submit', { p_rows: doiPhieu_(p, tt.criteria), p_thu: true });
   if (!kq.thu || kq.n !== tt.criteria.length) throw new Error('Kết quả lạ: ' + JSON.stringify(kq));
-  guiThu_(Session.getEffectiveUser().getEmail(), 'vong1', link_('vong1', { ma: 'CG01' }), false);
-  console.log('ĐẠT: phiếu đọc đủ ' + kq.n + ' tiêu chí, CSDL nhận và đã hoàn tác. Thư mẫu đã gửi cho bạn. Đang bật: ' + tt.chuyen_gia.length + ' chuyên gia.');
+  ['vong1', 'vong2', 'ahp'].forEach(function (gd) { guiThu_(Session.getEffectiveUser().getEmail(), gd, link_(gd, { ma: 'CG01', token: 'thu-mau' }), false, 'CG01', true); });
+  console.log('ĐẠT: phiếu đọc đủ ' + kq.n + ' tiêu chí, CSDL nhận và đã hoàn tác. 3 thư mẫu đã gửi cho bạn. Đang bật: ' + tt.chuyen_gia.length + ' chuyên gia.');
 }
 
 // ---------- nội bộ ----------
@@ -114,10 +128,33 @@ function link_(gd, cg) {
   return form.createResponse().withItemResponse(o.asTextItem().createResponse(cg.ma)).toPrefilledUrl();
 }
 
-function guiThu_(email, gd, link, nhac) {
-  MailApp.sendEmail({ to: email, name: 'Nhóm nghiên cứu HCDC', subject: (nhac ? '[Nhắc] ' : '') + THU[gd][0] + ' – bộ tiêu chí vị trí lấy mẫu nước sạch',
-    body: 'Kính gửi Anh/Chị,\n\nNhóm nghiên cứu kính mời Anh/Chị ' + THU[gd][1] + ' tại đường dẫn riêng sau:\n' + link
-      + '\n\nĐường dẫn chỉ dành cho Anh/Chị, xin không chuyển tiếp. Kết quả được phân tích ẩn danh. Anh/Chị có thể sửa và gửi lại cho đến khi vòng đóng, hoặc trả lời thư này nếu muốn dừng tham gia.\n\nTrân trọng cảm ơn.' });
+function guiThu_(email, gd, link, nhac, ma, mau) {
+  var t = noiDungThu_(gd, link, nhac, ma);
+  MailApp.sendEmail({ to: email, name: 'Nhóm nghiên cứu HCDC', subject: (mau ? '[Thư mẫu] ' : '') + t.tieuDe, body: t.chu, htmlBody: t.html });
+}
+
+/** Thư HTML (bảng + CSS nội tuyến cho Gmail/Outlook, không ảnh ngoài) kèm bản chữ thuần cùng nội dung. */
+function noiDungThu_(gd, link, nhac, ma) {
+  var t = THU[gd], h = function (x) { return String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var mo = nhac ? 'Nhóm nghiên cứu chưa nhận được phiếu của Anh/Chị ở bước này. Nếu thuận tiện, kính mời Anh/Chị ' + t.viec + '.' : 'Nhóm nghiên cứu trân trọng kính mời Anh/Chị ' + t.viec + '.';
+  var rieng = 'Đường dẫn chỉ dành cho Anh/Chị, xin không chuyển tiếp. Khi phân tích, nhóm chỉ dùng mã chuyên gia và điểm; họ tên không được công bố.';
+  var dung = 'Việc tham gia là tự nguyện. Nếu cần hỗ trợ hoặc muốn dừng tham gia, xin trả lời thư này.';
+  var chu = ['Kính gửi Anh/Chị,', mo, 'Đề tài: ' + DE_TAI + '.', 'Mã chuyên gia: ' + ma, t.nut + ':\n' + link, t.cach.map(function (x) { return '- ' + x; }).join('\n'), t.sua, rieng, dung, 'Trân trọng cảm ơn,\nNhóm nghiên cứu\nTrung tâm Kiểm soát bệnh tật Thành phố Hồ Chí Minh (HCDC)'].join('\n\n');
+  var p = function (x, them) { return '<p style="margin:0 0 16px;' + (them || '') + '">' + x + '</p>'; };
+  var html = '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#eef3f4">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef3f4"><tr><td align="center" style="padding:24px 12px">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #d5e0e2;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#24343a">'
+    + '<tr><td style="background:#006a75;padding:24px 28px;color:#ffffff"><div style="font-size:13px;line-height:1.5;color:#d5eef1">Trung tâm Kiểm soát bệnh tật Thành phố Hồ Chí Minh</div>'
+    + '<div style="font-size:23px;line-height:1.35;font-weight:bold;padding-top:8px">' + h(t.ten) + '</div><div style="font-size:14px;color:#d5eef1;padding-top:4px">' + t.buoc + (nhac ? ' · Thư nhắc' : '') + '</div></td></tr>'
+    + '<tr><td style="padding:28px 28px 12px">' + p('Kính gửi Anh/Chị,') + p(h(mo))
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;background:#f3f8f9"><tr><td style="padding:14px 18px;font-size:14px;line-height:1.55"><span style="color:#4d6067">Đề tài</span><br>' + h(DE_TAI)
+    + '<br><br><span style="color:#4d6067">Mã chuyên gia</span><br><strong style="font-size:16px">' + h(ma) + '</strong></td></tr></table>'
+    + '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px"><tr><td style="background:#b8460e;border-radius:6px"><a href="' + h(link) + '" style="display:inline-block;padding:14px 28px;color:#ffffff;font-weight:bold;font-size:16px;text-decoration:none">' + h(t.nut) + '</a></td></tr></table>'
+    + '<ul style="margin:0 0 16px;padding-left:20px">' + t.cach.map(function (x) { return '<li style="margin:0 0 8px">' + h(x) + '</li>'; }).join('') + '</ul>' + p(h(t.sua))
+    + p('Trân trọng cảm ơn,<br><strong>Nhóm nghiên cứu</strong>') + '</td></tr>'
+    + '<tr><td style="padding:18px 28px 24px;border-top:1px solid #d5e0e2;font-size:13px;line-height:1.55;color:#4d6067">' + p(h(rieng), 'margin-bottom:10px;') + p(h(dung), 'margin-bottom:10px;')
+    + 'Nếu nút không mở được, xin chép đường dẫn này vào trình duyệt:<br><a href="' + h(link) + '" style="color:#006a75;word-break:break-all">' + h(link) + '</a></td></tr></table></td></tr></table></body></html>';
+  return { tieuDe: (nhac ? '[Nhắc] ' : '') + t.ten + ' – bộ tiêu chí vị trí lấy mẫu nước sạch', chu: chu, html: html };
 }
 function baoChu_(tieuDe, noiDung) { console.error(tieuDe + ': ' + noiDung); MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '[Delphi] ' + tieuDe, noiDung); }
 
@@ -141,4 +178,4 @@ function goi_(ham, thamSo) {
   return JSON.parse(t);
 }
 
-if (typeof module !== 'undefined') module.exports = { caiDat: caiDat, khiNopPhieu: khiNopPhieu, napLai: napLai, hangNgay: hangNgay, thuNghiem: thuNghiem };
+if (typeof module !== 'undefined') module.exports = { caiDat: caiDat, khiNopPhieu: khiNopPhieu, napLai: napLai, hangNgay: hangNgay, thuNghiem: thuNghiem, chinhForm: chinhForm, noiDungThu_: noiDungThu_ };

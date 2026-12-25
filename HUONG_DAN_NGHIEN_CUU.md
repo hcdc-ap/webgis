@@ -109,9 +109,35 @@ Nút này mở một bảng điều phối cho cả nghiên cứu. Hệ thống 
 2. Form > dấu ba chấm > Apps Script: thay toàn bộ mã cũ bằng `tools/appscript_delphi_tu_dong.gs` và nội dung `delphi-import-core.js` (dán nối tiếp hoặc tạo tệp thứ hai).
 3. Chạy `caiDat`, cấp quyền. Chép dòng **BĂM KHÓA KÊNH** cho người quản trị CSDL nạp vào `delphi_kenh_khoa`.
 4. Điền mã và email vào trang **Danh bạ** của Sheet trả lời.
-5. Chạy `thuNghiem`: phiếu giả đi trọn đường, CSDL tự hoàn tác, bạn nhận một thư mẫu.
+5. Chạy `thuNghiem`: phiếu giả đi trọn đường, CSDL tự hoàn tác, bạn nhận ba thư mẫu.
+6. Chạy `chinhForm`: mỗi người một phiếu, được sửa phiếu đã nộp, không xem được tổng hợp câu trả lời của người khác. Khi đã chốt vòng 1 thì tắt nhận câu trả lời trên form.
 
-Sau đó hệ thống gửi thư lúc khoảng 8 giờ mỗi ngày cho người **Đang bật** mà chưa nộp: 1 thư mời, tối đa 3 thư nhắc cách nhau 3 ngày cho mỗi giai đoạn. Chuyên gia muốn dừng tham gia thì tắt ô Đang bật. Phiếu không vào được CSDL thì chủ form nhận email; sửa nguyên nhân rồi chạy `napLai`.
+**Danh bạ chuyên gia:** trang **Danh bạ** trong Google Sheet thu câu trả lời, mỗi người một dòng. Chỉ điền hai cột đầu (Mã chuyên gia, Email); ba cột Giai đoạn, Số lần gửi, Gửi gần nhất do hệ thống ghi. Email phải là tài khoản Google mà chuyên gia dùng để nộp phiếu vòng 1; nếu khác, phiếu không vào CSDL và chủ form nhận thư báo. CSDL hiện có mã CG01–CG10; mời thêm người thì phải thêm mã trước.
+
+**Bắt đầu gửi vòng 1 (ngày nào cũng được):**
+1. Đã chạy `chinhForm`, `thuNghiem` báo "ĐẠT", và đã điền Danh bạ.
+2. Webapp > QUY TRÌNH TỰ ĐỘNG > **Hiện danh sách** > chọn **Đang bật** cho từng chuyên gia. Chưa bật thì không gửi thư nào.
+3. Thư mời đi trong khoảng 8–9 giờ sáng kế tiếp (theo múi giờ của dự án Apps Script). Muốn gửi ngay: chạy `hangNgay` trong Apps Script.
+
+Thư có mã chuyên gia và nút mở phiếu; form vòng 1 được điền sẵn mã đó.
+
+**Lịch nhắc tính theo từng người, không theo ngày cố định trên lịch.** Ngày gửi thư mời là mốc 0 của người đó; nếu chưa nộp thì nhắc sau 3, 6 và 9 ngày, rồi ngừng. Ví dụ:
+
+| Chuyên gia | Thư mời | Nhắc 1 | Nhắc 2 | Nhắc 3 |
+|---|---|---|---|---|
+| CG01, bật để gửi ngày 05/01 | 05/01 | 08/01 | 11/01 | 14/01 |
+| CG02, bật muộn hơn, gửi ngày 10/01 | 10/01 | 13/01 | 16/01 | 19/01 |
+
+- **Đã nộp** thì không nhắc nữa ở vòng đó (AHP: phải nộp đủ các ma trận).
+- **Sang vòng mới** thì gửi thư mời mới và đếm lại từ đầu.
+- **Ngừng nhắc một người:** bỏ chọn Đang bật; khi đó họ cũng không nộp được phiếu.
+- **Nhắc thêm sau 4 thư:** xóa ô "Số lần gửi" của người đó, hệ thống gửi lại từ thư mời.
+- **Hết lịch nhắc không có nghĩa là đóng vòng.** Vòng chỉ đóng khi bạn bấm chốt.
+- Đổi khoảng cách hoặc số thư: sửa `CACH_NGAY` (3) và `TOI_DA_GUI` (4, gồm cả thư mời) ở đầu tệp Apps Script.
+
+**Chuyển vòng do bạn bấm:** đủ phiếu vòng 1 thì chốt để đóng vòng 1, thư vòng 2 đi vào sáng hôm sau, chỉ cho người đã nộp vòng 1. Đủ phiếu vòng 2 thì chốt bộ tiêu chí, thư AHP đi vào sáng hôm sau. Có ít nhất 8 chuyên gia nộp đủ AHP thì lưu trọng số, hệ thống ngừng gửi thư. Nếu có người bỏ dở vòng 2, bảng điều phối vẫn báo chờ; bạn có thể tự mở phần KAMET để chốt, hệ thống sẽ cảnh báo phiếu chưa đủ.
+
+Phiếu không vào được CSDL thì chủ form nhận email; sửa nguyên nhân rồi chạy `napLai`.
 
 Trình tự trong bảng điều phối:
 
@@ -165,6 +191,25 @@ Lưu ý:
 ## Bước 3. Chấm điểm nguy cơ
 
 Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa sổ.
+
+### 3.0. Bộ dữ liệu 2026 (theo đề cương, dùng để kiểm chứng)
+
+462 mẫu ngoại kiểm ứng với 462 điểm, mã NK26-001 đến NK26-462. Bể chứa và căn hộ trong cùng chung cư trùng tọa độ vẫn là hai điểm riêng.
+
+**Thu thuộc tính (tự động hằng ngày):**
+1. Trang `Data_2026` trong Google Sheet: đơn vị cấp nước điền XR01–XR07, XR10, XR11. Tiêu đề và hướng dẫn bằng tiếng Việt; script đọc theo đúng tiêu đề nên không sửa dòng này. Thiếu thì chọn "Chưa có số liệu", không ghi 0 và không phỏng đoán. Giá trị ước lượng phải ghi mã ở cột "Mục nào chỉ là ước lượng?".
+2. Chủ trang tạo dự án riêng tại script.google.com, dán `tools/appscript_thuoc_tinh_2026.gs`, điền `ID_TRANG_TINH`, chạy `caiDat` rồi gửi dòng BĂM KHÓA KÊNH cho người quản trị CSDL. Sau khi khóa được nạp thì chạy `chayThu`.
+3. Từ đó khoảng 6–7 giờ sáng mỗi ngày dữ liệu tự vào CSDL. Ô sai được liệt kê ở trang `Loi_dong_bo`; lỗi cả lần đồng bộ thì chủ trang nhận email và CSDL giữ dữ liệu cũ.
+
+**Khi có tọa độ mới:** sửa trên trang `Data_2026`, ở hai cột "hiện có" hoặc hai cột "đúng" (điền đủ cả hai). Sáng hôm sau script tạo đề xuất và gửi thư cho chủ trang. CSDL chưa đổi cho tới khi admin vào Module 3, bấm **Duyệt tọa độ**, chọn điểm rồi duyệt hoặc từ chối. Xếp mức định vị phải ghi căn cứ. Duyệt xong thì tính lại tiêu chí từ bản đồ. Khi bộ dữ liệu đã khóa thì không nhận tọa độ mới.
+
+**Chấm và khóa (admin, Module 3, khối "Bộ dữ liệu nghiên cứu 2026"):**
+1. **Tính tiêu chí từ bản đồ:** HQ01, HQ02, BP01, BP02 (12 tháng trước kỳ xét là năm 2025). Nhập ngưỡng áp lực XR02 khi hội đồng chuyên gia đã xác nhận.
+2. **Chấm thử R và R_NC:** xem tỷ lệ có dữ liệu; tiêu chí bắt buộc dưới 70% tự chuyển sang tùy chọn. Chấm thử không lưu gì.
+3. **Xuất số liệu đối chiếu** cho người tính thứ hai làm lại bằng Excel; lệch quá 0,001 phải giải thích trước khi khóa.
+4. **Khóa tiêu chí và trọng số:** ghi người tham dự, hệ thống lưu mã băm. Sau đó không sửa được phiếu, tiêu chí, trọng số, thuộc tính. Hủy khóa phải ghi lý do và bản khóa cũ vẫn được giữ.
+
+**Chưa có:** XR08 (thiếu lớp khu công nghiệp và bản đồ xâm nhập mặn), XR09 (thiếu ngưỡng và định nghĩa mùa), bước mở kết cục và kiểm chứng 2026 (SPEC-018 đợt 3).
 
 ### 3.1. BƯỚC 1: GỘP MẪU → ĐIỂM
 1. Bấm **BƯỚC 1: GỘP MẪU → ĐIỂM**.

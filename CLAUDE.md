@@ -58,6 +58,7 @@ node test/init_core_test.js                                                # SPE
 node test/water_params_test.js                                             # SPEC-011: WATER_PARAMS khớp 99 mã ngưỡng, huy hiệu tỷ lệ đạt
 node test/appscript_delphi_form_test.js                                   # SPEC-018: script sửa Google Form vòng 1 (FormApp giả)
 node test/appscript_delphi_tu_dong_test.js && node test/pipeline_ui_smoke_test.js   # SPEC-019: kênh form tự động (Google giả), mở bảng không tự chốt
+node test/scoring_core_test.js && node test/appscript_thuoc_tinh_test.js && node test/nghien_cuu_ui_smoke_test.js   # SPEC-018 đợt 2: R, R_NC, khóa, trang Data_2026
 node test/csccn_core_test.js && node test/csccn_history_test.js           # SPEC-013: lọc/gắn nhãn cơ sở hoạt động, hồi quy tra cứu mẫu lịch sử
 diff stats_core.py stats_service/stats_core.py                          # phải không có khác biệt
 ```
@@ -67,6 +68,7 @@ diff stats_core.py stats_service/stats_core.py                          # phải
 ```bash
 bash test/sql/run_sampling_plan_test.sh   # migration + test trong giao dịch ROLLBACK, không để lại gì
 bash test/sql/run_delphi_tu_dong_test.sh  # SPEC-019: khóa kênh, phiếu form, trạng thái gửi thư (ROLLBACK)
+bash test/sql/run_research_protocol_test.sh   # SPEC-018 đợt 2: bộ dữ liệu, đồng bộ, khóa (ROLLBACK)
 node test/sim/quy_trinh_db_rollback.js    # toàn quy trình Delphi -> kiểm chứng, giao dịch ROLLBACK, so dấu vết DB trước/sau
 node test/module5_test.js                 # chỉ đọc; kỳ vọng số liệu nền 2025 (xem 02)
 node test/scoring_test.js                 # dùng dữ liệu mô phỏng và có bước dọn; đọc kỹ trước khi chạy

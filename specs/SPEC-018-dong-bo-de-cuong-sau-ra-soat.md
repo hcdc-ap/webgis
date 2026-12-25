@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | **Đợt 1: đã duyệt, đã viết mã và test, đã áp migration lên DB thật (25/12/2026).** Đợt 2, 3: chờ duyệt |
+| Trạng thái | **Đợt 1: đã áp lên DB thật (25/12/2026). Đợt 2 (gồm mục 4.6, 4.7): đã áp lên DB thật (25/12/2026).** Đợt 3: chờ duyệt |
 | Ngày lập / cập nhật | 2026-12-25 |
 | Người đề xuất | Claude, theo yêu cầu của chủ dự án ngày 2026-12-25 |
 | Người duyệt | Chủ dự án duyệt đợt 1 ngày 2026-12-25 (gồm `DELETE` trên `criteria_weights` trong RPC và phần tự động hóa đối chiếu hai người) |
@@ -83,7 +83,7 @@ Dữ liệu có sẵn bị động chạm: chỉ `criteria_weights` (khi admin l
 - `computeRiskScoreForPoint(..., {minCoverage, requiredCodes})`: thiếu mã bắt buộc thì `R = null`, kèm lý do.
 - R_NC **không có công thức mới**: gọi lại hàm trên với `weightRows` chỉ gồm nhóm KN và HQ. Độ phủ và tiêu chí bắt buộc vì vậy tự được xét trong phạm vi hai nhóm.
 - `max = min → 0` (hiện là 0,5, `scoring-core.js:170`).
-- `computeNormalizationParams(..., {pThap, pCao})`: mặc định min/max; phân vị 5/95 cho độ nhạy.
+- `computeNormalizationParams(..., [pThap, pCao])`: mặc định min/max; phân vị 5/95 cho độ nhạy.
 - `jenksBreaks(values, 3)` (quy hoạch động, kết quả chính xác), `tertileBreaks(values)`, `nhom3(R, breaks)` → Thấp/Trung bình/Cao. Dưới 3 giá trị khác nhau thì trả `null` và báo "không phân nhóm được". Thay `rankAndGroupByQuartile`.
 - `phanLoaiBatBuoc(rows, codes, 0.7)`: tỷ lệ điểm có dữ liệu từng tiêu chí, đề xuất chuyển BB sang TC.
 - `capChongLan(rows, codes, 0.8)`: Spearman giữa các tiêu chí cùng nhóm.
@@ -120,6 +120,64 @@ Không thêm tệp tĩnh mới nên không cần sửa whitelist `server.js`. T�
 4. Chú thích đầu `csccn_capacity_cnat_20261224.sql`: ghi đúng là đặt lại cả 15 dòng mỗi lần chạy.
 5. SPEC-017: ngầm Sài Gòn 55.000 → 50.000 là "5 → 5", không phải "5 → 4".
 6. `test/sql/csccn_active_test.sql`: gắn công suất với đúng `id` của Uyên Hưng (26.000) và Phước Vĩnh (3.500).
+
+### 4.6 Kênh thuộc tính 2026 từ Google Sheet (đợt 2, bổ sung 25/12/2026, **đã duyệt**)
+
+**Dữ liệu vào.** Trang `Data_2026`: 462 điểm (`NK26-001` đến `NK26-462`), mỗi điểm một dòng, ứng với đúng 462 mẫu ngoại kiểm. Tọa độ giữ nguyên gốc; mẫu trùng tọa độ nhưng khác địa chỉ hoặc loại mẫu là các điểm riêng. NK26-230 và NK26-462 (TCN KCN Hiệp Phước) ghi cùng địa chỉ nhưng cách nhau hơn 1 km nên không gộp. Trang không chứa mã mẫu, kết quả xét nghiệm hay cờ đạt/không đạt. Trang `Data` (2025) giữ nguyên và không dùng để kiểm chứng.
+
+| Nguồn | Tiêu chí |
+|---|---|
+| Đơn vị cấp nước điền | XR01–XR07, XR10, XR11; vật liệu ống chỉ mô tả |
+| Hệ thống tính (SQL, UTM 48N) | HQ01, HQ02, BP01, BP02 |
+| Chưa tính được | XR08 (thiếu lớp khu công nghiệp và xâm nhập mặn), XR09 (ngưỡng chênh lệch mùa chờ Delphi) |
+| HCDC nạp nếu dùng | HQ03 (tỷ suất cấp phường) |
+
+**Bảng.**
+- `research_dataset_samples` cho `nk2026`: nạp một lần từ bảng ánh xạ nội bộ (mã mẫu, `diem_id`, loại hình). Kiểm bắt buộc: 462 mẫu, 449 định kỳ, 13 đột xuất, 462 điểm.
+- `research_points` thêm: `ap_luc_m` (giá trị gốc; `ap_luc_yeu` chỉ tính sau khi có ngưỡng Delphi), `so_khieu_nai`, `uoc_luong text[]` (mã tiêu chí chỉ ước lượng), `nguon_du_lieu`, `ngay_thu_thap`, `dong_bo_luc`.
+
+**Đồng bộ.** Apps Script là dự án riêng của chủ trang (không gắn với trang tính, vì người có quyền sửa trang sẽ đọc được khóa), chạy hằng ngày, gọi RPC `research_points_sync(p_khoa, p_dataset, p_rows, p_thu)`:
+- Dùng khóa kênh riêng, chỉ lưu băm SHA-256 (cách của SPEC-019). **Không** đặt `service_role` trong trang tính chia sẻ.
+- Chỉ nhận `diem_id` đã có và chỉ ghi cột do đơn vị cấp nước điền. Không sửa tọa độ, không thêm hay xóa điểm.
+- Ô trống, "N/A", "Chưa có", "Chưa rõ" → `null`, không bao giờ thành 0. Giá trị ngoài danh mục hoặc ngoài khoảng → bỏ ô đó và ghi vào trang `Loi_dong_bo`; ô hợp lệ khác vẫn nhận.
+- XR01 chỉ nhận Đầu, Giữa, Cuối; "Nguồn/trạm", "Bể chứa trung gian", "Khác" → `null` và báo để nhóm quyết.
+- Từ chối toàn bộ khi bộ dữ liệu đang khóa (`research_locks`).
+- Nếu số ô có giá trị của một tiêu chí giảm quá 10% so với lần trước thì không ghi, gửi email cho chủ trang (chống xóa nhầm).
+
+**Tỷ lệ có dữ liệu.** Mã trong `uoc_luong` được lưu nhưng coi là thiếu khi tính tỷ lệ 70% và điểm R. Dùng giá trị ước lượng chỉ ở phân tích độ nhạy, có nhãn riêng.
+
+**Kỳ xét.** Là năm 2026, đã ghi vào đề cương ngay sau Bảng 2.2, nên "12 tháng trước" của BP01, BP02 là dữ liệu ngoại kiểm 2025. Không dùng 4.251 mẫu 2026 còn lại trong `water_reports`: tên các tệp nguồn còn lưu cho thấy có mẫu nội kiểm và bảng không có cột phân biệt.
+
+**Tọa độ hợp lệ** xét theo ranh giới sau sáp nhập, gồm đặc khu Côn Đảo (vĩ độ khoảng 8,7). Biểu mẫu cũ dùng khung vĩ độ từ 10 nên xếp nhầm 5 điểm Côn Đảo vào Mức 3; đã sửa trong `Data_2026`.
+
+**Mã điểm đã cấp là cố định.** Không chạy lại `nk26_build.py`: mã sắp theo loại mẫu, nên 4 mẫu vừa đổi sang `NCC, ON` sẽ làm đổi mã.
+
+**Kiểm thử.** Lõi chuyển đổi chạy Node: ô trống, "Chưa có", dấu phẩy thập phân, sai danh mục, trùng mã, mã lạ, điểm Côn Đảo. SQL `ROLLBACK`: khóa sai, anon, đang khóa, ghi cột cấm, sụt dữ liệu quá 10%, đủ 462/449/13/462.
+
+### 4.7 Nhận tọa độ từ Google Sheet, có người duyệt (đợt 2, bổ sung 25/12/2026, **đã duyệt**)
+
+**Nguyên tắc:** trang tính chỉ tạo *đề xuất*. Tọa độ thật chỉ đổi khi admin duyệt từng điểm trên webapp.
+
+**Nguồn đề xuất của một điểm:** nếu có đủ "Vĩ độ đúng" và "Kinh độ đúng" thì lấy hai cột này; nếu không thì lấy "Vĩ độ hiện có", "Kinh độ hiện có" (nhóm nghiên cứu đang sửa thẳng ở đây). Chỉ có một trong hai cột "đúng" là lỗi, ghi vào trang `Loi_dong_bo`. Lệch dưới 1 m so với tọa độ đang dùng thì không tạo đề xuất. Câu trả lời ở cột "Tọa độ hiện có đúng vị trí lấy mẫu không?" được gửi kèm.
+
+**Dữ liệu:**
+- Bảng mới `research_toado_de_xuat`: bộ dữ liệu, mã điểm, tọa độ cũ, tọa độ đề xuất, xác nhận của đơn vị, phường chứa tọa độ mới, khoảng lệch (m), trạng thái (`cho_duyet`, `da_duyet`, `tu_choi`, `thay_the`), người duyệt, thời điểm, lý do. Mỗi điểm tối đa một đề xuất chờ duyệt. Không xóa dòng: đây là nhật ký. Chỉ admin đọc, ghi qua hàm.
+- `research_points` thêm `muc_dinh_vi` (1, 2, 3 theo Bảng 2.6 đề cương; `null` là chưa xếp) và `can_cu_dinh_vi`.
+
+**Hàm (`security definer`):**
+- `research_toado_nhan`: script gọi bằng khóa kênh hiện có, có chế độ chạy thử. Từ chối tọa độ ngoài ranh giới TP.HCM. Đề xuất đã bị từ chối không tự hiện lại nếu số không đổi.
+- `research_toado_duyet`: chỉ admin; nhận danh sách mã đề xuất, duyệt hoặc từ chối (từ chối phải có lý do), kèm mức định vị và căn cứ. Khi duyệt, cập nhật `research_points` và các dòng `water_reports` gắn với điểm trong `research_dataset_samples`, trong một giao dịch. Từ chối nếu tọa độ đang dùng đã khác "tọa độ cũ" của đề xuất. Sau khi duyệt, tiêu chí tính từ bản đồ của bộ dữ liệu phải tính lại trước khi khóa.
+- Cả hai hàm từ chối khi bộ dữ liệu đang khóa.
+
+**Mức định vị:** hệ thống chỉ gợi ý, admin quyết. Gợi ý Mức 1 chỉ khi đơn vị xác nhận đã đo GPS tại vòi hoặc khớp chính xác địa chỉ. Nhiều số lẻ không phải bằng chứng Mức 1.
+
+**Giao diện (khối "Bộ dữ liệu nghiên cứu 2026"):** bảng đề xuất chờ duyệt gồm mã điểm, địa chỉ, phường cũ và mới, khoảng lệch, xác nhận của đơn vị; xếp khoảng lệch lớn lên đầu, đánh dấu điểm lệch trên 1 km; nút duyệt và từ chối.
+
+**Thứ tự triển khai:** áp migration → nạp 462 điểm với tọa độ hiện có → nhận và duyệt đề xuất → tính tiêu chí → khóa. Thay cho thứ tự "sửa hết tọa độ rồi mới áp SQL", vì danh sách chờ duyệt cần có bảng trên CSDL trước.
+
+**Kiểm thử:** lõi script (ưu tiên cột, thiếu một cột, dấu phẩy thập phân, không đổi); SQL `ROLLBACK` (admin, người dùng thường, anon, khóa kênh sai, ngoài ranh giới, đang khóa, tọa độ cũ đã đổi, duyệt hai lần, đúng số dòng `water_reports` bị đổi); giao diện với Supabase giả; review chéo hai bên.
+
+**Ngoài phạm vi:** `monitoring_points` và dữ liệu 2025; tự duyệt; gửi địa chỉ ra dịch vụ bản đồ.
 
 ## 5. Thuật toán và quy tắc nghiệp vụ
 
@@ -185,13 +243,19 @@ Mỗi lỗi sửa kèm test fail khi gỡ bản sửa.
 
 | # | Câu hỏi / rủi ro | Phương án đề xuất | Người quyết |
 |---|---|---|---|
-| 1 | ⚠ Webapp chưa biết 462 mẫu nào thuộc bộ dữ liệu chính | Nhóm cung cấp danh sách `sample_code` kèm mã điểm và loại (định kỳ/đột xuất); không suy theo ngày. **Phần loại mẫu đã rõ:** 13 mẫu đột xuất nhận theo `loaimau_id`; còn thiếu mã điểm | Chủ dự án |
+| 1 | Webapp chưa biết 462 mẫu nào thuộc bộ dữ liệu chính | **Đã giải quyết 25/12/2026:** tệp Excel gốc của nhóm, bảng ánh xạ nội bộ và `water_reports` khớp 462/462 mã mẫu; 462 điểm; 13 mẫu đột xuất nhận theo `loaimau_id` | Đã xong |
 | 2 | ⚠ Tập mở rộng từ 01/7/2025 cần trường "loại hình giám sát" để phân tầng và loại mẫu do sự cố | Nhóm gắn `loai_hinh_gs` trong cùng danh sách | Chủ dự án |
 | 3 | ⚠ Duyệt `DELETE` trên `criteria_weights` trong RPC lưu trọng số | **Đã duyệt 25/12/2026**, có sao lưu trước khi áp | Chủ dự án |
 | 4 | ⚠ Module 6 theo hai lớp của đề cương | Lập SPEC-019 sau đợt 1 | Chủ dự án |
 | 5 | Lược đồ `delphi_criteria`, `delphi_responses` không có trong repo, có thể có `check` chặn giá trị mới | Đọc lược đồ thật (chỉ đọc) đầu đợt 1, cập nhật spec nếu khác | Người triển khai |
 | 6 | Có thể đã có phiếu Delphi/AHP từ sau ngày ghi "0 dòng" (13/12/2026) | Đếm lại trước khi áp; nếu có thì dừng và hỏi | Người triển khai |
 | 7 | Chạy thử 2025 với trọng số giả cho AUC khoảng 0,53 (README) | Không suy ra kết quả đề tài; báo cáo trung thực dù kết quả yếu | Nhóm nghiên cứu |
+| 9 | Kỳ xét cho BP01, BP02 (mục 4.6) | **Đã duyệt 25/12/2026:** năm 2026; đã ghi vào đề cương | Đã xong |
+| 11 | ⚠ XR08 cần lớp khu công nghiệp và bản đồ xâm nhập mặn; chưa có thì mọi điểm để trống và XR08 chuyển sang tùy chọn theo quy tắc 70% | Xin lớp bản đồ từ cơ quan quản lý | Nhóm nghiên cứu |
+| 12 | ⚠ XR09 thiếu ngưỡng và định nghĩa tháng mùa mưa, mùa khô | Chốt trong Delphi | Nhóm nghiên cứu |
+| 13 | 3 điểm ngoài ranh giới (NK26-242, 389, 408) | **Đã xong 25/12/2026:** nhóm cung cấp tọa độ mới, đã cập nhật `water_reports` | Đã xong |
+| 14 | ⚠ Mức định vị (Bảng 2.6): đối chiếu ngoại tuyến với bản đồ công khai chỉ xác nhận được một phần; 81 điểm có dấu hiệu lệch, còn 44 sau khi nhóm sửa trên trang tính (25/12/2026, đã ghi vào CSDL). Trang tính ghi "Mức 1" cho cả 462 điểm nhưng chưa có căn cứ từng điểm | Đơn vị cấp nước xác nhận trên trang `Data_2026`; chưa xác nhận thì không ghi Mức 1. `muc_dinh_vi` để `null` khi nạp cho tới khi có căn cứ | Nhóm nghiên cứu, đơn vị cấp nước |
+| 10 | ⚠ 4 điểm `NCC, ON` cùng khu: hai cặp trùng tọa độ (NK26-005 và 010, NK26-006 và 009) | Đơn vị xác nhận ở cột xác nhận vị trí; chưa gộp | Nhóm nghiên cứu |
 | 8 | Dữ liệu thuộc tính 2026 chưa có đủ | Đợt 2 chạy được với `null`; giao diện báo tỷ lệ có dữ liệu | Nhóm nghiên cứu |
 
 ## 10. Tiêu chí hoàn thành
@@ -226,5 +290,31 @@ Mỗi lỗi sửa kèm test fail khi gỡ bản sửa.
 
 **Còn mở:** Chưa thử giao diện admin bằng trình duyệt với phiếu thật vì DB chưa có phiếu.
 
-### Đợt 2, 3
+### Đợt 2 (25/12/2026) — xong mã, test; đã áp lên DB thật 25/12/2026
+**Đã triển khai:** một giao dịch gồm cập nhật tọa độ 129 điểm trong `water_reports` (sao lưu giá trị cũ; mọi cột khác không đổi, so bằng mã băm), migration, nạp 462 điểm và 462 mẫu (449 định kỳ, 13 đột xuất). Chưa nạp khóa kênh, nên chưa có đồng bộ nào chạy.
+
+**Đã làm:** `sql/research_protocol_20261225.sql` (bộ dữ liệu, điểm, mẫu, khóa, kênh đồng bộ, chặn ghi khi khóa); `scoring-core.js` (`chamBoDuLieu`: R, R_NC, tiêu chí bắt buộc theo 70%, Jenks, tertile, chồng lấn, ước lượng coi là thiếu; `max = min → 0`); khối "Bộ dữ liệu nghiên cứu 2026" trong Module 3; `tools/appscript_thuoc_tinh_2026.gs`; đề cương thêm định nghĩa kỳ xét, quy tắc 462 điểm và cách ghi nguồn trên bảng điện tử.
+
+**Khác với thiết kế ban đầu:**
+- Hàm khóa, hủy khóa, tính tiêu chí là `security definer` và bảng chỉ cấp quyền đọc: admin cũng không ghi thẳng được, mọi thay đổi đi qua hàm.
+- `research_points` không có cột `muc_dinh_vi`: chưa có dữ liệu mức định vị, sẽ thêm khi đơn vị xác nhận.
+- Luồng 2025 (tứ phân vị, `monitoring_points`) giữ nguyên, ghi rõ là thực trạng.
+- `research_open_outcome` chuyển sang đợt 3 cùng Module 4.
+- Hồ sơ vùng mù lưới 500 m chưa làm: chưa chọn vùng thử nghiệm và chưa có dữ liệu ô có dân cư.
+
+**Kiểm thử:** `scoring_core_test.js` (tính tay, Jenks đối chiếu vét cạn 200 bộ), `appscript_thuoc_tinh_test.js`, `nghien_cuu_ui_smoke_test.js`, `test/sql/run_research_protocol_test.sh` (`ROLLBACK`). Nạp thử 462 điểm thật trong giao dịch `ROLLBACK`: đúng 462/449/13/462, tọa độ trùng gốc, tính tiêu chí 0,8 giây. Trọn chu trình trên 462 điểm với thuộc tính giả (đồng bộ, tính, chấm, khóa) và `quy_trinh_db_rollback.js` có kèm migration này đều đạt trong `ROLLBACK`. Sửa kèm: `sampling_plan_test.sql` dùng năm 2090 vì năm 2027 đã có định mức thật, và script chạy nay báo lỗi đúng mã thoát.
+
+**Review chéo:** Codex 6, agy 2; sửa 7, sửa một phần 1; vòng 2 Codex 5: sửa 2, bỏ 3 (máy chủ kiểm tính nhất quán của kết quả chấm thay vì tính lại, để công thức chỉ ở một nơi theo INV-02).
+
+**Mục 4.7 (25/12/2026):** bảng `research_toado_de_xuat`, ba hàm `research_toado_nhan`, `research_toado_cho`, `research_toado_duyet`, nút **Duyệt tọa độ**, script gửi tọa độ sau mỗi lần đồng bộ. Khác thiết kế:
+- Thêm `research_toado_cho` để giao diện lấy địa chỉ mà không đọc `water_reports`.
+- Thêm cột `can_tinh_lai`: điểm mới nạp hoặc vừa đổi tọa độ thì không chấm, không khóa được cho tới khi tính lại tiêu chí từ bản đồ.
+- Chưa có cách xếp `muc_dinh_vi` cho điểm không đổi tọa độ; cần quyết cùng căn cứ của nhóm.
+- Tọa độ nhóm đã sửa trước khi nạp được ghi thẳng một đợt (có sao lưu), nên lần nạp đầu không tạo đề xuất.
+
+Diễn tập trên 462 điểm thật (`ROLLBACK`): nhận 0,3 giây, duyệt cả 462 điểm 0,2 giây; cột khác của `water_reports` không đổi.
+
+Review chéo mục 4.7: Codex 5, agy 2; sửa 4 (khóa dòng mẫu trước khi kiểm, phải đổi đủ mọi mẫu của điểm, xác nhận đổi thì thành đề xuất mới, thiếu lớp trường học thì báo lỗi thay vì HQ02 = 0). Bỏ 3: so mốc thời gian dạng chuỗi (PostgREST trả cùng định dạng nên thứ tự đúng), máy chủ không tính lại điểm (đã quyết, INV-02), khóa kênh trong thân yêu cầu (cùng thiết kế SPEC-019). Vòng 2 Codex 5: sửa 1 (không khóa bộ rỗng), bỏ 4 (ba góp ý cùng nhóm "máy chủ không tính lại"; sai số so khớp 0,00001 độ là chủ ý).
+
+### Đợt 3
 Chưa triển khai.

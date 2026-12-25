@@ -126,7 +126,7 @@
    * @param {string[]} criteriaCodes các ma_tieu_chi cần chuẩn hóa (từ criteria_weights)
    * @returns {Object<string,{min:number,max:number,n:number}>}
    */
-  function computeNormalizationParams(pointAttrsList, criteriaCodes) {
+  function computeNormalizationParams(pointAttrsList, criteriaCodes, phanVi) {
     var params = {};
     criteriaCodes.forEach(function (code) {
       var config = CRITERIA_MAP[code];
@@ -137,8 +137,9 @@
         if (raw !== null && !isNaN(Number(raw))) values.push(Number(raw));
       });
       if (values.length > 0) {
-        // chuẩn hóa cực trị đúng đề cương (min–max thuần, không winsorize)
-        params[code] = {
+        // chuẩn hóa cực trị đúng đề cương; phanVi [0.05, 0.95] chỉ dùng cho phân tích độ nhạy
+        values.sort(function (a, b) { return a - b; });
+        params[code] = phanVi ? { min: percentileLinear(values, phanVi[0]), max: percentileLinear(values, phanVi[1]), n: values.length } : {
           min: Math.min.apply(null, values),
           max: Math.max.apply(null, values),
           n: values.length,
@@ -167,7 +168,7 @@
     if (config.type === 'continuous') {
       var p = normParams && normParams[code];
       if (!p) return null;
-      if (p.max === p.min) return 0.5; // không phân biệt được -> giá trị trung tính
+      if (p.max === p.min) return 0; // đề cương mục 2.5.2: lớn nhất bằng nhỏ nhất thì x' = 0
       return Math.min(1, Math.max(0, (Number(rawValue) - p.min) / (p.max - p.min)));
     }
     return null;
@@ -231,6 +232,10 @@
       usedW += Number(row.w_toan_cuc);
     });
     var coverage = totalW > 0 ? usedW / totalW : 0;
+    var thieuBatBuoc = ((options && options.requiredCodes) || []).filter(function (c) { return missingCriteria.indexOf(c) >= 0; });
+    if (thieuBatBuoc.length) {
+      return { R: null, usedCriteria: usedCriteria, missingCriteria: missingCriteria, detail: {}, coverage: coverage, thieuBatBuoc: thieuBatBuoc };
+    }
     if (options && options.minCoverage > 0 && coverage < options.minCoverage - 1e-9) {
       return { R: null, usedCriteria: usedCriteria, missingCriteria: missingCriteria, detail: {}, coverage: coverage };
     }
@@ -256,6 +261,7 @@
       detail[code] = { w_goc: wGoc, w_chuan_hoa_lai: wRescaled, gia_tri_chuan_hoa: normalizedValues[code], dong_gop: contrib };
     });
 
+    R = Math.min(1, R); // sai số dấu phẩy động có thể vượt 1 rất nhỏ
     return { R: R, usedCriteria: usedCriteria, missingCriteria: missingCriteria, detail: detail, coverage: coverage };
   }
 
@@ -307,7 +313,111 @@
     return isFinite(n) ? n : null;
   }
 
+  // -------------------------------------------------------------------
+  // SPEC-018 đợt 2 — chấm bộ dữ liệu nghiên cứu theo đề cương (mục 2.5.1, 2.5.2, Phụ lục 8, 9)
+  // -------------------------------------------------------------------
+  var DO_PHU_TOI_THIEU = 0.5, NGUONG_BAT_BUOC = 0.7, NGUONG_CHONG_LAN = 0.8;
+  var maHienThi = function (ma) { return String(ma).replace(/^KN/, 'XR').replace(/^DBP/, 'BP'); };
+  var laNguyCo = function (ma) { return /^(KN|HQ)/.test(ma); };   // hai nhóm của R_NC
+  var hopLe = function (v) { return v !== null && v !== undefined; };
+
+  /** Giá trị chỉ là ước lượng (cột uoc_luong) coi như không có dữ liệu. */
+  function boUocLuong(p) {
+    var q = Object.assign({}, p);
+    (p.uoc_luong || []).forEach(function (ma) { if (CRITERIA_MAP[ma]) [].concat(CRITERIA_MAP[ma].columns || CRITERIA_MAP[ma].column).forEach(function (c) { q[c] = null; }); });
+    return q;
+  }
+
+  /** Jenks Natural Breaks (quy hoạch động, tối ưu). Trả cận trên của k-1 lớp đầu; null khi có ít hơn k giá trị khác nhau. */
+  function jenksBreaks(values, k) {
+    var dem = {}, x = [], i, j, c;
+    values.forEach(function (v) { if (!(v in dem)) { dem[v] = 0; x.push(v); } dem[v]++; });
+    x.sort(function (a, b) { return a - b; });
+    var n = x.length; if (n < k) return null;
+    var W = [0], S = [0], Q = [0];
+    for (i = 0; i < n; i++) { var w = dem[x[i]], y = x[i] - x[0]; W.push(W[i] + w); S.push(S[i] + w * y); Q.push(Q[i] + w * y * y); }
+    var ssd = function (a, b) { var w = W[b] - W[a], s = S[b] - S[a]; return Math.max(0, Q[b] - Q[a] - s * s / w); };   // lớp gồm x[a..b-1]
+    var cost = [], cat = [];
+    for (c = 0; c <= k; c++) { cost.push(new Array(n + 1).fill(Infinity)); cat.push(new Array(n + 1).fill(0)); }
+    cost[0][0] = 0;
+    for (c = 1; c <= k; c++) for (j = c; j <= n; j++) for (i = c - 1; i < j; i++) {
+      var t = cost[c - 1][i] + ssd(i, j);
+      if (t < cost[c][j] - 1e-15) { cost[c][j] = t; cat[c][j] = i; }
+    }
+    var br = []; j = n;
+    for (c = k; c > 1; c--) { j = cat[c][j]; br.unshift(x[j - 1]); }
+    return br;
+  }
+  function tertileBreaks(values) {
+    var v = values.slice().sort(function (a, b) { return a - b; });
+    return new Set(v).size < 3 ? null : [percentileLinear(v, 1 / 3), percentileLinear(v, 2 / 3)];
+  }
+  function nhom3(R, br) { return !br || !hopLe(R) ? null : R <= br[0] ? 'Thấp' : R <= br[1] ? 'Trung bình' : 'Cao'; }
+
+  function hang(v) {   // hạng trung bình khi trùng
+    var o = v.map(function (x, i) { return [x, i]; }).sort(function (a, b) { return a[0] - b[0]; }), r = [];
+    for (var i = 0, j; i < o.length; i = j) { for (j = i; j < o.length && o[j][0] === o[i][0]; j++); for (var m = i; m < j; m++) r[o[m][1]] = (i + j + 1) / 2; }
+    return r;
+  }
+  function spearman(a, b) {
+    var x = hang(a), y = hang(b), n = x.length, tb = (n + 1) / 2, xy = 0, xx = 0, yy = 0;
+    for (var i = 0; i < n; i++) { xy += (x[i] - tb) * (y[i] - tb); xx += (x[i] - tb) * (x[i] - tb); yy += (y[i] - tb) * (y[i] - tb); }
+    return xx > 0 && yy > 0 ? xy / Math.sqrt(xx * yy) : null;
+  }
+  /** Cặp tiêu chí cùng nhóm có |Spearman| >= 0,8 trên các điểm có cả hai giá trị. Chỉ báo, không tự loại. */
+  function capChongLan(points, codes) {
+    var ra = [], nhom = function (m) { return m.replace(/\d+$/, ''); };
+    codes.forEach(function (a, i) { codes.slice(i + 1).forEach(function (b) {
+      if (nhom(a) !== nhom(b)) return;
+      var x = [], y = [];
+      points.forEach(function (p) { var u = getFeatureValue(p, CRITERIA_MAP[a]), v = getFeatureValue(p, CRITERIA_MAP[b]); if (u !== null && v !== null) { x.push(u); y.push(v); } });
+      var rho = x.length >= 3 ? spearman(x, y) : null;
+      if (rho !== null && Math.abs(rho) >= NGUONG_CHONG_LAN - 1e-12) ra.push({ a: a, b: b, rho: rho, n: x.length });
+    }); });
+    return ra;
+  }
+
+  /**
+   * Chấm toàn bộ bộ dữ liệu. Không nhận và không cần kết cục đạt/không đạt.
+   * @param {Array} points dòng research_points  @param {Array} weightRows criteria_weights
+   * @param {string[]} batBuocDuKien mã tiêu chí bắt buộc dự kiến (delphi_criteria.bat_buoc)
+   * @param {{giuUocLuong?:boolean, phanVi?:number[], trongSoBang?:boolean}} [tuy] chỉ dùng cho phân tích độ nhạy
+   */
+  function chamBoDuLieu(points, weightRows, batBuocDuKien, tuy) {
+    tuy = tuy || {};
+    var ds = tuy.giuUocLuong ? points : points.map(boUocLuong), codes = weightRows.map(function (w) { return w.ma_tieu_chi; });
+    var W = tuy.trongSoBang ? codes.map(function (c) { return { ma_tieu_chi: c, w_toan_cuc: 1 / codes.length }; }) : weightRows;
+    var la = codes.filter(function (c) { return !CRITERIA_MAP[c]; });
+    if (la.length) throw new Error('Tiêu chí không có cột dữ liệu: ' + la.join(', '));
+    var tieuChi = codes.map(function (c) {
+      var n = ds.filter(function (p) { return getFeatureValue(p, CRITERIA_MAP[c]) !== null; }).length, tl = ds.length ? n / ds.length : 0, dk = batBuocDuKien.indexOf(c) >= 0;
+      return { ma: c, n: n, ty_le: tl, du_kien: dk ? 'BB' : 'TC', chot: dk && tl >= NGUONG_BAT_BUOC - 1e-12 ? 'BB' : 'TC' };
+    });
+    var BB = tieuChi.filter(function (t) { return t.chot === 'BB'; }).map(function (t) { return t.ma; });
+    var ch = computeNormalizationParams(ds, codes, tuy.phanVi), WN = W.filter(function (w) { return laNguyCo(w.ma_tieu_chi); });
+    var tinh = function (p, w, bb) { return w.length ? computeRiskScoreForPoint(p, w, ch, { minCoverage: DO_PHU_TOI_THIEU, requiredCodes: bb }) : { R: null, coverage: 0 }; };
+    var diem = ds.map(function (p) {
+      var r = tinh(p, W, BB), n = tinh(p, WN, BB.filter(laNguyCo));
+      return { diem_id: p.diem_id, do_phu_r: r.coverage, r: r.R, xep_hang: null, do_phu_nc: n.coverage, r_nc: n.R, nhom_nc: null };
+    });
+    var R = diem.map(function (d) { return d.r; }).filter(hopLe), NC = diem.map(function (d) { return d.r_nc; }).filter(hopLe);
+    var jenks = jenksBreaks(NC, 3), tert = tertileBreaks(NC), giong = 0;
+    diem.forEach(function (d) {
+      if (hopLe(d.r)) d.xep_hang = 1 + R.filter(function (x) { return x > d.r; }).length;
+      d.nhom_nc = nhom3(d.r_nc, jenks); if (d.nhom_nc && d.nhom_nc === nhom3(d.r_nc, tert)) giong++;
+    });
+    return {
+      diem: diem, tieu_chi: tieuChi, bat_buoc: BB, chuan_hoa: ch, jenks_r_nc: jenks, tertile_r_nc: tert,
+      chuan_hoa_p5_p95: computeNormalizationParams(ds, codes, [0.05, 0.95]),   // khóa sẵn cho phân tích độ nhạy
+      khop_tertile: jenks && NC.length ? giong / NC.length : null, chong_lan: capChongLan(ds, codes),
+      n: ds.length, n_r: R.length, n_r_nc: NC.length, ty_le_du_dieu_kien: ds.length ? R.length / ds.length : 0,
+      trong_so: W.reduce(function (o, w) { o[w.ma_tieu_chi] = Number(w.w_toan_cuc); return o; }, {}),
+    };
+  }
+
   return {
+    maHienThi: maHienThi, boUocLuong: boUocLuong, jenksBreaks: jenksBreaks, tertileBreaks: tertileBreaks, nhom3: nhom3, spearman: spearman,
+    capChongLan: capChongLan, chamBoDuLieu: chamBoDuLieu,
     roundTo5: roundTo5,
     getFeatureValue: getFeatureValue,
     makePointCode: makePointCode,

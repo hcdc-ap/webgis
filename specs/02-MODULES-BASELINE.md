@@ -79,10 +79,11 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 - Chuẩn hóa về [0, 1] theo `CRITERIA_MAP`:
   - nhị phân → 0/1 (`binary`); KN08 = `gan_o_nhiem` **hoặc** `xam_nhap_man` (`binary_or`; thiếu một thành phần chưa biết và thành phần kia không phải true → thiếu);
   - thứ hạng: `vi_tri_mang` Đầu = 0, Giữa = 0,5, Cuối = 1 (KN01);
-  - liên tục (KN03, KN04, HQ01, HQ03, DBP02): **min–max thuần** theo tập điểm (không winsorize); nếu max = min → 0,5 (trung tính).
+  - liên tục (KN03, KN04, HQ01, HQ03, DBP02): **min–max thuần** theo tập điểm (không winsorize); nếu max = min → 0 (đề cương mục 2.5.2).
 - **R = Σ (trọng số chuẩn hóa lại × giá trị chuẩn hóa)**: trọng số của các tiêu chí **có dữ liệu** được chia lại cho tổng bằng 1; độ phủ = tổng trọng số gốc của tiêu chí có dữ liệu / tổng trọng số gốc. Thiếu dữ liệu giữ `null` (không gán 0).
 - **Độ phủ tối thiểu 50% trọng số** (`MIN_CRITERIA_COVERAGE = 0,5`, đề cương): dưới mức này điểm bị loại khỏi xếp hạng, `diem_r/xep_hang/nhom_uu_tien = NULL`.
 - Xếp hạng R giảm dần; **4 nhóm ưu tiên theo tứ phân vị**: Ưu tiên cao (R ≥ Q3), Trung bình–cao, Trung bình, Thấp (R < Q1).
+- **Bộ dữ liệu 2026 (SPEC-018 đợt 2, `ScoringCore.chamBoDuLieu`):** R trên ba nhóm, R_NC trên KN và HQ với trọng số chuẩn hóa lại; mỗi điểm số tự xét độ phủ ≥ 50% và tiêu chí bắt buộc trong phạm vi của nó. Tiêu chí bắt buộc chỉ giữ khi ≥ 70% điểm có dữ liệu; giá trị ước lượng coi là thiếu. R_NC chia 3 nhóm bằng Jenks, đối chiếu tertile. Kỳ xét là năm 2026; BP01, BP02 dùng vị trí ngoại kiểm 2025. XR08, XR09 để trống tới khi có lớp bản đồ và ngưỡng. Điểm mới nạp hoặc vừa đổi tọa độ (`can_tinh_lai`) phải tính lại tiêu chí từ bản đồ mới chấm và khóa được. 4 nhóm tứ phân vị ở trên chỉ dùng cho thực trạng 2025.
 - Ghi `monitoring_points` (`diem_r`, `xep_hang`, `nhom_uu_tien`) và **một dòng bằng chứng `analysis_runs`** kèm checksum SHA-256 (điểm, trọng số, tham số chuẩn hóa, ngưỡng độ phủ); `ket_qua_kiem_dinh.normalization_params` lưu tham số chuẩn hóa.
 - Điều kiện chuyển bước: **≥ 10 điểm có `diem_r`**.
 

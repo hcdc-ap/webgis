@@ -92,6 +92,8 @@ Hiện admin phải: tải CSV từ Google Sheet, nạp tay, sao chép 20 link g
 - Bản thử không nộp phiếu `CG99` mà dùng `p_thu`: CSDL ghi thật rồi hoàn tác, phiếu giả chỉ nằm trong bộ nhớ, nên không có gì phải dọn.
 - Mở bảng điều phối chỉ tự chạy chấm điểm và kiểm chứng, không tự bật hộp thoại duyệt.
 
+- Thư gửi dạng HTML kèm bản chữ thuần; `thuNghiem` gửi 3 thư mẫu. Thêm `chinhForm` (mỗi người 1 phiếu, được sửa, tắt xem tổng hợp để giữ tính độc lập của Delphi).
+
 **Kiểm thử:** `appscript_delphi_tu_dong_test.js`, `pipeline_core_test.js`, `pipeline_ui_smoke_test.js`, `run_delphi_tu_dong_test.sh` (ROLLBACK, áp hai lần) và `quy_trinh_db_rollback.js` (vòng 1 đi qua kênh form) đều đạt.
 
 **Review chéo:** Codex 6, agy 2 phát hiện. Sửa 6: khóa chống phiếu cũ đè phiếu mới, báo chủ form khi lỗi trạng thái, thư lỗi không tính lượt, hiện lỗi khi tự chạy, chỉ trả mã bí mật khi cần, bắt buộc form thu email. Bỏ 2: hội đồng dưới 8 người được ra kết quả "sơ bộ" theo đề cương (SPEC-018); CR > 0,10 đã bị `trg_validate_ahp` từ chối lúc nộp.

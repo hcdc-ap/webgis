@@ -53,6 +53,12 @@ tt.giai_doan = 'ahp'; A.hangNgay(); assert.ok(thu[9].body.includes('ahp.html#exp
 moi(); tt.chuyen_gia = []; A.hangNgay(); assert.strictEqual(thu.length, 0, 'chưa ai "Đang bật" thì không gửi gì');
 moi(); tt.chuyen_gia = [{ ma: 'CG03', token: 't', da_nop: false }]; A.hangNgay(); assert.ok(thu.length === 1 && thu[0].to === 'chu@x.vn' && /CG03/.test(thu[0].body));
 // thử nghiệm: p_thu, không nộp phiếu, chỉ gửi thư cho chủ
-moi(); A.thuNghiem(); assert.ok(gui().length === 1 && gui()[0][1].p_thu === true); assert.deepStrictEqual(thu.map((t) => t.to), ['chu@x.vn']); assert.strictEqual(bang[1][3], '');
+moi(); A.thuNghiem(); assert.ok(gui().length === 1 && gui()[0][1].p_thu === true); assert.ok(thu.length === 3 && thu.every((t) => t.to === 'chu@x.vn' && /^\[Thư mẫu\]/.test(t.subject))); assert.strictEqual(bang[1][3], '');
 moi(); tt.giai_doan = 'ahp'; assert.throws(A.thuNghiem, /vòng 1 đang mở/);
+// thư: bản chữ và HTML cùng link, cùng mã; ký tự đặc biệt được thoát; thư nhắc có nhãn
+['vong1', 'vong2', 'ahp'].forEach((g) => [false, true].forEach((n) => { const t = A.noiDungThu_(g, 'https://x/?a=1&b="<i>', n, 'CG07');
+  assert.ok(t.chu.includes('https://x/?a=1&b="<i>') && t.chu.includes('CG07') && t.html.includes('CG07')); assert.strictEqual(t.html.split('href="https://x/?a=1&amp;b=&quot;&lt;i&gt;"').length, 3); assert.ok(!t.html.includes('<i>') && !/undefined|<img|<script/.test(t.html + t.chu)); assert.strictEqual(/Thư nhắc/.test(t.html), n); }));
+moi(); A.hangNgay(); assert.ok(thu[0].htmlBody.includes('CG01') && !thu[0].htmlBody.includes('CG02'));
+const dat = {}; { const f = FormApp.getActiveForm; const o = new Proxy({}, { get: (_, k) => (v) => { dat[k] = v; return o; } }); FormApp.getActiveForm = () => o; A.chinhForm(); FormApp.getActiveForm = f; }
+assert.deepStrictEqual(dat, { setLimitOneResponsePerUser: true, setAllowResponseEdits: true, setShowLinkToRespondAgain: false, setPublishingSummary: false });
 inRa('✅ appscript_delphi_tu_dong: tất cả đạt');
