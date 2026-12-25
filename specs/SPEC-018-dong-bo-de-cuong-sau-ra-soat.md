@@ -260,6 +260,24 @@ Thay phần `stats_core.py` của mục 4.2: thêm hàm mới, **không sửa** 
 - Mỗi điểm chỉ giữ mức và căn cứ hiện hành, không có nhật ký các lần nạp.
 - Review chéo: Codex 3, đã sửa cả ba; agy 1 góp ý chặn ký tự công thức ở cột Căn cứ, bỏ vì ô .xlsx lưu dạng chữ và chỉ admin nạp.
 
+### 4.11 Mức định vị tự động từ trang `Data_2026` (bổ sung 25/12/2026, **đã duyệt**)
+
+Thay quy tắc "admin quyết từng điểm" ở mục 4.7 và "không tự gán" ở mục 4.10 cho câu trả lời của đơn vị cấp nước. Script Google không đổi.
+
+| Câu trả lời ở cột "Tọa độ hiện có đúng vị trí lấy mẫu không?" | Ghi vào CSDL |
+|---|---|
+| Đúng – đã đo GPS tại vòi lấy mẫu; Đúng – khớp chính xác địa chỉ | Mức 1 |
+| Gần đúng – đúng đoạn đường, lệch không quá 200 m | Mức 2 |
+| Sai – đã ghi tọa độ đúng ở hai cột bên cạnh | Trống; đi theo luồng duyệt tọa độ mục 4.7 |
+| Chưa kiểm tra được, để trống | Giữ mức theo bản đồ nếu có, không thì trống |
+
+- Chỉ nhận câu trả lời khi tọa độ trên trang cách tọa độ đang dùng dưới 1 m. Căn cứ ghi nguyên câu trả lời và ngày nhận. Đơn vị đổi hoặc rút câu trả lời thì mức đổi theo.
+- `research_doi_chieu_ban_do` (không vai trò nào đọc thẳng): kết quả đối chiếu ngoại tuyến, gắn với đúng tọa độ đã đối chiếu. `lech` mà đơn vị trả lời "Đúng" thì để trống, hiện ở danh sách cần xem.
+- `research_dinh_vi_ban_do`: admin bấm để nhận Mức 2 cho điểm `phu_hop` mà đơn vị chưa trả lời. `phu_hop` là tọa độ nằm trong đúng phường/xã ghi ở địa chỉ và cách đường cùng tên không quá 200 m.
+- `research_points.nguon_dinh_vi`: `don_vi`, `ban_do`, `nhom`. Mức do nhóm xếp (tệp Excel, duyệt tọa độ) không bị đổi tự động. Mức có trước khi thêm cột được coi là `nhom`. Dòng không sửa trong tệp Excel thì không gửi.
+- Rủi ro: Mức 1 dựa vào lời khai của đơn vị, không có ảnh hay tệp GPS kèm theo. Đường cùng tên trên bản đồ không xác nhận đúng số nhà, nên chỉ nhận Mức 2.
+- Review chéo: Codex 5, sửa 4, bỏ 1 vì nêu theo mục 4.7 và 4.10 cũ; agy 3, sửa phần xuất Excel, bỏ yêu cầu admin duyệt từng câu trả lời (trái quyết định đã duyệt) và yêu cầu nạp lại dòng không sửa thành mức của nhóm.
+
 ## 5. Thuật toán và quy tắc nghiệp vụ
 
 ### 5.1 Quyết định tiêu chí (sau vòng 2)

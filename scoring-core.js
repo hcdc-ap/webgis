@@ -477,6 +477,7 @@
       if (!ma && !m && !cc) return;
       var lap = ma && thay[ma]; thay[ma] = true;
       if (ma && !m && !lap) { trong++; return; }
+      if (ma && !lap && k && chu(r['Mức lúc tải tệp']) === k[1] && chu(r['Căn cứ lúc tải tệp']) === cc) { trong++; return; }   // dòng không sửa: không gửi, để mức tự động không thành mức của nhóm
       var l = !ma ? 'thiếu mã điểm' : lap ? 'mã điểm lặp lại' : !k ? 'mức phải là 1, 2 hoặc 3' : cc.length < 5 || cc.length > 500 ? 'căn cứ phải từ 5 đến 500 ký tự' : !(isFinite(la) && isFinite(ln)) ? 'thiếu tọa độ' : '';
       if (l) loi.push('dòng ' + (i + 2) + ' (' + (ma || 'trống') + '): ' + l); else dong.push({ diem_id: ma, lat: la, lng: ln, muc: Number(k[1]), muc_cu: Number(chu(r['Mức lúc tải tệp'])) || null, can_cu: cc });
     });

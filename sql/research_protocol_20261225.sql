@@ -283,6 +283,32 @@ end $$;
 -- Tọa độ từ trang tính (mục 4.7): research_toado_nhan chỉ tạo đề xuất; tọa độ thật chỉ đổi ở research_toado_duyet do admin gọi.
 -- p_rows: [{diem_id, lat, lng, xac_nhan}], được thiếu điểm (dòng lỗi script đã bỏ), không được trùng hoặc lạ mã.
 -- ---------------------------------------------------------------------
+-- Mức định vị tự động (mục 4.11). Nguồn 'nhom' (tệp Excel, duyệt tọa độ) không bao giờ bị đổi tự động.
+alter table public.research_points add column if not exists nguon_dinh_vi text check (nguon_dinh_vi in ('don_vi', 'ban_do', 'nhom')),
+  add column if not exists xac_nhan_dv text, add column if not exists xac_nhan_luc timestamptz;
+update public.research_points set nguon_dinh_vi = 'nhom' where muc_dinh_vi is not null and nguon_dinh_vi is null;   -- mức có trước khi thêm cột là do admin xếp
+-- Kết quả đối chiếu ngoại tuyến với bản đồ công khai; chỉ có giá trị cho đúng tọa độ đã đối chiếu.
+create table if not exists public.research_doi_chieu_ban_do (
+  dataset_id text not null, diem_id text not null, lat numeric not null, lng numeric not null,
+  ket_qua text not null check (ket_qua in ('phu_hop', 'lech', 'khong_ro')), mo_ta text not null,
+  primary key (dataset_id, diem_id), foreign key (dataset_id, diem_id) references public.research_points (dataset_id, diem_id)
+);
+alter table public.research_doi_chieu_ban_do enable row level security;
+revoke all on public.research_doi_chieu_ban_do from public, anon, authenticated;
+
+create or replace function public._research_muc_dv(p text) returns smallint language sql immutable set search_path = public, pg_temp as $$
+  select case normalize(p, NFC) when 'Đúng – đã đo GPS tại vòi lấy mẫu' then 1 when 'Đúng – khớp chính xác địa chỉ' then 1 when 'Gần đúng – đúng đoạn đường, lệch không quá 200 m' then 2 end::smallint $$;
+
+create or replace function public._research_dinh_vi_ap(p_dataset text) returns void language sql security definer set search_path = public, pg_temp as $$
+  update research_points p set muc_dinh_vi = m.muc, can_cu_dinh_vi = m.cc, nguon_dinh_vi = m.nguon, cap_nhat = now()
+  from (select q.diem_id, dv.muc, case when dv.muc is not null then format('Đơn vị cấp nước trả lời trên trang Data_2026: "%s", nhận ngày %s', q.xac_nhan_dv, to_char(q.xac_nhan_luc at time zone 'Asia/Ho_Chi_Minh', 'DD/MM/YYYY')) end cc, case when dv.muc is not null then 'don_vi' end nguon
+      from research_points q left join research_doi_chieu_ban_do b on b.dataset_id = q.dataset_id and b.diem_id = q.diem_id and abs(b.lat - q.lat) <= 0.000001 and abs(b.lng - q.lng) <= 0.000001
+      -- đơn vị ghi "Đúng" nhưng bản đồ cho thấy lệch: để trống cho admin xem
+      cross join lateral (select case when b.ket_qua is distinct from 'lech' then _research_muc_dv(q.xac_nhan_dv) end muc) dv
+      where q.dataset_id = p_dataset and q.nguon_dinh_vi is distinct from 'nhom'
+        and not (q.nguon_dinh_vi is not distinct from 'ban_do' and b.ket_qua is not distinct from 'phu_hop' and coalesce(q.xac_nhan_dv, 'Chưa kiểm tra được') = 'Chưa kiểm tra được')) m
+  where p.dataset_id = p_dataset and p.diem_id = m.diem_id and (p.muc_dinh_vi, p.can_cu_dinh_vi, p.nguon_dinh_vi) is distinct from (m.muc, m.cc, m.nguon) $$;
+
 create or replace function public.research_toado_nhan(p_khoa text, p_dataset text, p_rows jsonb, p_thu boolean default false)
 returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare moi int; ngoai text[]; cho int;
@@ -303,6 +329,10 @@ begin
     -- số hoặc xác nhận trên trang đã khác đề xuất đang chờ: thay bằng đề xuất có id mới, để admin không duyệt theo thông tin cũ
     update research_toado_de_xuat q set trang_thai = 'thay_the', xu_ly_luc = now() from _t t
       where q.dataset_id = p_dataset and q.trang_thai = 'cho_duyet' and q.diem_id = t.diem_id and (q.lat, q.lng, q.lat_cu, q.lng_cu, q.xac_nhan) is distinct from (t.lat, t.lng, t.lat_cu, t.lng_cu, t.xac_nhan);
+    -- câu trả lời chỉ gắn với điểm khi tọa độ trên trang trùng tọa độ đang dùng
+    update research_points p set xac_nhan_dv = normalize(t.xac_nhan, NFC), xac_nhan_luc = now() from _t t
+      where p.dataset_id = p_dataset and p.diem_id = t.diem_id and ST_Distance(t.g, t.g_cu) < 1 and p.xac_nhan_dv is distinct from normalize(t.xac_nhan, NFC);
+    perform _research_dinh_vi_ap(p_dataset);
     delete from _t where ST_Distance(g, g_cu) < 1;
     if exists (select 1 from _t) then
       create temp table _x on commit drop as
@@ -348,7 +378,7 @@ begin
   if gc is null and (not p_duyet or p_muc is not null) then raise exception 'Phải ghi lý do từ chối hoặc căn cứ của mức định vị'; end if;
   for q in select * from research_toado_de_xuat where id = any(p_ids) and dataset_id = p_dataset and trang_thai = 'cho_duyet' order by id for update loop
     if p_duyet then
-      update research_points set lat = q.lat, lng = q.lng, muc_dinh_vi = p_muc, can_cu_dinh_vi = gc, can_tinh_lai = true, cap_nhat = now()
+      update research_points set lat = q.lat, lng = q.lng, muc_dinh_vi = p_muc, can_cu_dinh_vi = gc, nguon_dinh_vi = case when p_muc is not null then 'nhom' end, xac_nhan_dv = null, xac_nhan_luc = null, can_tinh_lai = true, cap_nhat = now()
         where dataset_id = p_dataset and diem_id = q.diem_id and lat = q.lat_cu and lng = q.lng_cu;
       if not found then raise exception 'Tọa độ đang dùng của % đã khác lúc nhận đề xuất: chờ lần đồng bộ sau', q.diem_id; end if;
       perform 1 from research_dataset_samples s join water_reports w on w.sample_code = s.sample_code where s.dataset_id = p_dataset and s.diem_id = q.diem_id for update of w;   -- không ai sửa chen giữa lúc kiểm và ghi
@@ -382,6 +412,7 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
+revoke all on function public._research_dinh_vi_ap(text), public._research_muc_dv(text) from public, anon, authenticated;
 revoke all on function public._research_admin(), public._research_mo(text), public._research_dem(text), public._research_chan_ghi() from public, anon, authenticated;
 revoke all on function public.research_points_sync(text, text, jsonb, boolean, boolean) from public;
 grant execute on function public.research_points_sync(text, text, jsonb, boolean, boolean) to anon, authenticated;   -- tự kiểm khóa kênh

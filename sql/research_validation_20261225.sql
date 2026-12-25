@@ -141,13 +141,16 @@ begin
 end $$;
 
 -- ---------- Mức định vị (Bảng 2.6 đề cương, SPEC-018 mục 4.10) ----------
+drop function if exists public.research_dinh_vi_xem(text);
 create or replace function public.research_dinh_vi_xem(p_dataset text)
-returns table (diem_id text, dia_chi text, ten_xa text, lat numeric, lng numeric, muc smallint, can_cu text)
+returns table (diem_id text, dia_chi text, ten_xa text, lat numeric, lng numeric, muc smallint, can_cu text, nguon text, xac_nhan text, ban_do text, ban_do_mo_ta text)
 language plpgsql security definer set search_path = public, pg_temp stable as $$
 begin
   perform _research_admin();
   return query select p.diem_id, (select min(w.diachi::text) from research_dataset_samples s join water_reports w on w.sample_code = s.sample_code where s.dataset_id = p.dataset_id and s.diem_id = p.diem_id and w.status = 'approved'),
-    p.ma_xa, p.lat, p.lng, p.muc_dinh_vi, p.can_cu_dinh_vi from research_points p where p.dataset_id = p_dataset order by p.diem_id;
+    p.ma_xa, p.lat, p.lng, p.muc_dinh_vi, p.can_cu_dinh_vi, p.nguon_dinh_vi, p.xac_nhan_dv, b.ket_qua, b.mo_ta
+    from research_points p left join research_doi_chieu_ban_do b on b.dataset_id = p.dataset_id and b.diem_id = p.diem_id and abs(b.lat - p.lat) <= 0.000001 and abs(b.lng - p.lng) <= 0.000001
+    where p.dataset_id = p_dataset order by p.diem_id;
 end $$;
 
 -- Nạp cả tệp trong một giao dịch: một dòng sai thì không ghi gì. Tọa độ trong tệp phải còn trùng CSDL, để mức không gắn nhầm vào vị trí đã đổi.
@@ -165,14 +168,29 @@ begin
   if x is not null then raise exception 'Mức phải là 1, 2, 3 và căn cứ từ 5 đến 500 ký tự: %', x; end if;
   select string_agg(coalesce(ma, '(trống)'), ', ') into x from (select ma from _dv left join research_points p on p.dataset_id = p_dataset and p.diem_id = ma where p.diem_id is null or la is null or ln is null or abs(p.lat - la) > 0.000001 or abs(p.lng - ln) > 0.000001 limit 10) t;
   if x is not null then raise exception 'Không có mã điểm, hoặc tọa độ đã đổi so với tệp (tải tệp mới rồi xếp lại): %', x; end if;
-  select string_agg(ma, ', ') into x from (select ma from _dv join research_points p on p.dataset_id = p_dataset and p.diem_id = ma where p.muc_dinh_vi <> muc and p.muc_dinh_vi is distinct from muc_cu limit 10) t;
-  if x is not null then raise exception 'Người khác đã đổi mức sau khi bạn tải tệp (tải tệp mới): %', x; end if;
-  update research_points p set muc_dinh_vi = d.muc, can_cu_dinh_vi = d.cc, cap_nhat = now() from _dv d
+  select string_agg(ma, ', ') into x from (select ma from _dv join research_points p on p.dataset_id = p_dataset and p.diem_id = ma where p.muc_dinh_vi is distinct from muc and p.muc_dinh_vi is distinct from muc_cu limit 10) t;
+  if x is not null then raise exception 'Mức đã đổi sau khi bạn tải tệp (tải tệp mới): %', x; end if;
+  update research_points p set muc_dinh_vi = d.muc, can_cu_dinh_vi = d.cc, nguon_dinh_vi = 'nhom', cap_nhat = now() from _dv d
     where p.dataset_id = p_dataset and p.diem_id = d.ma and (p.muc_dinh_vi, p.can_cu_dinh_vi) is distinct from (d.muc::smallint, d.cc);
   get diagnostics n = row_count; drop table _dv;
   return jsonb_build_object('doi', n, 'con_trong', (select count(*) from research_points where dataset_id = p_dataset and muc_dinh_vi is null));
 end $$;
 
+-- Nhận Mức 2 cho điểm chưa xếp, đơn vị chưa trả lời, đã đối chiếu đúng phường và cách đường cùng tên không quá 200 m.
+create or replace function public.research_dinh_vi_ban_do(p_dataset text)
+returns int language plpgsql security definer set search_path = public, pg_temp as $$
+declare n int;
+begin
+  perform _research_admin();
+  perform _research_mo(p_dataset);
+  update research_points p set muc_dinh_vi = 2, can_cu_dinh_vi = 'Đối chiếu bản đồ công khai: ' || b.mo_ta, nguon_dinh_vi = 'ban_do', cap_nhat = now() from research_doi_chieu_ban_do b
+    where p.dataset_id = p_dataset and b.dataset_id = p.dataset_id and b.diem_id = p.diem_id and b.ket_qua = 'phu_hop' and abs(b.lat - p.lat) <= 0.000001 and abs(b.lng - p.lng) <= 0.000001
+      and p.muc_dinh_vi is null and coalesce(p.xac_nhan_dv, 'Chưa kiểm tra được') = 'Chưa kiểm tra được';
+  get diagnostics n = row_count; return n;
+end $$;
+
+revoke all on function public.research_dinh_vi_ban_do(text) from public, anon;
+grant execute on function public.research_dinh_vi_ban_do(text) to authenticated;
 revoke all on function public.research_dinh_vi_xem(text), public.research_dinh_vi_nap(text, jsonb) from public, anon;
 grant execute on function public.research_dinh_vi_xem(text), public.research_dinh_vi_nap(text, jsonb) to authenticated;
 revoke all on function public.research_tinh_tieu_chi(text, numeric, numeric), public.research_lop_xem(text), public.research_lop_duyet(text[], text), public.research_open_outcome(text, uuid) from public, anon;
