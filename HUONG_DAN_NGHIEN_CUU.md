@@ -53,11 +53,12 @@ Chạy một hàm: mở dự án, chọn tên hàm ở thanh trên, bấm **Run*
 | 3 | Điền Danh bạ, rồi **Quy trình tự động** > **Hiện danh sách** > **Đang bật** | Google Sheet, Web | Chuyên gia nhận thư mời |
 | 4 | Chốt vòng 1, chốt bộ tiêu chí sau vòng 2 | Web: **KAMET - duyệt tiêu chí** | Có danh sách tiêu chí giữ lại |
 | 5 | Lưu trọng số khi đủ ít nhất 8 chuyên gia nộp AHP | Web: **Tổng hợp trọng số AHP** | Trọng số khớp các tiêu chí giữ lại |
-| 6 | **Duyệt tọa độ** nếu có đề xuất, rồi **Tính tiêu chí từ bản đồ** (nhập ngưỡng áp lực đã chốt) | Web: **Chấm điểm nguy cơ** | Báo "Đã tính … cho 462 điểm" |
+| 6 | **Duyệt tọa độ** nếu có đề xuất, **Rà lớp ranh XR08**, rồi **Tính tiêu chí từ bản đồ** (nhập ngưỡng áp lực và bán kính đã chốt) | Web: **Chấm điểm nguy cơ** | Báo "Đã tính … cho 462 điểm" |
 | 7 | **Chấm thử R và R_NC**, **Xuất số liệu đối chiếu** cho người tính thứ hai | Như trên | Hai người lệch không quá 0,001 |
 | 8 | **Khóa tiêu chí và trọng số** | Như trên | Hiện "Đang khóa" và mã băm |
+| 9 | **Mở kết quả và kiểm chứng** (không quay lại được) | Như trên | Có bảng AUC; xuất tệp cho người tính thứ hai |
 
-Chưa xong bước 5 mà bấm **Chấm thử** thì web báo "bộ trọng số chưa khớp các tiêu chí được giữ sau Delphi". Đó là đúng thiết kế, không phải lỗi. Bước 6 chạy trước được để xem thử, nhưng phải chạy lại khi có ngưỡng áp lực hoặc tọa độ mới. Kiểm chứng trên bộ 2026 sau bước 8 chưa có trên web.
+Chưa xong bước 5 mà bấm **Chấm thử** thì web báo "bộ trọng số chưa khớp các tiêu chí được giữ sau Delphi". Đó là đúng thiết kế, không phải lỗi. Bước 6 chạy trước được để xem thử, nhưng phải chạy lại khi có ngưỡng áp lực hoặc tọa độ mới.
 
 ## Nguyên tắc để kết quả đáng tin
 
@@ -243,12 +244,16 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 **Khi có tọa độ mới:** đơn vị ghi vào **cả hai** cột "Vĩ độ đúng" và "Kinh độ đúng" trên trang `Data_2026`; hai cột "hiện có" do HCDC khóa. Chỉ ghi một cột thì bị báo lỗi ở `Loi_dong_bo`. Sáng hôm sau script tạo đề xuất và gửi thư cho chủ trang. CSDL chưa đổi cho tới khi admin mở **Chấm điểm nguy cơ**, bấm **Duyệt tọa độ**, chọn điểm rồi duyệt hoặc từ chối. Xếp mức định vị phải ghi căn cứ. Duyệt xong thì tính lại tiêu chí từ bản đồ. Khi bộ dữ liệu đã khóa thì không nhận tọa độ mới.
 
 **Chấm và khóa (admin, nút **Chấm điểm nguy cơ**, khối "Bộ dữ liệu nghiên cứu 2026"):**
-1. **Tính tiêu chí từ bản đồ:** HQ01, HQ02, BP01, BP02 (12 tháng trước kỳ xét là năm 2025). Nhập ngưỡng áp lực XR02 khi hội đồng chuyên gia đã xác nhận.
-2. **Chấm thử R và R_NC:** xem tỷ lệ có dữ liệu; tiêu chí bắt buộc dưới 70% tự chuyển sang tùy chọn. Chấm thử không lưu gì.
-3. **Xuất số liệu đối chiếu** cho người tính thứ hai làm lại bằng Excel; lệch quá 0,001 phải giải thích trước khi khóa.
-4. **Khóa tiêu chí và trọng số:** ghi người tham dự, hệ thống lưu mã băm. Sau đó không sửa được phiếu, tiêu chí, trọng số, thuộc tính. Hủy khóa phải ghi lý do và bản khóa cũ vẫn được giữ.
+1. **Rà lớp ranh XR08:** đối chiếu các khu công nghiệp, bãi chôn lấp, nghĩa trang lấy từ OpenStreetMap với danh mục chính thức, chọn **Dùng** hoặc **Bỏ**. Còn vùng chờ rà thì XR08 để trống.
+2. **Tính tiêu chí từ bản đồ:** HQ01, HQ02, XR08, BP01, BP02 (12 tháng trước kỳ xét là năm 2025). Nhập ngưỡng áp lực XR02 và bán kính XR08 đã được hội đồng chuyên gia chốt. XR08 chưa xét xâm nhập mặn khi chưa có dữ liệu.
+3. **Chấm thử R và R_NC:** xem tỷ lệ có dữ liệu; tiêu chí bắt buộc dưới 70% tự chuyển sang tùy chọn. Chấm thử không lưu gì.
+4. **Xuất số liệu đối chiếu** cho người tính thứ hai làm lại bằng Excel; lệch quá 0,001 phải giải thích trước khi khóa.
+5. **Khóa tiêu chí và trọng số:** mọi điểm phải được xếp mức định vị trước (Bảng 2.6 đề cương). Ghi người tham dự, hệ thống lưu mã băm. Sau đó không sửa được phiếu, tiêu chí, trọng số, thuộc tính. Hủy khóa phải ghi lý do và bản khóa cũ vẫn được giữ.
+6. **Mở kết quả và kiểm chứng:** chỉ chạy được khi đang khóa. Lần đầu phải gõ xác nhận; thời điểm mở được ghi vĩnh viễn. Nếu sau đó hủy khóa và khóa lại, mọi kết quả mới mang nhãn "phân tích bổ sung".
 
-**Chưa có:** XR08 (thiếu lớp khu công nghiệp và bản đồ xâm nhập mặn), XR09 (thiếu ngưỡng và định nghĩa mùa), bước mở kết cục và kiểm chứng 2026 (SPEC-018 đợt 3).
+**Đọc kết quả kiểm chứng:** phân tích chính là AUC của R_NC trên mẫu định kỳ. Dưới 10 điểm không đạt thì không kết luận; từ 10 điểm thì kết luận ở mức thăm dò. Định vị Mức 3 và mẫu chưa có kết luận đạt/không đạt bị loại, không tính là đạt. Mỗi điểm chỉ có một mẫu nên phân tích "chỉ mẫu đầu tiên" trùng với phân tích chính. Nút xuất cuối trang cho người thứ hai đủ số liệu để tính lại.
+
+**Chưa có:** bản đồ xâm nhập mặn cho XR08; XR09 (thiếu ngưỡng và định nghĩa mùa); cách xếp mức định vị cho điểm không đổi tọa độ; vùng mù lưới 500 m.
 
 ### 3.1. BƯỚC 1: GỘP MẪU → ĐIỂM
 1. Bấm **BƯỚC 1: GỘP MẪU → ĐIỂM**.

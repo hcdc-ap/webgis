@@ -638,6 +638,171 @@ def sensitivity_analyses(df: pd.DataFrame, feature_cols: list, alpha: float = 0.
 
 
 # =====================================================================
+# SPEC-018 mục 4.9 — Kiểm chứng trên bộ nghiên cứu 2026 (R_NC, 3 nhóm Jenks). Tách khỏi run_full_validation để số nền 2025 không đổi.
+# =====================================================================
+NHOM3 = ["Thấp", "Trung bình", "Cao"]
+
+
+def _so_khong_dat(y):
+    return int(np.sum(y))
+
+
+def _auc_cum(y, s, cum, n_boot, seed):
+    """AUC và KTC 95% bootstrap theo cụm. Cùng kết quả với _auc_boot_ci(groups=...) nhưng gộp sẵn theo cụm nên nhanh hơn nhiều."""
+    uniq, g = np.unique(cum, return_inverse=True)
+    P = np.zeros((len(uniq), int((y == 1).sum()))); P[g[y == 1], np.arange(P.shape[1])] = 1
+    N = np.zeros((len(uniq), int((y == 0).sum()))); N[g[y == 0], np.arange(N.shape[1])] = 1
+    d = s[y == 1][:, None] - s[y == 0][None, :]
+    A = P @ ((d > 0) + 0.5 * (d == 0)) @ N.T
+    p, n, rng, kq = P.sum(1), N.sum(1), np.random.RandomState(seed), []
+    for _ in range(n_boot):
+        c = np.bincount(rng.choice(len(uniq), size=len(uniq), replace=True), minlength=len(uniq))
+        mau = (c @ p) * (c @ n)
+        if mau > 0:
+            kq.append((c @ A @ c) / mau)
+    ci = [safe_float(np.percentile(kq, 2.5)), safe_float(np.percentile(kq, 97.5))] if kq else [None, None]
+    return {"auc": safe_float(roc_auc_score(y, s)), "ci95": ci, "n_lap_hop_le": len(kq), "n_cum": int(len(uniq))}
+
+
+def _fisher_3x2(obs):
+    """Fisher-Freeman-Halton chính xác cho bảng r x 2 (r <= 3): liệt kê mọi bảng cùng tổng biên, xác suất siêu bội từ scipy."""
+    n = obs.sum(1).astype(int); k = int(obs[:, 1].sum())
+    if len(n) == 2:
+        return float(st.fisher_exact(obs)[1])
+    a, b = np.meshgrid(np.arange(min(n[0], k) + 1), np.arange(min(n[1], k) + 1), indexing="ij")
+    c = k - a - b; ok = (c >= 0) & (c <= n[2])
+    p = st.multivariate_hypergeom.pmf(np.stack([a[ok], b[ok], c[ok]], axis=-1), m=n, n=k)
+    p0 = st.multivariate_hypergeom.pmf(obs[:, 1].astype(int), m=n, n=k)
+    return float(min(1.0, p[p <= p0 * (1 + 1e-7)].sum()))
+
+
+def _phat_hien_top(y, s, ty_le=0.2):
+    """Tỷ lệ điểm không đạt nằm trong ty_le điểm có điểm nguy cơ cao nhất; bằng điểm ở ranh giới thì tính theo kỳ vọng."""
+    k = int(np.ceil(ty_le * len(s) - 1e-9)); t = np.sort(s)[::-1][k - 1]
+    tren, bang = s > t, s == t
+    return float((y[tren].sum() + y[bang].sum() * (k - tren.sum()) / bang.sum()) / y.sum()), k
+
+
+def _nghien_cuu_phu(d, n_boot, seed):
+    y, s = d["y"].values.astype(int), d["s"].values.astype(float)
+    ra = {}
+    co = [g for g in NHOM3 if (d["nhom"] == g).any()]
+    obs = np.array([[int(((d["nhom"] == g) & (y == v)).sum()) for v in (0, 1)] for g in co], dtype=float).reshape(-1, 2)
+    ra["nhom"] = [{"nhom": g, "n": int(o.sum()), "khong_dat": int(o[1]), "ty_le": safe_float(o[1] / o.sum()),
+                   "ci95": [safe_float(v) for v in _wilson_ci(int(o[1]), int(o.sum()))]} for g, o in zip(co, obs)]
+    if len(co) >= 2 and obs[:, 0].sum() and obs[:, 1].sum():
+        chi2, p, _, ky_vong = st.chi2_contingency(obs, correction=False)
+        it = ky_vong.min() < 5
+        p = _fisher_3x2(obs) if it else float(p)
+        ra["so_sanh_nhom"] = {"phep": "Fisher–Freeman–Halton" if it and len(co) > 2 else "Fisher" if it else "χ²", "thong_ke": None if it else safe_float(chi2),
+                              "p": safe_float(p), "p_hien": format_p(p), "ky_vong_nho_nhat": safe_float(ky_vong.min())}
+        x = Table(obs, shift_zeros=False).test_ordinal_association(row_scores=np.array([NHOM3.index(g) + 1.0 for g in co]), col_scores=np.array([0.0, 1.0]))
+        ra["xu_huong"] = {"z": safe_float(x.zscore), "p": safe_float(x.pvalue), "p_hien": format_p(x.pvalue)}
+    if len(np.unique(y)) < 2:
+        return ra
+    u, p = st.mannwhitneyu(s[y == 1], s[y == 0], alternative="two-sided")
+    ra["mann_whitney"] = {"u": safe_float(u), "p": safe_float(p), "p_hien": format_p(p), "trung_vi_khong_dat": safe_float(np.median(s[y == 1])), "trung_vi_dat": safe_float(np.median(s[y == 0]))}
+    f, t, _ = roc_curve(y, s)
+    ra["roc"] = {"fpr": f.tolist(), "tpr": t.tolist()}
+    cat = _finite_youden_cut(y, s)
+    if cat is not None:
+        dt = s >= cat; tp, fn, tn, fp = int((dt & (y == 1)).sum()), int((~dt & (y == 1)).sum()), int((~dt & (y == 0)).sum()), int((dt & (y == 0)).sum())
+        ra["youden"] = {"nguong": cat, "do_nhay": tp / (tp + fn), "do_nhay_ci95": [safe_float(v) for v in _wilson_ci(tp, tp + fn)],
+                        "do_dac_hieu": tn / (tn + fp), "do_dac_hieu_ci95": [safe_float(v) for v in _wilson_ci(tn, tn + fp)]}
+    v, k = _phat_hien_top(y, s)
+    uniq, g = np.unique(d["cum"].values, return_inverse=True); tv = [np.where(g == i)[0] for i in range(len(uniq))]; rng, bs = np.random.RandomState(seed), []
+    for _ in range(n_boot):
+        ix = np.concatenate([tv[i] for i in rng.choice(len(uniq), size=len(uniq), replace=True)])
+        if y[ix].sum():
+            bs.append(_phat_hien_top(y[ix], s[ix])[0])
+    ra["top20"] = {"ty_le": v, "so_diem": k, "ci95": [safe_float(np.percentile(bs, 2.5)), safe_float(np.percentile(bs, 97.5))]}
+    return ra
+
+
+def run_research_validation(points: list, phuong_an: list, bootstrap_n: int = 2000, random_state: int = 42) -> dict:
+    """
+    points: [{cum, nhom, r_nc, khong_dat, khong_dat_gop, khong_dat_mau_dau, khong_dat_nhom_a, n_mau, du_nhom_a, muc_dinh_vi, giap_ranh, bien}];
+    kết cục None = chưa xác định, không coi là đạt. phuong_an: từ ScoringCore.phuongAnDoNhay, r_nc cùng thứ tự với points.
+    """
+    t0 = time.time()
+    df = pd.DataFrame(points)
+    kq_cot = {c: pd.to_numeric(df[c], errors="coerce") for c in ("khong_dat", "khong_dat_gop", "khong_dat_mau_dau", "khong_dat_nhom_a", "r_nc")}
+    muc_3 = df["muc_dinh_vi"].eq(3)   # tiêu chuẩn chọn: chỉ Mức 1 và Mức 2
+    for c in kq_cot:
+        if c != "r_nc":
+            kq_cot[c] = kq_cot[c].mask(muc_3)
+    cum = pd.Series([c if c is not None and c == c else f"?{i}" for i, c in enumerate(df["cum"])])   # điểm không rõ phường là một cụm riêng
+
+    def tach(s, y=None, loc=None):
+        d = pd.DataFrame({"y": kq_cot["khong_dat"] if y is None else y, "s": s, "cum": cum, "nhom": df["nhom"]})
+        return (d if loc is None else d[loc]).dropna(subset=["y", "s"])
+
+    def auc(d, boot=True):
+        y = d["y"].values.astype(int); o = {"n": int(len(d)), "n_khong_dat": _so_khong_dat(y)}
+        if len(np.unique(y)) < 2:
+            return {**o, "ly_do": "không có điểm không đạt" if o["n_khong_dat"] == 0 else "không có điểm đạt"}
+        s = d["s"].values.astype(float)
+        return {**o, **(_auc_cum(y, s, d["cum"].values.astype(str), bootstrap_n, random_state) if boot else {"auc": safe_float(roc_auc_score(y, s))})}
+
+    chinh = tach(kq_cot["r_nc"]); pc = auc(chinh); k = pc["n_khong_dat"]
+    pc["ket_luan"] = "thieu_du_lieu" if pc["n"] == 0 else "mo_ta" if k == 0 else "mot_lop" if k == pc["n"] else "khong_ket_luan" if k < 10 else "tham_do"
+    pc["n_muc_3"] = int(muc_3.sum()); pc["n_khong_co_ket_cuc"] = int(kq_cot["khong_dat"].isna().sum() - muc_3.sum()); pc["n_khong_co_diem"] = int((kq_cot["khong_dat"].notna() & kq_cot["r_nc"].isna()).sum())
+    s = chinh["s"]
+    pc["phan_bo"] = {t: safe_float(v) for t, v in zip(("nho_nhat", "q1", "trung_vi", "q3", "lon_nhat"), np.percentile(s, [0, 25, 50, 75, 100]))} if len(s) else None
+
+    do_nhay, phu, muc = [], _nghien_cuu_phu(chinh, bootstrap_n, random_state) if len(chinh) else {}, {}
+    for v in phuong_an:
+        if v.get("ly_do"):
+            (do_nhay.append(v) if v["loai"] != "phu" else phu.__setitem__("auc_kn", v)); continue
+        d = tach(pd.to_numeric(pd.Series(v["r_nc"]), errors="coerce"))
+        if v["loai"] == "trong_so":
+            x = auc(d, False)
+            if "auc" in x:
+                muc.setdefault(int(round(v["muc"])), []).append((x["auc"], v["ten"]))
+            continue
+        x = {"ma": v["ma"], "ten": v["ten"], **auc(d)}
+        if v["loai"] == "phu":
+            phu["auc_kn"] = x
+        else:
+            do_nhay.append(x)
+
+    def them(ma, ten, ly_do=None, **kw):
+        do_nhay.append({"ma": ma, "ten": ten, "ly_do": ly_do} if ly_do else {"ma": ma, "ten": ten, **auc(tach(kq_cot["r_nc"], **kw))})
+    them("gop_dot_xuat", "Gộp thêm mẫu đột xuất", y=kq_cot["khong_dat_gop"])
+    mot_mau = bool((df["n_mau"] <= 1).all())
+    them("mau_dau", "Chỉ mẫu đầu tiên của mỗi điểm", "mỗi điểm chỉ có một mẫu nên trùng với phân tích chính" if mot_mau else None, y=kq_cot["khong_dat_mau_dau"])
+    if mot_mau:
+        them("so_mau", "Hiệu chỉnh theo số lần lấy mẫu", "mỗi điểm chỉ có một mẫu nên không áp dụng được")
+    else:
+        do_nhay.append({"ma": "so_mau", "ten": "Hiệu chỉnh theo số lần lấy mẫu", **_hieu_chinh_so_mau(chinh.assign(n_mau=df["n_mau"]))})
+    them("nhom_a", "Chỉ mẫu đủ thông số nhóm A", "chưa có danh mục nhóm A" if df["du_nhom_a"].isna().all() else None, y=kq_cot["khong_dat_nhom_a"])
+    them("muc_2", "Loại điểm định vị Mức 2", "còn điểm chưa xếp mức định vị" if df.loc[chinh.index, "muc_dinh_vi"].isna().any() else None, loc=df["muc_dinh_vi"].eq(1))
+    them("giap_ranh", "Loại điểm cách ranh giới phường dưới 200 m", loc=~df["giap_ranh"].eq(True))
+
+    bien = pd.DataFrame(list(df["bien"])) if "bien" in df else pd.DataFrame()
+    h = pd.concat([kq_cot["khong_dat"].rename("khong_dat"), bien], axis=1).dropna(subset=["khong_dat"])
+    cot = [c for c in bien.columns if h[c].notna().any() and h[c].nunique() > 1]
+    du = h.dropna(subset=cot); epv = du["khong_dat"].sum() / len(cot) if cot else 0
+    hoi_quy = {"epv": safe_float(epv), "bien": cot, "n": int(len(du))}
+    if epv >= 10:
+        m = logistic_multivariate(du.astype(float), cot)
+        hoi_quy.update({"ket_qua": m} if m["result"] else {"ly_do": "; ".join(m["warnings"]) or "mô hình không hội tụ"})
+    else:
+        hoi_quy["ly_do"] = "dưới 10 điểm không đạt cho mỗi biến"
+    return {"loai": "nghien_cuu_2026", "chinh": pc, "phu": phu, "do_nhay": do_nhay,
+            "trong_so": [{"muc": m, "auc_thap": min(x)[0], "auc_cao": max(x)[0], "n": len(x)} for m, x in sorted(muc.items())], "hoi_quy": hoi_quy,
+            "metadata": {"n_points": len(df), "n_khong_dat": k, "bootstrap_n": bootstrap_n, "random_state": random_state, "elapsed_seconds": round(time.time() - t0, 3), "library_versions": library_versions()}}
+
+
+def _hieu_chinh_so_mau(d):
+    y = d["y"].astype(int)
+    if y.sum() < 20 or (1 - y).sum() < 20:
+        return {"ly_do": "dưới 10 điểm không đạt cho mỗi biến"}
+    kq, cb = _fit_logit_safe(y, sm.add_constant(pd.DataFrame({"r_nc": d["s"].astype(float), "log_so_mau": np.log(d["n_mau"].astype(float))})))
+    return {"n": int(len(d)), "n_khong_dat": int(y.sum()), "or_r_nc_moi_0_1": safe_float(np.exp(kq.params["r_nc"] / 10)), "p": safe_float(kq.pvalues["r_nc"])} if kq is not None else {"ly_do": "; ".join(cb)}
+
+
+# =====================================================================
 # HÀM ĐIỀU PHỐI CHÍNH — gọi từ main.py (endpoint /validate) & verify.py
 # =====================================================================
 def run_full_validation(points: list, alpha: float = 0.05, bootstrap_n: int = 2000, random_state: int = 42) -> dict:

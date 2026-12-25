@@ -49,4 +49,25 @@ const lon = Array.from({ length: 462 }, rnd), t0 = Date.now(); S.jenksBreaks(lon
 gan(S.spearman([1, 2, 3, 4], [10, 20, 30, 40]), 1); gan(S.spearman([1, 2, 3], [3, 2, 1]), -1); gan(S.spearman([1, 2, 2, 3], [1, 2, 3, 4]), 0.9486832980505138); assert.strictEqual(S.spearman([1, 1], [1, 2]), null);
 const cl = S.capChongLan([1, 2, 3, 4].map((i) => ({ water_age_gio: i, tuoi_ong_nam: i * i, mat_do_dan_cu: i })), ['KN03', 'KN04', 'HQ01']); assert.deepStrictEqual(cl.map((x) => [x.a, x.b, x.n]), [['KN03', 'KN04', 4]]);
 assert.deepStrictEqual(['KN08', 'HQ01', 'DBP02'].map(S.maHienThi), ['XR08', 'HQ01', 'BP02']);
+// SPEC-018 mục 4.8: không có dữ liệu mặn ở điểm nào thì XR08 vẫn có đủ 0 và 1; có ở một phần điểm thì giữ quy tắc "hoặc"
+{
+  const S = require('../scoring-core.js'), W = [{ ma_tieu_chi: 'KN08', w_toan_cuc: 0.5 }, { ma_tieu_chi: 'HQ02', w_toan_cuc: 0.3 }, { ma_tieu_chi: 'HQ01', w_toan_cuc: 0.2 }];
+  const P = Array.from({ length: 12 }, (_, i) => ({ diem_id: 'D' + i, gan_o_nhiem: i < 11 ? i % 2 === 0 : null, xam_nhap_man: null, kc_o_nhiem_m: i < 11 ? (i % 2 ? 600 + 100 * i : 100 * (i % 5)) : null, gan_co_so_nhay_cam: i % 3 === 0, kc_nhay_cam_m: i % 3 ? 400 : 100, mat_do_dan_cu: i * 10, uoc_luong: [] }));
+  const k = S.chamBoDuLieu(P, W, ['KN08']), t = k.tieu_chi.find((x) => x.ma === 'KN08');
+  assert.strictEqual(t.n, 11, 'diem khong gan nguon o nhiem phai co du lieu (0), khong phai trong'); assert.strictEqual(k.xr08_khong_xet_man, true);
+  assert.ok(Math.abs(k.diem[1].r - 0.2 * 10 / 110) < 1e-12 && k.diem[11].r === null && P[1].xam_nhap_man === null, 'khong ghi vao du lieu goc');
+  const Q = P.map((p, i) => ({ ...p, xam_nhap_man: i === 1 ? true : i === 3 ? false : null })), q = S.chamBoDuLieu(Q, W, []);
+  assert.strictEqual(q.xr08_khong_xet_man, false); assert.strictEqual(q.tieu_chi.find((x) => x.ma === 'KN08').n, 8, '6 diem gan nguon, 1 diem man, 1 diem biet ca hai');
+  assert.strictEqual(S.chamBoDuLieu(P, W.slice(1), []).xr08_khong_xet_man, false, 'khong giu XR08 thi khong can ghi chu');
+  const d = S.phuongAnDoNhay(P, { trong_so: k.trong_so, tieu_chi: k.tieu_chi }), m = Object.fromEntries(d.phuong_an.map((x) => [x.ma, x]));
+  assert.deepStrictEqual(d.goc.diem, S.chamBoDuLieu(P, W.slice().sort((a, b) => (a.ma_tieu_chi < b.ma_tieu_chi ? -1 : 1)), ['KN08']).diem, 'phuong an goc phai trung ban khoa');
+  assert.strictEqual(d.phuong_an.filter((x) => x.loai === 'trong_so').length, 12); assert.ok(d.phuong_an.every((x) => x.ly_do || x.r_nc.length === 12));
+  assert.ok(m.xr08_250.r_nc[4] < d.goc.diem[4].r_nc && m.xr08_1000.r_nc[1] > d.goc.diem[1].r_nc && m.xr08_1000.r_nc[11] === null, 'ban kinh nho thi it diem gan hon, lon thi nhieu hon, trong van trong');
+  assert.ok(m.hq02_500.r_nc[1] > d.goc.diem[1].r_nc && m.hq02_200.r_nc[1] === d.goc.diem[1].r_nc); assert.deepStrictEqual(m.kn.r_nc.slice(0, 2), [1, 0]);
+  { const X = (a, b) => [{ diem_id: 'a', gan_co_so_nhay_cam: true, mat_do_dan_cu: 0, uoc_luong: [] }, { diem_id: 'b', gan_co_so_nhay_cam: false, mat_do_dan_cu: 9, uoc_luong: [] }], z = Object.fromEntries(S.phuongAnDoNhay(X(), { trong_so: { HQ01: 0.5, HQ02: 0.5 }, tieu_chi: [] }).phuong_an.map((x) => [x.ma, x]));
+    assert.ok(Math.abs(z['w_HQ02_0.2'].r_nc[0] - 0.6) < 1e-12 && Math.abs(z['w_HQ02_0.2'].r_nc[1] - 0.4) < 1e-12, 'tang 20% la 0,5 thanh 0,6'); }
+  const gh = m['w_HQ01_0.1'].giu_hang; assert.ok(gh.spearman > 0.9 && gh.giu_top20 > 0 && gh.giu_top20 <= 1);
+  const e = S.phuongAnDoNhay(P.map((p) => ({ ...p, kc_nhay_cam_m: null })), { trong_so: { HQ02: 0.6, HQ01: 0.4 }, tieu_chi: [] }).phuong_an.filter((x) => x.ly_do).map((x) => x.ma);
+  assert.deepStrictEqual(e, ['kn', 'xr08_250', 'xr08_1000', 'hq02_200', 'hq02_500']);
+}
 console.log('✅ scoring_core: tất cả đạt');

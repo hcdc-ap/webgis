@@ -3775,22 +3775,25 @@ async function executeImport() {
 
         function ncTinhTieuChi() {
           return ncChay('Không tính được tiêu chí', async () => {
-            const { data: d, error } = await supabaseClient.from('research_datasets').select('nguong_ap_luc_m').eq('id', NC_BO).maybeSingle();
+            const { data: d, error } = await supabaseClient.from('research_datasets').select('nguong_ap_luc_m, ban_kinh_o_nhiem_m').eq('id', NC_BO).maybeSingle();
             if (error) throw error;
             if (!d) throw new Error('chưa nạp bộ dữ liệu 2026');
             const h = await Swal.fire({
               title: 'Tính tiêu chí từ bản đồ', input: 'text', inputValue: d.nguong_ap_luc_m === null ? '' : String(d.nguong_ap_luc_m).replace('.', ','),
               inputLabel: 'Ngưỡng áp lực thấp XR02 (m cột nước) do hội đồng chuyên gia xác nhận. Để trống nếu chưa có.',
-              showCancelButton: true, confirmButtonText: 'Tính', cancelButtonText: 'Hủy',
+              showCancelButton: true, confirmButtonText: 'Tiếp', cancelButtonText: 'Hủy',
               inputValidator: (v) => (v.trim() && !(Number(v.replace(',', '.')) > 0) ? 'Nhập số lớn hơn 0 hoặc để trống' : undefined),
             });
             if (!h.isConfirmed) return;
-            const v = h.value.trim(), k = await ncRpc('research_tinh_tieu_chi', { p_dataset: NC_BO, p_nguong_ap_luc_m: v ? Number(v.replace(',', '.')) : null });
+            const b = await Swal.fire({ title: 'Bán kính nguồn ô nhiễm XR08', input: 'text', inputValue: String(Number(d.ban_kinh_o_nhiem_m)), inputLabel: 'Đơn vị mét. Đề cương đề xuất 500; hội đồng chuyên gia chốt trước khi khóa.', showCancelButton: true, confirmButtonText: 'Tính', cancelButtonText: 'Hủy',
+              inputValidator: (v) => (/^\d+$/.test(v.trim()) && Number(v) >= 50 && Number(v) <= 5000 ? undefined : 'Nhập số nguyên từ 50 đến 5000') });
+            if (!b.isConfirmed) return;
+            const v = h.value.trim(), k = await ncRpc('research_tinh_tieu_chi', { p_dataset: NC_BO, p_nguong_ap_luc_m: v ? Number(v.replace(',', '.')) : null, p_ban_kinh_o_nhiem_m: Number(b.value) });
             ncCham = null;
             ncHien(`Đã tính HQ01, HQ02, BP01, BP02 cho <b>${k.n}</b> điểm, dựa trên ${k.vi_tri_12_thang_truoc} vị trí ngoại kiểm trong 12 tháng trước kỳ xét.
               Vùng mù: ${k.BP01} điểm. Gần trường học, bệnh viện, phòng khám: ${k.HQ02} điểm. Cách ranh giới phường dưới 200 m: ${k.giap_ranh} điểm.
               ${k.ngoai_ranh_gioi ? `<br><b>${k.ngoai_ranh_gioi} điểm nằm ngoài ranh giới hành chính</b>, cần kiểm tra tọa độ.` : ''}
-              <br>Chưa tính: XR08 (thiếu lớp khu công nghiệp và xâm nhập mặn), XR09 (chờ ngưỡng từ Delphi).`);
+              <br>${k.XR08 === null || k.XR08 === undefined ? 'Chưa tính XR08: lớp ranh chưa nạp hoặc còn vùng chờ rà (nút "Rà lớp ranh XR08").' : `XR08: ${k.XR08} điểm cách khu công nghiệp, bãi chôn lấp hoặc nghĩa trang không quá ${k.ban_kinh_o_nhiem_m} m; chưa xét xâm nhập mặn.`} Chưa tính XR09 (chờ ngưỡng từ Delphi).`);
           });
         }
 
@@ -3844,6 +3847,7 @@ async function executeImport() {
             const k = ncCham.kq, ten = ScoringCore.maHienThi, dem = (g) => k.diem.filter((d) => d.nhom_nc === g).length;
             const top = k.diem.filter((d) => d.xep_hang).sort((a, b) => a.xep_hang - b.xep_hang).slice(0, 30);
             ncHien(`<p><b>${k.n_r}/${k.n}</b> điểm đủ điều kiện xếp hạng (${ncPt(k.ty_le_du_dieu_kien)}); <b>${k.n_r_nc}</b> điểm có R_NC.
+              ${k.xr08_khong_xet_man ? '<br>XR08 chỉ xét nguồn ô nhiễm, chưa xét xâm nhập mặn.' : ''}
               ${k.ty_le_du_dieu_kien < 0.7 ? '<br><b>Dưới 70%:</b> theo đề cương, phải báo cáo là kết quả về tính khả thi và thực hiện phương án dự phòng.' : ''}</p>
               <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>Tiêu chí</th><th>Trọng số</th><th>Điểm có dữ liệu</th><th>Tỷ lệ</th><th>Dự kiến</th><th>Sau rà soát</th></tr></thead><tbody>
               ${k.tieu_chi.map((t) => `<tr><td>${escapeHtml(ten(t.ma))}</td><td>${ncSo(k.trong_so[t.ma])}</td><td>${t.n}</td><td>${ncPt(t.ty_le)}</td><td>${t.du_kien}</td><td>${t.chot === t.du_kien ? t.chot : `<b>${t.chot}</b> (dưới 70%)`}</td></tr>`).join('')}</tbody></table></div>
@@ -3856,13 +3860,13 @@ async function executeImport() {
 
         function ncXuatCsv() {
           return ncChay('Không xuất được', async () => {
-            const { kq, points } = await ncTaiVaCham(), codes = kq.tieu_chi.map((t) => t.ma), f = (v) => (v === null || v === undefined ? 'NA' : typeof v === 'number' ? v.toFixed(6) : v);
+            const { kq, points } = await ncTaiVaCham(), codes = kq.tieu_chi.map((t) => t.ma), cb = ScoringCore.chuanBiDiem(points), f = (v) => (v === null || v === undefined ? 'NA' : typeof v === 'number' ? v.toFixed(6) : v);
             const dong = kq.diem.map((d, i) => {
-              const p = ScoringCore.boUocLuong(points[i]), tho = codes.map((c) => ScoringCore.getFeatureValue(p, ScoringCore.CRITERIA_MAP[c]));
+              const p = cb[i], tho = codes.map((c) => ScoringCore.getFeatureValue(p, ScoringCore.CRITERIA_MAP[c]));
               const chuan = codes.map((c) => ScoringCore.normalizeValue(c, ScoringCore.getRawValue(p, ScoringCore.CRITERIA_MAP[c]), kq.chuan_hoa));
               return [d.diem_id, ...tho.map(f), ...chuan.map(f), f(d.do_phu_r), f(d.r), d.xep_hang || 'NA', f(d.do_phu_nc), f(d.r_nc), d.nhom_nc || 'NA'];
             });
-            const dau = [['# trong_so', ...codes.map((c) => kq.trong_so[c])], ['# bat_buoc', ...kq.bat_buoc.map(ScoringCore.maHienThi)], ['# jenks_r_nc', ...(kq.jenks_r_nc || ['NA'])],
+            const dau = [['# trong_so', ...codes.map((c) => kq.trong_so[c])], ['# bat_buoc', ...kq.bat_buoc.map(ScoringCore.maHienThi)], ['# jenks_r_nc', ...(kq.jenks_r_nc || ['NA'])], ['# xr08_khong_xet_man', kq.xr08_khong_xet_man],
               ['ma_diem', ...codes.map((c) => ScoringCore.maHienThi(c) + '_tho'), ...codes.map((c) => ScoringCore.maHienThi(c) + '_chuan'), 'do_phu_R', 'R', 'hang', 'do_phu_R_NC', 'R_NC', 'nhom_R_NC']];
             const link = document.createElement('a');
             link.href = URL.createObjectURL(new Blob(['\ufeff' + dau.concat(dong).map((r) => r.map((v) => PlannerCore.csvSafe(v)).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
@@ -3881,18 +3885,136 @@ async function executeImport() {
               showToast('success', 'Đã hủy khóa.');
             } else {
               if (!ncCham) throw new Error('cần chấm thử và xem kết quả trước khi khóa');
-              const { kq, capNhat } = ncCham;
+              const { kq, points, capNhat } = ncCham, chuaMuc = points.filter((p) => !p.muc_dinh_vi).length;
+              if (chuaMuc) throw new Error(`còn ${chuaMuc} điểm chưa xếp mức định vị (Bảng 2.6 của đề cương)`);
               if (kq.chong_lan.length) throw new Error('còn tiêu chí chồng lấn chưa xử lý');
               if (!kq.jenks_r_nc) throw new Error('chưa phân được 3 nhóm R_NC');
               const h = await Swal.fire({ icon: 'warning', title: 'Khóa tiêu chí và trọng số?', input: 'text', inputLabel: `Sau khi khóa không sửa được phiếu, tiêu chí, trọng số và thuộc tính. ${kq.n_r}/${kq.n} điểm có R. Ghi tên những người tham dự:`, showCancelButton: true, confirmButtonText: 'Khóa', cancelButtonText: 'Để sau',
                 inputValidator: (v) => (v.trim().length < 3 ? 'Ghi tên người tham dự' : undefined) });
               if (!h.isConfirmed) return;
               const { diem, ...payload } = kq;
-              await ncRpc('research_lock', { p_dataset: NC_BO, p_payload: { ...payload, nguong_kamet: AHPCore.NGUONG, phien_ban: { scoring_core: 'spec018-dot2' } }, p_diem: diem, p_nguoi_tham_du: h.value.trim(), p_cap_nhat: capNhat });
+              await ncRpc('research_lock', { p_dataset: NC_BO, p_payload: { ...payload, nguong_kamet: AHPCore.NGUONG, phien_ban: { scoring_core: 'spec018-dot3' } }, p_diem: diem, p_nguoi_tham_du: h.value.trim(), p_cap_nhat: capNhat });
               ncCham = null; showToast('success', 'Đã khóa tiêu chí và trọng số.');
             }
             setTimeout(ncHienKhoa);
           });
+        }
+
+        /**
+         * SPEC-018 đợt 3 (mục 4.8, 4.9): lớp ranh XR08 và kiểm chứng sau khi khóa.
+         * Điểm nguy cơ do ScoringCore tính, thống kê do stats_core.py tính; ở đây chỉ đọc, gọi, hiện.
+         */
+        const NC_LOAI_LOP = { khu_cong_nghiep: 'Khu công nghiệp', bai_chon_lap: 'Bãi chôn lấp', nghia_trang: 'Nghĩa trang' };
+        const NC_TT_LOP = { cho_duyet: 'chờ rà', dung: 'dùng', loai: 'bỏ' };
+        let ncKiem = null; // kết quả kiểm chứng gần nhất, để xuất đối chiếu
+        async function ncBangLop() {
+          const ds = await ncRpc('research_lop_xem', { p_dataset: NC_BO }), cho = ds.filter((d) => d.trang_thai === 'cho_duyet').length;
+          ncHien(!ds.length ? 'Chưa nạp lớp ranh nào cho XR08.' : `<p>${ds.length} vùng từ OpenStreetMap (© OpenStreetMap contributors, ODbL), <b>${cho}</b> vùng chờ rà. Đối chiếu tên với danh mục khu công nghiệp chính thức.
+            XR08 chỉ được tính khi không còn vùng chờ rà và có ít nhất một khu công nghiệp được dùng.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px"><button class="btn-execute" onclick="ncDuyetLop('dung')">Dùng vùng đã chọn</button><button class="btn-secondary" style="margin:0" onclick="ncDuyetLop('loai')">Bỏ vùng đã chọn</button></div>
+            <div class="table-responsive"><table class="table table-bordered"><thead><tr><th><input type="checkbox" aria-label="Chọn tất cả" onchange="document.querySelectorAll('.nc-lop').forEach((o) => { o.checked = this.checked; })"></th><th>Loại</th><th>Tên</th><th>Diện tích (ha)</th><th>Điểm trong 1.000 m</th><th>Trạng thái</th><th>Bản đồ</th></tr></thead><tbody>
+            ${ds.map((d) => `<tr><td><input type="checkbox" class="nc-lop" value="${escapeHtml(d.id)}" aria-label="Chọn ${escapeHtml(d.ten || d.id)}"></td><td>${NC_LOAI_LOP[d.loai]}</td><td>${escapeHtml(d.ten || 'không có tên')}</td><td>${ncSo(d.dien_tich_ha, 1)}</td><td>${Number(d.so_diem)}</td><td>${NC_TT_LOP[d.trang_thai]}</td><td><a href="https://www.openstreetmap.org/${escapeHtml(d.id)}" target="_blank" rel="noopener">Xem</a></td></tr>`).join('')}</tbody></table></div>`);
+        }
+        function ncLop() { return ncChay('Không đọc được lớp ranh', ncBangLop); }
+        function ncDuyetLop(tt) {
+          return ncChay('Không lưu được', async () => {
+            const ids = [...document.querySelectorAll('.nc-lop')].filter((o) => o.checked).map((o) => o.value);
+            if (!ids.length) throw new Error('chưa chọn vùng nào');
+            const n = await ncRpc('research_lop_duyet', { p_ids: ids, p_trang_thai: tt });
+            ncCham = null; showToast('success', `Đã cập nhật ${n} vùng. Cần tính lại tiêu chí từ bản đồ.`);
+            await ncBangLop();
+          });
+        }
+
+        async function ncChayKiemChung(mo) {
+          const [points, { data: l, error }] = await Promise.all([
+            fetchAllRows('research_points', '*', (q) => q.eq('dataset_id', NC_BO).order('diem_id')),
+            supabaseClient.from('research_locks').select('payload').eq('id', mo.lock_id).maybeSingle(),
+          ]);
+          if (error) throw error;
+          const khoa = l.payload.payload, theo = {}, daKhoa = {}, S = ScoringCore;
+          mo.diem.forEach((d) => { theo[d.diem_id] = d; }); l.payload.diem.forEach((d) => { daKhoa[d.diem_id] = d; });
+          const dn = S.phuongAnDoNhay(points, khoa);
+          // tính lại phải trùng bản khóa, nếu không thì dữ liệu hoặc công thức đã đổi
+          const lech = dn.goc.diem.filter((d) => { const k = daKhoa[d.diem_id]; return !k || (d.r_nc === null) !== (k.r_nc === null) || Math.abs(d.r_nc - k.r_nc) > 1e-6 || d.nhom_nc !== k.nhom_nc; });
+          if (lech.length || dn.goc.diem.length !== l.payload.diem.length || points.some((p) => !theo[p.diem_id])) throw new Error(`điểm tính lại không trùng bản khóa (${lech.length} điểm lệch). Không chạy kiểm chứng.`);
+          const cb = S.chuanBiDiem(points), codes = Object.keys(khoa.trong_so).filter((c) => /^(KN|HQ)/.test(c)).sort();
+          const vao = points.map((p, i) => {
+            const k = theo[p.diem_id], bien = {};
+            codes.forEach((c) => { const v = S.getFeatureValue(cb[i], S.CRITERIA_MAP[c]); bien[S.maHienThi(c)] = v === null ? null : Number(v); });
+            return { cum: p.ma_xa, nhom: dn.goc.diem[i].nhom_nc, r_nc: dn.goc.diem[i].r_nc, khong_dat: k.khong_dat, khong_dat_gop: k.khong_dat_gop_dot_xuat, khong_dat_mau_dau: k.khong_dat_mau_dau, n_mau: k.n_mau, du_nhom_a: k.du_nhom_a, khong_dat_nhom_a: k.khong_dat_nhom_a, muc_dinh_vi: p.muc_dinh_vi, giap_ranh: p.giap_ranh, bien };
+          });
+          const kq = await runStatsInBrowser({ che_do: 'nghien_cuu', points: vao, phuong_an: dn.phuong_an, alpha: 0.05, bootstrap_n: 2000, random_state: 42 }, (t) => ncHien(escapeHtml(t)));
+          const giu = dn.phuong_an.filter((p) => p.giu_hang);
+          kq.trong_so.forEach((t) => { const x = giu.filter((p) => Math.round(p.muc) === t.muc).map((p) => p.giu_hang); if (x.length) { const sp = x.map((o) => o.spearman).filter(Number.isFinite); t.spearman_thap = sp.length ? Math.min(...sp) : null; t.giu_top20_thap = Math.min(...x.map((o) => o.giu_top20)); } });
+          Object.assign(kq, { khoa: { id: mo.lock_id, sha256: mo.sha256, mo_luc: mo.mo_luc }, bo_sung: mo.bo_sung, xr08_khong_xet_man: !!khoa.xr08_khong_xet_man });
+          return { kq, points, vao, dn };
+        }
+
+        const NC_KET_LUAN = {
+          thieu_du_lieu: 'Không có điểm nào vừa có kết cục vừa có R_NC: chưa kiểm chứng được.',
+          mot_lop: 'Mọi điểm đều không đạt: không tính được AUC.',
+          mo_ta: 'Không có điểm không đạt: chỉ mô tả phân bố R_NC, không tính AUC.',
+          khong_ket_luan: 'Dưới 10 điểm không đạt: báo cáo số liệu nhưng <b>không kết luận</b> về khả năng phân biệt từ bộ dữ liệu này.',
+          tham_do: 'Từ 10 điểm không đạt: kết luận ở mức <b>thăm dò</b>.',
+        };
+        function ncBangKiem({ kq, points, dn }) {
+          const kc = (c, f = ncSo) => (c && c[0] !== null ? `${f(c[0])} đến ${f(c[1])}` : 'không tính được'), c = kq.chinh, p = kq.phu;
+          const dongAuc = (x) => `<tr><td>${escapeHtml(x.ten)}</td>${x.ly_do ? `<td colspan="4">${x.n === undefined ? 'Chưa chạy được' : 'Không tính được'}: ${escapeHtml(x.ly_do)}</td>` : `<td>${x.n}</td><td>${x.n_khong_dat}</td><td>${x.auc === undefined ? `OR ${ncSo(x.or_r_nc_moi_0_1, 2)} mỗi 0,1` : ncSo(x.auc)}</td><td>${kc(x.ci95)}</td>`}</tr>`;
+          const bang = (dau, than, chu) => `<div class="table-responsive"><table class="table table-bordered">${chu ? `<caption>${chu}</caption>` : ''}<thead><tr>${dau.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${than}</tbody></table></div>`;
+          const phu = [
+            p.so_sanh_nhom && `So sánh ba nhóm (${p.so_sanh_nhom.phep}): p ${p.so_sanh_nhom.p_hien}.`, p.xu_huong && `Xu hướng Cochran–Armitage: p ${p.xu_huong.p_hien}.`,
+            p.mann_whitney && `Mann–Whitney: p ${p.mann_whitney.p_hien}; trung vị R_NC ${ncSo(p.mann_whitney.trung_vi_khong_dat)} ở điểm không đạt, ${ncSo(p.mann_whitney.trung_vi_dat)} ở điểm đạt.`,
+            p.youden && `Ngưỡng Youden ${ncSo(p.youden.nguong)}: độ nhạy ${ncPt(p.youden.do_nhay)} (${kc(p.youden.do_nhay_ci95, ncPt)}), độ đặc hiệu ${ncPt(p.youden.do_dac_hieu)} (${kc(p.youden.do_dac_hieu_ci95, ncPt)}).`,
+            p.top20 && `${p.top20.so_diem} điểm có R_NC cao nhất (20%) chứa ${ncPt(p.top20.ty_le)} số điểm không đạt (${kc(p.top20.ci95, ncPt)}).`,
+          ].filter(Boolean);
+          ncHien(`${kq.bo_sung ? '<p><b>Phân tích bổ sung:</b> tiêu chí đã được khóa lại sau khi mở kết quả. Theo đề cương, phải trình bày riêng và ghi lý do.</p>' : ''}
+            <h5>Phân tích chính: AUC của R_NC, mẫu định kỳ</h5>
+            <p>${c.auc === undefined ? '' : `<b>AUC ${ncSo(c.auc)}</b>, khoảng tin cậy 95% ${kc(c.ci95)} (bootstrap theo ${c.n_cum} phường/xã, ${c.n_lap_hop_le} lần lặp hợp lệ).<br>`}${c.n} điểm, <b>${c.n_khong_dat}</b> điểm không đạt; ${c.n_khong_co_ket_cuc} điểm không có kết cục định kỳ; ${c.n_khong_co_diem} điểm thiếu R_NC; ${c.n_muc_3} điểm định vị Mức 3 bị loại.<br>${NC_KET_LUAN[c.ket_luan]}
+            ${kq.xr08_khong_xet_man ? '<br>XR08 chưa xét xâm nhập mặn.' : ''}</p>
+            ${p.roc ? `<svg viewBox="0 0 110 110" width="260" role="img" aria-label="Đường cong ROC của R_NC"><rect x="8" y="2" width="100" height="100" fill="none" stroke="#999"/><line x1="8" y1="102" x2="108" y2="2" stroke="#bbb" stroke-dasharray="3"/><polyline fill="none" stroke="#00695c" stroke-width="1.5" points="${p.roc.fpr.map((x, i) => `${(8 + 100 * x).toFixed(2)},${(102 - 100 * p.roc.tpr[i]).toFixed(2)}`).join(' ')}"/><text x="58" y="109" font-size="6" text-anchor="middle">1 − độ đặc hiệu</text><text x="5" y="52" font-size="6" text-anchor="middle" transform="rotate(-90 5 52)">Độ nhạy</text></svg>` : ''}
+            <h5>Phân tích phụ</h5>${bang(['Nhóm R_NC', 'Số điểm', 'Không đạt', 'Tỷ lệ', 'Khoảng tin cậy 95%'], (p.nhom || []).map((g) => `<tr><td>${g.nhom}</td><td>${g.n}</td><td>${g.khong_dat}</td><td>${ncPt(g.ty_le)}</td><td>${kc(g.ci95, ncPt)}</td></tr>`).join(''))}
+            <ul>${phu.map((x) => `<li>${x}</li>`).join('')}</ul>
+            <h5>Độ nhạy</h5>${bang(['Phương án', 'Số điểm', 'Không đạt', 'AUC', 'Khoảng tin cậy 95%'], (p.auc_kn ? [p.auc_kn] : []).concat(kq.do_nhay).map(dongAuc).join(''))}
+            ${kq.trong_so.length ? bang(['Đổi từng trọng số', 'AUC thấp nhất', 'AUC cao nhất', 'Spearman hạng R thấp nhất', 'Còn trong 20% cao nhất, thấp nhất'], kq.trong_so.map((t) => `<tr><td>±${t.muc}%</td><td>${ncSo(t.auc_thap)}</td><td>${ncSo(t.auc_cao)}</td><td>${ncSo(t.spearman_thap)}</td><td>${t.giu_top20_thap === undefined ? 'thiếu' : ncPt(t.giu_top20_thap)}</td></tr>`).join('')) : ''}
+            <p>Hồi quy nhiều biến: ${kq.hoi_quy.ly_do ? `không chạy, ${kq.hoi_quy.ly_do} (${ncSo(kq.hoi_quy.epv, 1)}).` : 'đã chạy, xem tệp xuất.'}</p>
+            <button class="btn-secondary" style="margin:0 0 10px" onclick="ncXuatKiemChung()"><i class="fa-solid fa-file-csv"></i> Xuất kết quả để người thứ hai tính lại</button>
+            <h5>Bản đồ nhóm R_NC</h5><p><span style="color:#2e7d32">●</span> Thấp <span style="color:#ef6c00">●</span> Trung bình <span style="color:#c62828">●</span> Cao <span style="color:#757575">●</span> thiếu dữ liệu</p><div id="nc-ban-do" style="height:420px"></div>`);
+          const map = L.map('nc-ban-do').setView([10.78, 106.7], 10), mau = { 'Thấp': '#2e7d32', 'Trung bình': '#ef6c00', 'Cao': '#c62828' };
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors' }).addTo(map);
+          points.forEach((q, i) => { const d = dn.goc.diem[i]; L.circleMarker([Number(q.lat), Number(q.lng)], { radius: 6, weight: 1, color: '#fff', fillOpacity: 0.9, fillColor: mau[d.nhom_nc] || '#757575' }).bindPopup(`${escapeHtml(d.diem_id)}<br>Hạng R: ${d.xep_hang || 'thiếu'}<br>R_NC: ${ncSo(d.r_nc)}<br>Nhóm: ${d.nhom_nc || 'thiếu dữ liệu'}`).addTo(map); });
+        }
+
+        function ncKiemChung() {
+          return ncChay('Không kiểm chứng được', async () => {
+            const { data: k, error } = await supabaseClient.from('research_locks').select('id, outcome_opened_at').eq('dataset_id', NC_BO).is('huy_luc', null).maybeSingle();
+            if (error) throw error;
+            if (!k) throw new Error('phải khóa tiêu chí và trọng số trước khi mở kết quả');
+            if (!k.outcome_opened_at) {
+              const h = await Swal.fire({ icon: 'warning', title: 'Mở kết quả đạt/không đạt?', input: 'text', inputLabel: 'Thời điểm mở được ghi vĩnh viễn. Từ đây mọi thay đổi tiêu chí hoặc trọng số đều thành phân tích bổ sung. Gõ MO KET QUA để xác nhận:', showCancelButton: true, confirmButtonText: 'Mở và kiểm chứng', cancelButtonText: 'Để sau',
+                inputValidator: (v) => (v.trim().toUpperCase() !== 'MO KET QUA' ? 'Gõ đúng: MO KET QUA' : undefined) });
+              if (!h.isConfirmed) return;
+            }
+            ncKiem = null;
+            const x = await ncChayKiemChung(await ncRpc('research_open_outcome', { p_dataset: NC_BO, p_lock: k.id }));
+            const { data: { user } } = await supabaseClient.auth.getUser();
+            const { error: e2 } = await supabaseClient.from('analysis_runs').insert({ run_time: new Date().toISOString(), nguoi_thuc_hien: (user && user.email) || 'admin', mo_ta: 'Nghiên cứu 2026 - Kiểm chứng R_NC' + (x.kq.bo_sung ? ' (phân tích bổ sung)' : ''),
+              data_checksum: await sha256Hex(stableStringify(x.vao)), n_diem: x.kq.chinh.n, n_khong_dat: x.kq.chinh.n_khong_dat, ket_qua_kiem_dinh: x.kq, phien_ban_thu_vien: x.kq.metadata.library_versions });
+            if (e2) throw new Error('không lưu được kết quả: ' + e2.message);
+            ncKiem = x; ncBangKiem(x);
+          });
+        }
+
+        function ncXuatKiemChung() {
+          const { kq, points, vao, dn } = ncKiem, f = (v) => (v === null || v === undefined ? 'NA' : typeof v === 'boolean' ? Number(v) : v);
+          const pa = dn.phuong_an.filter((p) => p.r_nc), cot = ['cum', 'nhom', 'r_nc', 'khong_dat', 'khong_dat_gop', 'khong_dat_mau_dau', 'khong_dat_nhom_a', 'n_mau', 'du_nhom_a', 'muc_dinh_vi', 'giap_ranh'], bien = Object.keys(vao[0].bien);
+          const chiSo = (o, ten) => Object.entries(o || {}).flatMap(([k, v]) => (k === 'roc' ? [] : v && typeof v === 'object' ? chiSo(v, `${ten}.${v.ma || k}`) : [[`# ${ten}.${k}`, f(v)]]));
+          const dong = [...chiSo({ khoa: kq.khoa, bo_sung: kq.bo_sung, xr08_khong_xet_man: kq.xr08_khong_xet_man, so_lan_lap: kq.metadata.bootstrap_n, seed: kq.metadata.random_state, chinh: kq.chinh, phu: kq.phu, do_nhay: kq.do_nhay, trong_so: kq.trong_so, hoi_quy: kq.hoi_quy }, 'kq'),
+            ['ma_diem', ...cot, ...pa.map((p) => 'r_nc_' + ScoringCore.maHienThi(p.ma.replace(/^w_/, ''))), ...bien.map((b) => 'bien_' + b)], ...vao.map((v, i) => [points[i].diem_id, ...cot.map((c) => f(v[c])), ...pa.map((p) => f(p.r_nc[i])), ...bien.map((b) => f(v.bien[b]))])];
+          const o = (v) => { const x = String(PlannerCore.csvSafe(v)); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(new Blob(['\ufeff' + dong.map((r) => r.map(o).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
+          link.download = 'kiem_chung_2026_' + new Date().toISOString().slice(0, 10) + '.csv'; link.click();
         }
 
         /**
@@ -5436,16 +5558,19 @@ async function executeImport() {
           if (params.points.length < 10) {
             return Promise.reject(new Error('Cần tối thiểu 10 điểm để chạy kiểm định thống kê ổn định (nhận được ' + params.points.length + ').'));
           }
-          if (!statsWorker) statsWorker = new Worker('stats-worker.js?v=20261112e', { type: 'module' });
+          if (!statsWorker) statsWorker = new Worker('stats-worker.js?v=20261225a', { type: 'module' });
           return new Promise((resolve, reject) => {
-            const id = Date.now();
-            statsWorker.onmessage = (e) => {
+            const id = `${Date.now()}-${Math.random()}`;
+            // nghe riêng theo id: hai lượt chạy cùng lúc không ghi đè nhau
+            const w = statsWorker, xong = (f, v) => { w.removeEventListener('message', nghe); w.removeEventListener('error', hong); f(v); };
+            const nghe = (e) => {
               const m = e.data;
               if (m.type === 'progress') onProgress && onProgress(m.text);
-              else if (m.type === 'result' && m.id === id) resolve(m.result);
-              else if (m.type === 'error' && m.id === id) reject(new Error(m.error));
+              else if (m.type === 'result' && m.id === id) xong(resolve, m.result);
+              else if (m.type === 'error' && m.id === id) xong(reject, new Error(m.error));
             };
-            statsWorker.onerror = (e) => reject(new Error(e.message || 'Worker lỗi'));
+            const hong = (e) => xong(reject, new Error(e.message || 'Worker lỗi'));
+            w.addEventListener('message', nghe); w.addEventListener('error', hong);
             statsWorker.postMessage({ id, params });
           });
         }

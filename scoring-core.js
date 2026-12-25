@@ -377,6 +377,16 @@
     return ra;
   }
 
+  // SPEC-018 mục 4.8: cả bộ không có dữ liệu xâm nhập mặn thì XR08 chỉ xét nguồn ô nhiễm. Để trống từng điểm sẽ thành "chỉ có 1 hoặc trống".
+  function khongXetMan(points) { return !points.some(function (p) { return hopLe(p.xam_nhap_man); }); }
+  function chuanBiDiem(points, giuUocLuong) {
+    var bo = khongXetMan(points);
+    return points.map(function (p) {
+      var o = giuUocLuong ? p : boUocLuong(p);
+      return bo && hopLe(o.gan_o_nhiem) ? Object.assign({}, o, { xam_nhap_man: false }) : o;   // chỉ trong bộ nhớ, không ghi về CSDL
+    });
+  }
+
   /**
    * Chấm toàn bộ bộ dữ liệu. Không nhận và không cần kết cục đạt/không đạt.
    * @param {Array} points dòng research_points  @param {Array} weightRows criteria_weights
@@ -385,7 +395,7 @@
    */
   function chamBoDuLieu(points, weightRows, batBuocDuKien, tuy) {
     tuy = tuy || {};
-    var ds = tuy.giuUocLuong ? points : points.map(boUocLuong), codes = weightRows.map(function (w) { return w.ma_tieu_chi; });
+    var ds = chuanBiDiem(points, tuy.giuUocLuong), codes = weightRows.map(function (w) { return w.ma_tieu_chi; });
     var W = tuy.trongSoBang ? codes.map(function (c) { return { ma_tieu_chi: c, w_toan_cuc: 1 / codes.length }; }) : weightRows;
     var la = codes.filter(function (c) { return !CRITERIA_MAP[c]; });
     if (la.length) throw new Error('Tiêu chí không có cột dữ liệu: ' + la.join(', '));
@@ -410,12 +420,57 @@
       diem: diem, tieu_chi: tieuChi, bat_buoc: BB, chuan_hoa: ch, jenks_r_nc: jenks, tertile_r_nc: tert,
       chuan_hoa_p5_p95: computeNormalizationParams(ds, codes, [0.05, 0.95]),   // khóa sẵn cho phân tích độ nhạy
       khop_tertile: jenks && NC.length ? giong / NC.length : null, chong_lan: capChongLan(ds, codes),
+      xr08_khong_xet_man: codes.indexOf('KN08') >= 0 && khongXetMan(points),
       n: ds.length, n_r: R.length, n_r_nc: NC.length, ty_le_du_dieu_kien: ds.length ? R.length / ds.length : 0,
       trong_so: W.reduce(function (o, w) { o[w.ma_tieu_chi] = Number(w.w_toan_cuc); return o; }, {}),
     };
   }
 
+  /**
+   * SPEC-018 mục 4.9: R_NC của phân tích chính và mọi phương án độ nhạy, tính lại từ điểm đã khóa. Không nhận kết cục.
+   * @param {Object} khoa payload của bản khóa (trong_so, tieu_chi)
+   * @returns {{goc:Object, phuong_an:Array<{ma,ten,loai,r_nc:number[]}|{ma,ten,ly_do}>}}
+   */
+  function phuongAnDoNhay(points, khoa) {
+    var W = Object.keys(khoa.trong_so).sort().map(function (c) { return { ma_tieu_chi: c, w_toan_cuc: khoa.trong_so[c] }; });
+    var BB = khoa.tieu_chi.filter(function (t) { return t.du_kien === 'BB'; }).map(function (t) { return t.ma; }), co = function (c) { return c in khoa.trong_so; };
+    var goc = chamBoDuLieu(points, W, BB), pa = [], lay = function (k) { return k.diem.map(function (d) { return d.r_nc; }); };
+    var them = function (ma, ten, loai, k) { pa.push({ ma: ma, ten: ten, loai: loai, r_nc: lay(k) }); };
+    var kn = W.filter(function (w) { return /^KN/.test(w.ma_tieu_chi); });
+    if (kn.length) them('kn', 'Chỉ nhóm Khả năng xảy ra', 'phu', chamBoDuLieu(points, kn, BB)); else pa.push({ ma: 'kn', ten: 'Chỉ nhóm Khả năng xảy ra', loai: 'phu', ly_do: 'không còn tiêu chí nào của nhóm này' });
+    them('bang', 'Trọng số bằng nhau', 'do_nhay', chamBoDuLieu(points, W, BB, { trongSoBang: true }));
+    them('p5_95', 'Chuẩn hóa theo phân vị 5–95', 'do_nhay', chamBoDuLieu(points, W, BB, { phanVi: [0.05, 0.95] }));
+    them('uoc_luong', 'Dùng cả giá trị ước lượng', 'do_nhay', chamBoDuLieu(points, W, BB, { giuUocLuong: true }));
+    [['KN08', 'gan_o_nhiem', 'kc_o_nhiem_m', [250, 1000]], ['HQ02', 'gan_co_so_nhay_cam', 'kc_nhay_cam_m', [200, 500]]].forEach(function (x) {
+      x[3].forEach(function (bk) {
+        var ma = maHienThi(x[0]).toLowerCase() + '_' + bk, ten = maHienThi(x[0]) + ' với bán kính ' + bk + ' m';
+        if (!co(x[0])) return pa.push({ ma: ma, ten: ten, loai: 'do_nhay', ly_do: 'tiêu chí không được giữ sau Delphi' });
+        if (!points.some(function (p) { return hopLe(p[x[2]]); })) return pa.push({ ma: ma, ten: ten, loai: 'do_nhay', ly_do: 'chưa có khoảng cách' });
+        them(ma, ten, 'do_nhay', chamBoDuLieu(points.map(function (p) { var o = Object.assign({}, p); o[x[1]] = hopLe(p[x[2]]) ? Number(p[x[2]]) <= bk : null; return o; }), W, BB));
+      });
+    });
+    if (goc.ty_le_du_dieu_kien < 0.7) them('bo_bb', 'Cho phép thiếu tiêu chí bắt buộc (thăm dò)', 'do_nhay', chamBoDuLieu(points, W, []));
+    // từng trọng số thay đổi, các trọng số còn lại co giãn theo tỷ lệ để tổng bằng 1
+    if (W.length > 1) [-0.2, -0.1, 0.1, 0.2].forEach(function (t) { W.forEach(function (w) {
+      var moi = Math.min(1, w.w_toan_cuc * (1 + t));
+      var k = chamBoDuLieu(points, W.map(function (v) { return { ma_tieu_chi: v.ma_tieu_chi, w_toan_cuc: v === w ? moi : v.w_toan_cuc * (1 - moi) / (1 - w.w_toan_cuc) }; }), BB);
+      pa.push({ ma: 'w_' + w.ma_tieu_chi + '_' + t, ten: maHienThi(w.ma_tieu_chi) + (t > 0 ? ' +' : ' −') + Math.abs(t * 100) + '%', loai: 'trong_so', muc: Math.abs(t * 100), r_nc: lay(k), giu_hang: doOnDinhHang(goc.diem, k.diem) });
+    }); });
+    return { goc: goc, phuong_an: pa };
+  }
+  // Độ ổn định hạng R: Spearman và tỷ lệ còn trong 20% điểm cao nhất
+  function doOnDinhHang(a, b) {
+    var x = [], y = []; a.forEach(function (d, i) { if (hopLe(d.r) && hopLe(b[i].r)) { x.push(d.r); y.push(b[i].r); } });
+    if (x.length < 3) return null;
+    var top = function (ds) {   // xét trên từng tập riêng: điểm mất điều kiện xếp hạng tính là rớt khỏi nhóm đầu
+      var v = ds.map(function (d) { return d.r; }).filter(hopLe).sort(function (p, q) { return q - p; }), o = v[Math.ceil(0.2 * v.length - 1e-9) - 1];
+      return ds.map(function (d) { return hopLe(d.r) && d.r >= o - 1e-12; });
+    }, tx = top(a), ty = top(b);
+    return { spearman: spearman(x, y), giu_top20: tx.filter(function (z, i) { return z && ty[i]; }).length / tx.filter(Boolean).length };
+  }
+
   return {
+    khongXetMan: khongXetMan, chuanBiDiem: chuanBiDiem, phuongAnDoNhay: phuongAnDoNhay,
     maHienThi: maHienThi, boUocLuong: boUocLuong, jenksBreaks: jenksBreaks, tertileBreaks: tertileBreaks, nhom3: nhom3, spearman: spearman,
     capChongLan: capChongLan, chamBoDuLieu: chamBoDuLieu,
     roundTo5: roundTo5,

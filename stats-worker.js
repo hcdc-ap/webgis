@@ -28,9 +28,10 @@ onmessage = async (e) => {
     const out = await py.runPythonAsync(`
 import json, sys
 sys.path.insert(0, '/home/pyodide')
-from stats_core import run_full_validation
+from stats_core import run_full_validation, run_research_validation
 _r = json.loads(req_json)
-json.dumps(run_full_validation(_r['points'], alpha=_r['alpha'], bootstrap_n=_r['bootstrap_n'], random_state=_r['random_state']))
+json.dumps(run_research_validation(_r['points'], _r['phuong_an'], bootstrap_n=_r['bootstrap_n'], random_state=_r['random_state']) if _r.get('che_do') == 'nghien_cuu'
+  else run_full_validation(_r['points'], alpha=_r['alpha'], bootstrap_n=_r['bootstrap_n'], random_state=_r['random_state']))
 `);
     postMessage({ type: 'result', id, result: JSON.parse(out) });
   } catch (err) {

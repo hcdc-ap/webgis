@@ -6,6 +6,7 @@ begin
   return false;
 end $f$;
 do $$ begin assert (select count(*) from information_schema.columns where table_schema = 'public' and table_name like 'research\_%' and (column_name ~ 'khong_dat|hl_vs|ket_cuc')) = 0, 'co cot ket cuc'; end $$;
+delete from research_lop_nguon;   -- lớp thật (nếu có) không được ảnh hưởng test
 insert into research_datasets (id, ten, loai, ky_xet_tu, ky_xet_den) values ('tt', 'thu', 'chinh', '2026-01-01', '2026-12-31'), ('trong', 'rong', 'chinh', '2026-01-01', '2026-12-31');
 insert into research_kenh_khoa (id, khoa_bam) values (1, encode(sha256(repeat('r', 40)::bytea), 'hex')) on conflict (id) do update set khoa_bam = excluded.khoa_bam;
 -- 20 điểm: 1 Côn Đảo, 1 ngoài khơi, còn lại lấy tâm phường thật
@@ -56,7 +57,7 @@ do $$ declare x jsonb; begin
   assert (select ap_luc_yeu from research_points where dataset_id = 'tt' and diem_id = 'T03'), 'XR02 theo nguong';
   assert (select ma_xa is not null and vung_mu is not null from research_points where dataset_id = 'tt' and diem_id = 'T01'), 'Con Dao phai trong ranh gioi';
   assert (select ma_xa is null and mat_do_dan_cu is null and vung_mu is null from research_points where dataset_id = 'tt' and diem_id = 'T02'), 'ngoai khoi phai null, khong doan';
-  assert (select count(*) from research_points where dataset_id = 'tt' and (gan_o_nhiem is not null or bien_dong_mua is not null)) = 0, 'XR08, XR09 chua duoc tinh';
+  assert (select count(*) from research_points where dataset_id = 'tt' and (gan_o_nhiem is not null or kc_o_nhiem_m is not null or bien_dong_mua is not null)) = 0 and x->'XR08' = 'null', 'chua co lop thi XR08 phai trong';
   assert (select bool_and(khoang_cach_diem > 1) from research_points where dataset_id = 'tt'), 'BP02';
 end $$;
 reset role;
@@ -162,7 +163,76 @@ do $$ declare k jsonb; begin
   perform research_tinh_tieu_chi('tt'); assert (select count(ap_luc_yeu) from research_points where dataset_id = 'tt') = 0, 'xoa nguong phai xoa XR02';
 end $$;
 reset role;
-delete from risk_locations; set local role authenticated;
+create temp table _rl as select * from risk_locations; delete from risk_locations; set local role authenticated;
 do $$ begin assert pg_temp.loi($q$select research_tinh_tieu_chi('tt')$q$, 'Thiếu lớp trường học'), 'thieu lop ma HQ02 thanh 0'; end $$;
+reset role;
+
+-- ===== đợt 3: lớp ranh XR08 =====
+create function pg_temp.mo(d text) returns jsonb language sql as $f$ select research_open_outcome(d, (select id from research_locks where dataset_id = d and huy_luc is null)) $f$;
+insert into risk_locations select * from _rl;
+insert into research_lop_nguon (id, loai, ten, ngay_lay, geom) select 'way/' || n, l, 'thu', '2026-12-25', ST_Multi(ST_Transform(ST_Buffer(ST_Transform(ST_SetSRID(ST_MakePoint(lng::float8 + dx, lat::float8), 4326), 32648), 50), 4326))
+  from research_points, (values (1, 'khu_cong_nghiep', 0.0, 'T03'), (2, 'nghia_trang', 0.0065, 'T04')) v(n, l, dx, d) where dataset_id = 'tt' and diem_id = d;
+do $$ begin assert pg_temp.loi($q$insert into research_lop_nguon (id, loai, ngay_lay, geom) select 'way/9', 'nha_may', now(), geom from research_lop_nguon limit 1$q$, 'check'), 'loai la'; end $$;
+set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', true);
+do $$ begin assert pg_temp.loi('select * from research_lop_nguon', 'permission denied') and pg_temp.loi($q$select research_lop_duyet('{way/1}', 'dung')$q$, 'permission denied') and pg_temp.loi($q$select * from research_lop_xem('tt')$q$, 'permission denied') and pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'permission denied'), 'anon dot 3'; end $$;
+reset role; select set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', us)::text, true) from _u; set local role authenticated;
+do $$ begin assert (select count(*) from research_lop_nguon) = 0 and pg_temp.loi($q$select research_lop_duyet('{way/1}', 'dung')$q$, 'Chỉ admin') and pg_temp.loi($q$select * from research_lop_xem('tt')$q$, 'Chỉ admin') and pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'Chỉ admin'), 'nguoi thuong dot 3'; end $$;
+reset role; select set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', ad, 'email', 'admin@test')::text, true) from _u; set local role authenticated;
+do $$ declare x jsonb; begin
+  assert pg_temp.loi($q$update research_lop_nguon set trang_thai = 'dung'$q$, 'permission denied') and pg_temp.loi($q$select research_lop_duyet('{}', 'dung')$q$, 'Chưa chọn') and pg_temp.loi($q$select research_lop_duyet('{way/1}', 'x')$q$, 'không hợp lệ'), 'dau vao duyet lop';
+  assert (select count(*) = 2 and min(so_diem) >= 1 from research_lop_xem('tt')), 'xem lop';
+  assert research_lop_duyet('{way/1}', 'dung') = 1, 'duyet 1 vung'; assert (select bool_and(can_tinh_lai) from research_points where dataset_id = 'tt'), 'duyet lop phai bat tinh lai';
+  x := research_tinh_tieu_chi('tt'); assert x->'XR08' = 'null' and (select count(kc_o_nhiem_m) from research_points where dataset_id = 'tt') = 0, 'con vung chua ra ma da tinh: ' || x;
+  perform research_lop_duyet('{way/2}', 'dung'); x := research_tinh_tieu_chi('tt');
+  assert (select gan_o_nhiem and kc_o_nhiem_m = 0 from research_points where dataset_id = 'tt' and diem_id = 'T03'), 'nam trong khu';
+  assert (select not gan_o_nhiem and kc_o_nhiem_m between 600 and 720 from research_points where dataset_id = 'tt' and diem_id = 'T04'), 'cach khoang 660 m';
+  assert (select count(gan_o_nhiem) = 20 and bool_and(gan_co_so_nhay_cam = (kc_nhay_cam_m <= 300)) from research_points where dataset_id = 'tt'), 'du 0 va 1, HQ02 khop khoang cach';
+  x := research_tinh_tieu_chi('tt', null, 1000); assert (select gan_o_nhiem from research_points where dataset_id = 'tt' and diem_id = 'T04') and (x->>'ban_kinh_o_nhiem_m')::int = 1000, 'ban kinh moi';
+  x := research_tinh_tieu_chi('tt'); assert (x->>'ban_kinh_o_nhiem_m')::int = 1000, 'khong gui ban kinh thi giu so da chot';
+  assert pg_temp.loi($q$select research_tinh_tieu_chi('tt', null, 1)$q$, 'check'), 'ban kinh vo ly';
+  perform research_lop_duyet('{way/1}', 'loai'); x := research_tinh_tieu_chi('tt'); assert x->'XR08' = 'null', 'khong con khu cong nghiep nao thi trong';
+  perform research_lop_duyet('{way/1}', 'dung'); perform research_tinh_tieu_chi('tt', null, 500);
+end $$;
+
+-- ===== đợt 3: mở kết cục (kết cục GIẢ, mẫu giả tạo trong giao dịch) =====
+reset role; delete from research_dataset_samples where dataset_id = 'tt';
+insert into water_reports (sample_code, status, sampling_date, hl_vs, lat, lng, ph, ecoli) select 'TT-' || k, 'approved', ('2026-03-01'::date + k), h, 10.7, 106.7, 7, case when k = 1 then null else 0 end
+  from (values (1, 'Đ'), (2, 'K'), (3, 'Đ'), (4, 'K'), (5, null), (6, ' k '), (7, 'Đ'), (8, null), (10, 'K')) v(k, h);
+insert into water_reports (sample_code, status, sampling_date, hl_vs, lat, lng, ph, ecoli) select 'TT-' || diem_id, 'approved', '2026-04-01', 'Đ', 10.7, 106.7, 7, 0 from research_points where dataset_id = 'tt' and diem_id > 'T06';
+insert into research_dataset_samples values ('tt','TT-1','T01','dinh_ky'), ('tt','TT-2','T01','dinh_ky'), ('tt','TT-3','T02','dinh_ky'), ('tt','TT-4','T02','dot_xuat'), ('tt','TT-5','T03','dinh_ky'), ('tt','TT-6','T04','dot_xuat'), ('tt','TT-7','T05','dinh_ky'), ('tt','TT-8','T05','dinh_ky'), ('tt','TT-9','T06','dinh_ky'), ('tt','TT-10','T06','khac');
+insert into research_dataset_samples select 'tt', 'TT-' || diem_id, diem_id, 'dinh_ky' from research_points where dataset_id = 'tt' and diem_id > 'T06';
+drop table _d; create temp table _d as select jsonb_agg(jsonb_build_object('diem_id', diem_id, 'do_phu_r', 1, 'r', v, 'xep_hang', hg, 'do_phu_nc', 1, 'r_nc', v, 'nhom_nc', case when v <= 0.2 then 'Thấp' when v <= 0.3 then 'Trung bình' else 'Cao' end) order by diem_id) d, max(cap_nhat) t from (select *, rank() over (order by v desc) hg from (select *, (0.1 * (1 + right(diem_id, 1)::int % 4)) v from research_points where dataset_id = 'tt') a) b; grant select on _d to authenticated;
+set local role authenticated;
+do $$ begin
+  assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'Chưa khóa'), 'mo khi chua khoa'; assert pg_temp.loi($q$select research_open_outcome('khong-co', null)$q$, 'Chưa khóa'), 'bo la';
+  perform research_lock('tt', pg_temp.pl(), d, 'Nguoi A', t) from _d;
+  assert pg_temp.loi($q$select research_open_outcome('tt', gen_random_uuid())$q$, 'đã thay đổi'), 'mo ban khoa khac'; assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'chưa xếp mức'), 'chua xep muc dinh vi';
+  reset role; update research_points set muc_dinh_vi = 1 where dataset_id = 'tt'; set local role authenticated;
+  assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'không khớp đúng một'), 'thieu ket qua xet nghiem';
+  assert (select outcome_opened_at is null from research_locks where dataset_id = 'tt' and huy_luc is null), 'mo loi ma da ghi moc';
+  assert pg_temp.loi($q$select research_lop_duyet('{way/1}', 'loai')$q$, 'đang khóa'), 'dang khoa van sua lop';
+end $$;
+reset role; insert into water_reports (sample_code, status, sampling_date, hl_vs, lat, lng) values ('TT-9', 'approved', '2026-04-01', 'Đ', 10.7, 106.7); set local role authenticated;
+create temp table _mo as select pg_temp.mo('tt') x;
+do $$ declare m jsonb; begin
+  select jsonb_object_agg(e->>'diem_id', e) into m from _mo, jsonb_array_elements(x->'diem') e;
+  assert (select count(*) from jsonb_object_keys(m)) = 20 and (select not (x->>'bo_sung')::boolean and x->>'mo_boi' = 'admin@test' from _mo), 'mo lan dau';
+  assert (m#>>'{T01,khong_dat}')::int = 1 and (m#>>'{T01,khong_dat_mau_dau}')::int = 0 and (m#>>'{T01,n_mau}')::int = 2, 'co mau K thi khong dat; mau dau dat';
+  assert (m#>>'{T02,khong_dat}')::int = 0 and (m#>>'{T02,khong_dat_gop_dot_xuat}')::int = 1, 'dot xuat chi vao cot gop';
+  assert m#>'{T03,khong_dat}' = 'null' and m#>'{T05,khong_dat}' = 'null', 'trong thi chua xac dinh, khong phai dat';
+  assert m#>'{T04,khong_dat}' = 'null' and (m#>>'{T04,khong_dat_gop_dot_xuat}')::int = 1 and (m#>>'{T04,n_mau}')::int = 0, 'chi co dot xuat'; assert (m#>>'{T06,khong_dat_gop_dot_xuat}')::int = 0, 'mau loai khac khong vao ket cuc nao';
+  assert m#>'{T01,du_nhom_a}' = 'null', 'chua co danh muc nhom A';
+  assert (select array_agg(k order by k) from jsonb_object_keys(m->'T01') k) = '{diem_id,du_nhom_a,khong_dat,khong_dat_gop_dot_xuat,khong_dat_mau_dau,khong_dat_nhom_a,n_mau}', 'tra thua cot';
+end $$;
+reset role; update research_locks set outcome_opened_at = '2027-06-20' where dataset_id = 'tt' and huy_luc is null; update research_datasets set thong_so_nhom_a = '{ph,ecoli}' where id = 'tt'; set local role authenticated;
+do $$ declare y jsonb; m jsonb; begin
+  y := pg_temp.mo('tt'); assert (y->>'mo_luc')::timestamptz = '2027-06-20', 'goi lai doi moc mo';
+  select jsonb_object_agg(e->>'diem_id', e) into m from jsonb_array_elements(y->'diem') e; assert m#>'{T01,du_nhom_a}' = 'true' and (m#>>'{T01,khong_dat_nhom_a}')::int = 1 and m#>'{T04,khong_dat_nhom_a}' = 'null', 'du nhom A: T01 co mot mau thieu, tinh theo mau du';
+  perform research_unlock((select id from research_locks where dataset_id = 'tt' and huy_luc is null), 'Sửa sau khi đã mở');
+  assert (select count(*) from research_locks where dataset_id = 'tt' and outcome_opened_at is not null) = 1, 'huy khoa phai giu moc mo';
+end $$;
+do $$ begin perform research_lock('tt', pg_temp.pl(), d, 'Nguoi A', t) from _d; assert (pg_temp.mo('tt')->>'bo_sung')::boolean, 'khoa lai sau khi mo phai la phan tich bo sung'; end $$;
+reset role; update research_points set lock_id = null where dataset_id = 'tt' and diem_id = 'T01'; set local role authenticated;
+do $$ begin assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'không thuộc bản khóa'), 'diem ngoai ban khoa'; end $$;
 reset role;
 select 'KQ: TAT CA DAT' as x;

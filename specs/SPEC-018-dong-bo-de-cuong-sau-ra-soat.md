@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | **Đợt 1: đã áp lên DB thật (25/12/2026). Đợt 2 (gồm mục 4.6, 4.7): đã áp lên DB thật (25/12/2026).** Đợt 3: chờ duyệt |
+| Trạng thái | **Đợt 1: đã áp lên DB thật (25/12/2026). Đợt 2 (gồm mục 4.6, 4.7): đã áp lên DB thật (25/12/2026).** Đợt 3 (mục 4.8, 4.9): **đã duyệt 25/12/2026**, xong mã và test, **đã áp lên DB thật** 25/12/2026 |
 | Ngày lập / cập nhật | 2026-12-25 |
 | Người đề xuất | Claude, theo yêu cầu của chủ dự án ngày 2026-12-25 |
 | Người duyệt | Chủ dự án duyệt đợt 1 ngày 2026-12-25 (gồm `DELETE` trên `criteria_weights` trong RPC và phần tự động hóa đối chiếu hai người) |
@@ -179,6 +179,76 @@ Không thêm tệp tĩnh mới nên không cần sửa whitelist `server.js`. T�
 
 **Ngoài phạm vi:** `monitoring_points` và dữ liệu 2025; tự duyệt; gửi địa chỉ ra dịch vụ bản đồ.
 
+### 4.8 XR08 từ bản đồ công khai (đợt 3, **đã duyệt**)
+
+**Quyết định của chủ dự án 25/12/2026:** lấy khu công nghiệp từ OpenStreetMap; phần xâm nhập mặn để trống nếu không tìm được dữ liệu.
+
+**Lỗi phải tránh.** `CRITERIA_MAP.KN08` gộp `gan_o_nhiem` và `xam_nhap_man` theo "hoặc": một cột đúng thì được 1, còn cột trống thì cả tiêu chí trống. Nếu cột mặn trống ở mọi điểm, điểm gần nguồn ô nhiễm được 1, mọi điểm khác thành trống và không điểm nào được 0. Khi đó "có dữ liệu" trùng với "có nguy cơ".
+
+**Quy tắc:** nếu **không điểm nào** trong bộ dữ liệu có `xam_nhap_man`, XR08 chỉ xét `gan_o_nhiem` (1 = có nguồn ô nhiễm trong bán kính, 0 = không có). Bản khóa ghi `xr08_khong_xet_man: true`, giao diện và tệp xuất ghi "chưa xét xâm nhập mặn". Không ghi `xam_nhap_man = false` thay cho "không biết". Nếu có dữ liệu mặn cho một phần điểm thì giữ quy tắc "hoặc" hiện tại. Sửa trong `chamBoDuLieu`; `CRITERIA_MAP` và luồng 2025 không đổi.
+
+**Dữ liệu.** Bảng mới `research_lop_nguon`, chỉ admin đọc/ghi:
+
+| Cột | Ghi chú |
+|---|---|
+| `id` text PK | Mã đối tượng OSM, ví dụ `way/123` |
+| `loai` check | `khu_cong_nghiep`, `bai_chon_lap`, `nghia_trang` (đúng danh mục Bảng 2.2) |
+| `ten`, `nguon`, `ngay_lay` | Nguồn ghi "© OpenStreetMap contributors, ODbL" |
+| `trang_thai` check | `cho_duyet`, `dung`, `loai`; chỉ `dung` được tính |
+| `geom` | Đa giác, WGS84 |
+
+- Không dùng `risk_locations` cho XR08: ở đó nghĩa trang (129) và bãi chôn lấp (1) chỉ là **điểm**, nên khoảng cách tới ranh giới bị tính xa hơn thực tế; thêm đa giác vào đó còn làm đổi lớp bản đồ đang dùng và Module 6.
+- Tải bằng script ngoại tuyến, không gửi tọa độ hay địa chỉ điểm ra ngoài. Tải thiếu vùng nào thì dừng, không nạp một phần.
+- Chỉ lấy đất công nghiệp có tên khu công nghiệp hoặc khu chế xuất. Nhà máy lẻ không thuộc danh mục. Tải thử 25/12/2026 (gồm cả tỉnh lân cận): 847 vùng công nghiệp, 654 có tên, 360 nghĩa trang, 13 bãi chôn lấp. **Chưa đếm được số điểm trong 500 m** vì máy chủ từ chối một phần lượt tải.
+- Nhóm đối chiếu danh sách với danh mục khu công nghiệp chính thức trước khi chuyển sang `dung`. OSM thiếu một khu thì điểm gần khu đó bị ghi 0 sai; đây là hạn chế phải nêu trong báo cáo.
+
+**Cột và hàm.**
+- `research_points` thêm `kc_o_nhiem_m`, `kc_nhay_cam_m` (khoảng cách tới nguồn gần nhất, UTM 48N). Từ đó tính được độ nhạy XR08 ở 250 và 1.000 m, HQ02 ở 200 và 500 m mà không cần truy vấn lại.
+- `research_datasets` thêm `ban_kinh_o_nhiem_m`, mặc định 500; hội đồng Delphi chốt trước khi khóa.
+- `research_tinh_tieu_chi` nhận thêm bán kính và ghi `gan_o_nhiem`. Chưa có lớp khu công nghiệp ở trạng thái `dung` thì `gan_o_nhiem` để trống, không ghi 0. Đổi số tham số nên phải bỏ chữ ký hàm cũ rồi tạo lại cùng quyền.
+
+**Đề cương cần sửa cho khớp** (Bảng 2.2, dòng XR08), chỉ sửa khi chủ dự án duyệt:
+- Cột nguồn: "Lớp bản đồ của cơ quan quản lý" thành "Ranh khu công nghiệp, bãi chôn lấp, nghĩa trang từ OpenStreetMap, đối chiếu danh mục của cơ quan quản lý; bản đồ xâm nhập mặn của cơ quan quản lý (nếu có)".
+- Thêm vào định nghĩa: "Khi không có bản đồ xâm nhập mặn cho toàn bộ điểm, tiêu chí chỉ xét nguồn ô nhiễm và ghi rõ trong biên bản khóa".
+
+### 4.9 Kiểm chứng trên bộ 2026 (đợt 3, **đã duyệt**)
+
+Thay phần `stats_core.py` của mục 4.2: thêm hàm mới, **không sửa** `run_full_validation`, để số nền 2025 giữ nguyên.
+
+**Trình tự bắt buộc:** đơn vị điền xong thuộc tính, tọa độ đã rà → Delphi và AHP xong → tính tiêu chí, chấm thử → khóa → **mở kết cục** → kiểm chứng.
+
+**Mở kết cục.** `research_open_outcome(p_dataset)`, chỉ admin:
+- Từ chối khi chưa có khóa còn hiệu lực hoặc có điểm mang `lock_id` khác.
+- Ghi `outcome_opened_at`, `outcome_opened_by` ở lần đầu; gọi lại không đổi mốc này.
+- Kết cục chính: từ mẫu `dinh_ky`, 1 = có ít nhất một mẫu không đạt. `hl_vs` là "K" thì không đạt, "Đ" thì đạt, trống hoặc giá trị khác thì "chưa xác định", không coi là đạt. Điểm chỉ có mẫu đột xuất không có kết cục chính, nên phân tích chính có tối đa 449 điểm.
+- Trả `diem_id`, `khong_dat`, `khong_dat_gop_dot_xuat`, `khong_dat_mau_dau`, `n_mau`, `du_nhom_a`. Không trả địa chỉ, mã mẫu hay giá trị xét nghiệm.
+- **Khóa lại sau khi đã mở:** vẫn được, nhưng mọi kết quả từ bản khóa mới tự gắn nhãn "phân tích bổ sung", vì đề cương yêu cầu tách riêng thay đổi sau khi mở kết cục.
+
+**Phân tích.** Hàm mới `run_research_validation` ở cả hai bản `stats_core.py`:
+
+| Nhóm | Nội dung |
+|---|---|
+| Chính | AUC của R_NC; khoảng tin cậy 95% bootstrap theo cụm phường/xã, 2.000 lần, seed 42; báo số lần lặp hợp lệ |
+| Quy tắc biến cố | 0: không tính AUC, chỉ mô tả. 1–9: có AUC và khoảng tin cậy, ghi "không kết luận". Từ 10: "thăm dò" |
+| Phụ | Bảng 3 × 2 theo nhóm Jenks đã khóa (χ², hoặc Fisher–Freeman–Halton khi có ô kỳ vọng dưới 5); xu hướng Cochran–Armitage; Mann–Whitney; độ nhạy, độ đặc hiệu tại ngưỡng Youden; tỷ lệ phát hiện ở 20% điểm cao nhất; AUC riêng nhóm Khả năng xảy ra |
+| Độ nhạy | Trọng số bằng nhau; trọng số ±10% và ±20%; chuẩn hóa phân vị 5–95; chỉ mẫu đủ nhóm A; loại định vị Mức 2; gộp mẫu đột xuất; bỏ điểm giáp ranh; XR08 ở 250 và 1.000 m; HQ02 ở 200 và 500 m; giữ giá trị ước lượng |
+| Hồi quy | Chỉ chạy khi có ít nhất 10 biến cố cho mỗi biến |
+
+- **Fisher 3 × 2** tự liệt kê mọi bảng có cùng tổng biên. Kết quả chính xác, không ngẫu nhiên, không phụ thuộc cách làm của từng bản scipy.
+- Điểm số cho phân tích độ nhạy do `scoring-core.js` tính (INV-02). Trước khi chạy, tính lại R_NC và so với bản khóa; lệch quá 0,000001 thì dừng.
+- **Mỗi điểm hiện chỉ có một mẫu** (462 mẫu, 462 điểm). Vì vậy "chỉ dùng mẫu đầu tiên" cho kết quả trùng phân tích chính, và "hiệu chỉnh theo số lần lấy mẫu" không áp dụng được. Giao diện ghi rõ như vậy, không trình bày thành bằng chứng độc lập.
+- Phân tích nào thiếu dữ liệu thì ghi "chưa chạy được" kèm lý do, không bỏ im lặng.
+
+**Giao diện.** Trong khối "Bộ dữ liệu nghiên cứu 2026": nút **Mở kết quả và kiểm chứng**, chỉ bật khi đã khóa, xác nhận hai bước. Phân tích chính ở trên cùng. Có bản đồ điểm theo nhóm R_NC và hạng R. Nút **Xuất số liệu đối chiếu** thêm kết cục và mọi chỉ số, để người thứ hai tính lại (lệch ≤ 0,001). Kết quả lưu thành dòng mới trong `analysis_runs`, kèm `lock_id` và mã băm.
+
+**Kiểm thử thêm:**
+- Lõi JS: cột mặn trống toàn bộ thì có đủ 0 và 1; trống một phần thì giữ quy tắc cũ; test phải fail khi gỡ bản sửa.
+- Python: 0, 1, 9, 10 biến cố; Fisher đối chiếu tính tay và scipy; cụm; 20% có điểm trùng; `verify.py` cho số 2025 không đổi.
+- SQL `ROLLBACK`: mở khi chưa khóa bị từ chối; người thường và anon bị chặn; mốc mở không đổi khi gọi lại; khóa lại sau khi mở có nhãn bổ sung; thiếu lớp khu công nghiệp thì XR08 trống.
+- Mọi test dùng **kết cục giả**. Không chạy thử trên kết quả thật của 2026 trước khi khóa, kể cả trong `ROLLBACK`.
+
+**Không làm trong đợt này:** vùng mù lưới 500 m (chưa chọn vùng thử nghiệm); GEE hoặc mô hình hỗn hợp; bộ mở rộng từ 01/7/2025 (xem mục 9, dòng 16).
+
 ## 5. Thuật toán và quy tắc nghiệp vụ
 
 ### 5.1 Quyết định tiêu chí (sau vòng 2)
@@ -251,7 +321,11 @@ Mỗi lỗi sửa kèm test fail khi gỡ bản sửa.
 | 6 | Có thể đã có phiếu Delphi/AHP từ sau ngày ghi "0 dòng" (13/12/2026) | Đếm lại trước khi áp; nếu có thì dừng và hỏi | Người triển khai |
 | 7 | Chạy thử 2025 với trọng số giả cho AUC khoảng 0,53 (README) | Không suy ra kết quả đề tài; báo cáo trung thực dù kết quả yếu | Nhóm nghiên cứu |
 | 9 | Kỳ xét cho BP01, BP02 (mục 4.6) | **Đã duyệt 25/12/2026:** năm 2026; đã ghi vào đề cương | Đã xong |
-| 11 | ⚠ XR08 cần lớp khu công nghiệp và bản đồ xâm nhập mặn; chưa có thì mọi điểm để trống và XR08 chuyển sang tùy chọn theo quy tắc 70% | Xin lớp bản đồ từ cơ quan quản lý | Nhóm nghiên cứu |
+| 11 | XR08 thiếu lớp khu công nghiệp và bản đồ xâm nhập mặn | **Đã quyết hướng 25/12/2026:** khu công nghiệp lấy từ OpenStreetMap, phần mặn để trống nếu không có dữ liệu (mục 4.8) | Chủ dự án |
+| 15 | ⚠ Cụm công nghiệp có tính là "khu công nghiệp" trong XR08 không | Không tính ở phân tích chính, vì Bảng 2.2 chỉ ghi khu công nghiệp; muốn tính thì sửa định nghĩa trước Delphi | Nhóm nghiên cứu |
+| 16 | ⚠ Dưới 10 điểm không đạt thì đề cương dùng bộ mở rộng từ 01/7/2025 làm nguồn chính, nhưng các vị trí đó chưa có thuộc tính từ đơn vị cấp nước và chưa gắn loại hình giám sát | Khóa xong mới biết có cần hay không. Nếu muốn dự phòng thì xin thuộc tính cho các vị trí này cùng đợt hiện nay | Nhóm nghiên cứu |
+| 17 | ⚠ `muc_dinh_vi` trống ở cả 462 điểm, trong khi đề cương chỉ nhận Mức 1 và Mức 2 | Xếp mức cho mọi điểm và loại Mức 3 **trước khi khóa** | Nhóm nghiên cứu, đơn vị cấp nước |
+| 18 | Danh mục thông số nhóm A: chủ dự án gửi bảng và xác nhận 25/12/2026 | 10 thông số: coliform tổng số, E. coli, màu, mùi, pH, độ đục, asen, clo dư tự do, permanganat, amoni; lưu ở `research_datasets.thong_so_nhom_a` | Nhóm nghiên cứu |
 | 12 | ⚠ XR09 thiếu ngưỡng và định nghĩa tháng mùa mưa, mùa khô | Chốt trong Delphi | Nhóm nghiên cứu |
 | 13 | 3 điểm ngoài ranh giới (NK26-242, 389, 408) | **Đã xong 25/12/2026:** nhóm cung cấp tọa độ mới, đã cập nhật `water_reports` | Đã xong |
 | 14 | ⚠ Mức định vị (Bảng 2.6): đối chiếu ngoại tuyến với bản đồ công khai chỉ xác nhận được một phần; 81 điểm có dấu hiệu lệch, còn 44 sau khi nhóm sửa trên trang tính (25/12/2026, đã ghi vào CSDL). Trang tính ghi "Mức 1" cho cả 462 điểm nhưng chưa có căn cứ từng điểm | Đơn vị cấp nước xác nhận trên trang `Data_2026`; chưa xác nhận thì không ghi Mức 1. `muc_dinh_vi` để `null` khi nạp cho tới khi có căn cứ | Nhóm nghiên cứu, đơn vị cấp nước |
@@ -317,4 +391,15 @@ Diễn tập trên 462 điểm thật (`ROLLBACK`): nhận 0,3 giây, duyệt c�
 Review chéo mục 4.7: Codex 5, agy 2; sửa 4 (khóa dòng mẫu trước khi kiểm, phải đổi đủ mọi mẫu của điểm, xác nhận đổi thì thành đề xuất mới, thiếu lớp trường học thì báo lỗi thay vì HQ02 = 0). Bỏ 3: so mốc thời gian dạng chuỗi (PostgREST trả cùng định dạng nên thứ tự đúng), máy chủ không tính lại điểm (đã quyết, INV-02), khóa kênh trong thân yêu cầu (cùng thiết kế SPEC-019). Vòng 2 Codex 5: sửa 1 (không khóa bộ rỗng), bỏ 4 (ba góp ý cùng nhóm "máy chủ không tính lại"; sai số so khớp 0,00001 độ là chủ ý).
 
 ### Đợt 3
-Chưa triển khai.
+**Đã làm và đã áp DB thật (25/12/2026), 287 vùng ranh ở trạng thái chờ rà:** `sql/research_validation_20261225.sql`; `scoring-core.js` (`chuanBiDiem`, `phuongAnDoNhay`); `run_research_validation` ở hai bản `stats_core.py`; hai nút **Rà lớp ranh XR08**, **Mở kết quả và kiểm chứng**; đề cương đã sửa dòng XR08 Bảng 2.2.
+
+**Lớp ranh:** lấy từ gói Việt Nam của Geofabrik vì máy chủ Overpass quá tải: 67 khu công nghiệp, 11 bãi chôn lấp, 209 nghĩa trang trong phạm vi TP.HCM cộng 1.000 m. Diễn tập trên 462 điểm (`ROLLBACK`): XR08 có 70, 95, 156 điểm ở 250, 500, 1.000 m, trùng với tính độc lập bằng Python; HQ02, BP01 không đổi (80, 12); tính lại 1,1 giây.
+
+**Khác thiết kế:**
+- Mở kết cục đòi mọi điểm đã xếp mức định vị và nhận mã bản khóa mà người dùng vừa xác nhận. Điểm Mức 3 bị loại khi phân tích nhưng vẫn góp vào giá trị nhỏ nhất, lớn nhất và ngưỡng Jenks đã khóa.
+- **Còn mở:** giao diện chỉ xếp mức định vị khi duyệt tọa độ mới; điểm giữ nguyên tọa độ chưa xếp được nên chưa khóa được.
+- Hàm trả thêm `khong_dat_nhom_a`: kết cục chỉ từ mẫu đủ nhóm A.
+- Còn vùng chờ rà thì XR08 trống, không chỉ khi thiếu lớp khu công nghiệp.
+- Hồi quy và phân tích phụ dùng tiêu chí của R_NC (KN, HQ).
+
+**Review chéo:** vòng 1 Codex 9, agy 2; vòng 2 Codex 8, agy 1. Sửa toàn bộ của Codex và phần bọc ô CSV của agy. Bỏ góp ý ghi `analysis_runs` qua RPC: chính sách đã chỉ cho admin ghi, admin là người tin cậy (mục 6). Phát hiện kèm: `run_full_validation` (2025) dùng `Table` mặc định, tự cộng 0,5 vào bảng có ô 0 ở kiểm định xu hướng; chưa sửa vì làm đổi hàm nền, cần duyệt riêng.

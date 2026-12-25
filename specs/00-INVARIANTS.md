@@ -39,7 +39,7 @@ Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2026-12-13 (sau comm
 - Cách kiểm: mọi migration có test SQL trong giao dịch `ROLLBACK` (xem `test/sql/`).
 
 ### INV-06. Không sửa dữ liệu nghiên cứu nền 2025
-- Tính năng mới **không ghi** vào `point_attributes`, `monitoring_points`, `analysis_runs` (bằng chứng kiểm chứng). Kết quả mới có bảng riêng (ví dụ `sampling_plans`).
+- Tính năng mới **không ghi** vào `point_attributes`, `monitoring_points`, `analysis_runs` (bằng chứng kiểm chứng). Kết quả mới có bảng riêng (ví dụ `sampling_plans`). Ngoại lệ SPEC-018 đợt 3: kiểm chứng 2026 chỉ **thêm** dòng `analysis_runs` có `mo_ta` bắt đầu bằng "Nghiên cứu 2026".
 - Bộ nền 2025: **1.330 điểm** (296 không đạt) từ 2.515 mẫu ngoại kiểm đã duyệt (359 mẫu không đạt). Đây là mốc chống hồi quy (xem `02`). Con số 1.297 trong đề cương là chênh lệch **chưa giải quyết**, không "sửa cho khớp" trong mã.
 - Điểm thiếu `ma_xa` (7 điểm) chỉ được gán **tạm trong phiên làm việc** (RPC); không ghi đè DB.
 
