@@ -87,7 +87,7 @@
     KN04: { column: 'tuoi_ong_nam', type: 'continuous' },
     KN05: { column: 'diem_bat_loi', type: 'binary' },
     KN06: { column: 'qua_be_chua', type: 'binary' },
-    KN07: { column: 'nguon_gieng', type: 'binary' },
+    KN07: { column: 'nguon_gieng', type: 'binary', coTyLe: true },   // bộ 2026 có thể dùng tỷ lệ hộ (số) thay cho 0/1, xem cachDoGieng
     KN08: { columns: ['gan_o_nhiem', 'xam_nhap_man'], type: 'binary_or' },
     KN09: { column: 'bien_dong_mua', type: 'binary' },
     KN10: { column: 'co_khieu_nai', type: 'binary' },
@@ -130,11 +130,11 @@
     var params = {};
     criteriaCodes.forEach(function (code) {
       var config = CRITERIA_MAP[code];
-      if (!config || config.type !== 'continuous') return;
+      if (!config || (config.type !== 'continuous' && !config.coTyLe)) return;
       var values = [];
       pointAttrsList.forEach(function (pa) {
         var raw = getRawValue(pa, config);
-        if (raw !== null && !isNaN(Number(raw))) values.push(Number(raw));
+        if (raw !== null && !isNaN(Number(raw)) && (!config.coTyLe || typeof raw === 'number')) values.push(Number(raw));
       });
       if (values.length > 0) {
         // chuẩn hóa cực trị đúng đề cương; phanVi [0.05, 0.95] chỉ dùng cho phân tích độ nhạy
@@ -162,10 +162,11 @@
         ? config.ordinalMap[rawValue]
         : null;
     }
-    if (config.type === 'binary' || config.type === 'binary_or') {
+    var tyLe = config.coTyLe && typeof rawValue === 'number';
+    if (!tyLe && (config.type === 'binary' || config.type === 'binary_or')) {
       return rawValue === true ? 1 : 0;
     }
-    if (config.type === 'continuous') {
+    if (config.type === 'continuous' || tyLe) {
       var p = normParams && normParams[code];
       if (!p) return null;
       if (p.max === p.min) return 0; // đề cương mục 2.5.2: lớn nhất bằng nhỏ nhất thì x' = 0
@@ -325,6 +326,7 @@
   function boUocLuong(p) {
     var q = Object.assign({}, p);
     (p.uoc_luong || []).forEach(function (ma) { if (CRITERIA_MAP[ma]) [].concat(CRITERIA_MAP[ma].columns || CRITERIA_MAP[ma].column).forEach(function (c) { q[c] = null; }); });
+    if ((p.uoc_luong || []).indexOf('KN07') >= 0) q.ty_le_gieng = null;
     return q;
   }
 
@@ -379,10 +381,18 @@
 
   // SPEC-018 mục 4.8: cả bộ không có dữ liệu xâm nhập mặn thì XR08 chỉ xét nguồn ô nhiễm. Để trống từng điểm sẽ thành "chỉ có 1 hoặc trống".
   function khongXetMan(points) { return !points.some(function (p) { return hopLe(p.xam_nhap_man); }); }
-  function chuanBiDiem(points, giuUocLuong) {
-    var bo = khongXetMan(points);
+  // Bảng 2.2: ngưỡng quy định trước; 20 m là mức phân tích độ nhạy của XR02 (TCVN 13606:2023)
+  var NGUONG_DE_CUONG = { XR02: 10, XR08: 500, HQ02: 300 }, NGUONG_XR02_DO_NHAY = 20, SU_VIEC = ['KN10', 'KN11', 'HQ03'];
+  /** XR07: dùng tỷ lệ hộ khi từ 70% số điểm có tỷ lệ, nếu không thì dùng Có/Không cho mọi điểm (không trộn). Không tính giá trị ước lượng. */
+  function cachDoGieng(points) {
+    var n = points.filter(function (p) { return hopLe(boUocLuong(p).ty_le_gieng); }).length;
+    return points.length && n / points.length >= NGUONG_BAT_BUOC - 1e-12 ? 'ty_le' : 'co_khong';
+  }
+  function chuanBiDiem(points, giuUocLuong, cachDo) {
+    var bo = khongXetMan(points); cachDo = cachDo || cachDoGieng(points);
     return points.map(function (p) {
-      var o = giuUocLuong ? p : boUocLuong(p);
+      var o = giuUocLuong ? p : boUocLuong(p), g = hopLe(o.ty_le_gieng) ? Number(o.ty_le_gieng) : null;
+      o = Object.assign({}, o, { nguon_gieng: cachDo === 'ty_le' ? g : hopLe(o.nguon_gieng) ? o.nguon_gieng : g === null ? null : g > 0 });
       return bo && hopLe(o.gan_o_nhiem) ? Object.assign({}, o, { xam_nhap_man: false }) : o;   // chỉ trong bộ nhớ, không ghi về CSDL
     });
   }
@@ -391,11 +401,11 @@
    * Chấm toàn bộ bộ dữ liệu. Không nhận và không cần kết cục đạt/không đạt.
    * @param {Array} points dòng research_points  @param {Array} weightRows criteria_weights
    * @param {string[]} batBuocDuKien mã tiêu chí bắt buộc dự kiến (delphi_criteria.bat_buoc)
-   * @param {{giuUocLuong?:boolean, phanVi?:number[], trongSoBang?:boolean}} [tuy] chỉ dùng cho phân tích độ nhạy
+   * @param {{giuUocLuong?:boolean, phanVi?:number[], trongSoBang?:boolean, cachDoGieng?:string}} [tuy] chỉ dùng cho phân tích độ nhạy
    */
   function chamBoDuLieu(points, weightRows, batBuocDuKien, tuy) {
     tuy = tuy || {};
-    var ds = chuanBiDiem(points, tuy.giuUocLuong), codes = weightRows.map(function (w) { return w.ma_tieu_chi; });
+    var cachDo = tuy.cachDoGieng || cachDoGieng(points), ds = chuanBiDiem(points, tuy.giuUocLuong, cachDo), codes = weightRows.map(function (w) { return w.ma_tieu_chi; });
     var W = tuy.trongSoBang ? codes.map(function (c) { return { ma_tieu_chi: c, w_toan_cuc: 1 / codes.length }; }) : weightRows;
     var la = codes.filter(function (c) { return !CRITERIA_MAP[c]; });
     if (la.length) throw new Error('Tiêu chí không có cột dữ liệu: ' + la.join(', '));
@@ -421,6 +431,7 @@
       chuan_hoa_p5_p95: computeNormalizationParams(ds, codes, [0.05, 0.95]),   // khóa sẵn cho phân tích độ nhạy
       khop_tertile: jenks && NC.length ? giong / NC.length : null, chong_lan: capChongLan(ds, codes),
       xr08_khong_xet_man: codes.indexOf('KN08') >= 0 && khongXetMan(points),
+      xr07_cach_do: codes.indexOf('KN07') >= 0 ? cachDo : null,
       n: ds.length, n_r: R.length, n_r_nc: NC.length, ty_le_du_dieu_kien: ds.length ? R.length / ds.length : 0,
       trong_so: W.reduce(function (o, w) { o[w.ma_tieu_chi] = Number(w.w_toan_cuc); return o; }, {}),
     };
@@ -434,26 +445,32 @@
   function phuongAnDoNhay(points, khoa) {
     var W = Object.keys(khoa.trong_so).sort().map(function (c) { return { ma_tieu_chi: c, w_toan_cuc: khoa.trong_so[c] }; });
     var BB = khoa.tieu_chi.filter(function (t) { return t.du_kien === 'BB'; }).map(function (t) { return t.ma; }), co = function (c) { return c in khoa.trong_so; };
-    var goc = chamBoDuLieu(points, W, BB), pa = [], lay = function (k) { return k.diem.map(function (d) { return d.r_nc; }); };
+    // mọi phương án giữ cách đo XR07 của phân tích chính
+    var cd = cachDoGieng(points), cham = function (p, w, bb, tuy) { return chamBoDuLieu(p, w, bb, Object.assign({ cachDoGieng: cd }, tuy)); };
+    var goc = cham(points, W, BB), pa = [], lay = function (k) { return k.diem.map(function (d) { return d.r_nc; }); };
     var them = function (ma, ten, loai, k) { pa.push({ ma: ma, ten: ten, loai: loai, r_nc: lay(k) }); };
     var kn = W.filter(function (w) { return /^KN/.test(w.ma_tieu_chi); });
-    if (kn.length) them('kn', 'Chỉ nhóm Khả năng xảy ra', 'phu', chamBoDuLieu(points, kn, BB)); else pa.push({ ma: 'kn', ten: 'Chỉ nhóm Khả năng xảy ra', loai: 'phu', ly_do: 'không còn tiêu chí nào của nhóm này' });
-    them('bang', 'Trọng số bằng nhau', 'do_nhay', chamBoDuLieu(points, W, BB, { trongSoBang: true }));
-    them('p5_95', 'Chuẩn hóa theo phân vị 5–95', 'do_nhay', chamBoDuLieu(points, W, BB, { phanVi: [0.05, 0.95] }));
-    them('uoc_luong', 'Dùng cả giá trị ước lượng', 'do_nhay', chamBoDuLieu(points, W, BB, { giuUocLuong: true }));
-    [['KN08', 'gan_o_nhiem', 'kc_o_nhiem_m', [250, 1000]], ['HQ02', 'gan_co_so_nhay_cam', 'kc_nhay_cam_m', [200, 500]]].forEach(function (x) {
+    if (kn.length) them('kn', 'Chỉ nhóm Khả năng xảy ra', 'phu', cham(points, kn, BB)); else pa.push({ ma: 'kn', ten: 'Chỉ nhóm Khả năng xảy ra', loai: 'phu', ly_do: 'không còn tiêu chí nào của nhóm này' });
+    them('bang', 'Trọng số bằng nhau', 'do_nhay', cham(points, W, BB, { trongSoBang: true }));
+    them('p5_95', 'Chuẩn hóa theo phân vị 5–95', 'do_nhay', cham(points, W, BB, { phanVi: [0.05, 0.95] }));
+    them('uoc_luong', 'Dùng cả giá trị ước lượng', 'do_nhay', cham(points, W, BB, { giuUocLuong: true }));
+    [['KN02', 'ap_luc_yeu', 'ap_luc_m', [NGUONG_XR02_DO_NHAY]], ['KN08', 'gan_o_nhiem', 'kc_o_nhiem_m', [250, 1000]], ['HQ02', 'gan_co_so_nhay_cam', 'kc_nhay_cam_m', [200, 500]]].forEach(function (x) {
       x[3].forEach(function (bk) {
-        var ma = maHienThi(x[0]).toLowerCase() + '_' + bk, ten = maHienThi(x[0]) + ' với bán kính ' + bk + ' m';
+        var ma = maHienThi(x[0]).toLowerCase() + '_' + bk, apLuc = x[0] === 'KN02', ten = maHienThi(x[0]) + (apLuc ? ' với ngưỡng ' : ' với bán kính ') + bk + ' m';
         if (!co(x[0])) return pa.push({ ma: ma, ten: ten, loai: 'do_nhay', ly_do: 'tiêu chí không được giữ sau Delphi' });
-        if (!points.some(function (p) { return hopLe(p[x[2]]); })) return pa.push({ ma: ma, ten: ten, loai: 'do_nhay', ly_do: 'chưa có khoảng cách' });
-        them(ma, ten, 'do_nhay', chamBoDuLieu(points.map(function (p) { var o = Object.assign({}, p); o[x[1]] = hopLe(p[x[2]]) ? Number(p[x[2]]) <= bk : null; return o; }), W, BB));
+        if (!points.some(function (p) { return hopLe(p[x[2]]); })) return pa.push({ ma: ma, ten: ten, loai: 'do_nhay', ly_do: apLuc ? 'chưa có số liệu áp lực' : 'chưa có khoảng cách' });
+        them(ma, ten, 'do_nhay', cham(points.map(function (p) { var o = Object.assign({}, p); o[x[1]] = hopLe(p[x[2]]) ? (apLuc ? Number(p[x[2]]) < bk : Number(p[x[2]]) <= bk) : null; return o; }), W, BB));
       });
     });
-    if (goc.ty_le_du_dieu_kien < 0.7) them('bo_bb', 'Cho phép thiếu tiêu chí bắt buộc (thăm dò)', 'do_nhay', chamBoDuLieu(points, W, []));
+    var con = W.filter(function (w) { return SU_VIEC.indexOf(w.ma_tieu_chi) < 0; }), tenSV = 'Bỏ XR10, XR11, HQ03 (có thể gồm sự việc sau ngày lấy mẫu)';
+    if (con.length === W.length) pa.push({ ma: 'bo_su_viec', ten: tenSV, loai: 'do_nhay', ly_do: 'không tiêu chí nào trong ba tiêu chí này được giữ sau Delphi' });
+    else if (!con.some(function (w) { return laNguyCo(w.ma_tieu_chi); })) pa.push({ ma: 'bo_su_viec', ten: tenSV, loai: 'do_nhay', ly_do: 'không còn tiêu chí nào khác để tính R_NC' });
+    else them('bo_su_viec', tenSV, 'do_nhay', cham(points, con, BB));
+    if (goc.ty_le_du_dieu_kien < 0.7) them('bo_bb', 'Cho phép thiếu tiêu chí bắt buộc (thăm dò)', 'do_nhay', cham(points, W, []));
     // từng trọng số thay đổi, các trọng số còn lại co giãn theo tỷ lệ để tổng bằng 1
     if (W.length > 1) [-0.2, -0.1, 0.1, 0.2].forEach(function (t) { W.forEach(function (w) {
       var moi = Math.min(1, w.w_toan_cuc * (1 + t));
-      var k = chamBoDuLieu(points, W.map(function (v) { return { ma_tieu_chi: v.ma_tieu_chi, w_toan_cuc: v === w ? moi : v.w_toan_cuc * (1 - moi) / (1 - w.w_toan_cuc) }; }), BB);
+      var k = cham(points, W.map(function (v) { return { ma_tieu_chi: v.ma_tieu_chi, w_toan_cuc: v === w ? moi : v.w_toan_cuc * (1 - moi) / (1 - w.w_toan_cuc) }; }), BB);
       pa.push({ ma: 'w_' + w.ma_tieu_chi + '_' + t, ten: maHienThi(w.ma_tieu_chi) + (t > 0 ? ' +' : ' −') + Math.abs(t * 100) + '%', loai: 'trong_so', muc: Math.abs(t * 100), r_nc: lay(k), giu_hang: doOnDinhHang(goc.diem, k.diem) });
     }); });
     return { goc: goc, phuong_an: pa };
@@ -485,7 +502,7 @@
   }
 
   return {
-    docDinhVi: docDinhVi,
+    docDinhVi: docDinhVi, NGUONG_DE_CUONG: NGUONG_DE_CUONG, cachDoGieng: cachDoGieng,
     khongXetMan: khongXetMan, chuanBiDiem: chuanBiDiem, phuongAnDoNhay: phuongAnDoNhay,
     maHienThi: maHienThi, boUocLuong: boUocLuong, jenksBreaks: jenksBreaks, tertileBreaks: tertileBreaks, nhom3: nhom3, spearman: spearman,
     capChongLan: capChongLan, chamBoDuLieu: chamBoDuLieu,

@@ -73,6 +73,22 @@ assert.deepStrictEqual(['KN08', 'HQ01', 'DBP02'].map(S.maHienThi), ['XR08', 'HQ0
     assert.ok(Math.abs(z['w_HQ02_0.2'].r_nc[0] - 0.6) < 1e-12 && Math.abs(z['w_HQ02_0.2'].r_nc[1] - 0.4) < 1e-12, 'tang 20% la 0,5 thanh 0,6'); }
   const gh = m['w_HQ01_0.1'].giu_hang; assert.ok(gh.spearman > 0.9 && gh.giu_top20 > 0 && gh.giu_top20 <= 1);
   const e = S.phuongAnDoNhay(P.map((p) => ({ ...p, kc_nhay_cam_m: null })), { trong_so: { HQ02: 0.6, HQ01: 0.4 }, tieu_chi: [] }).phuong_an.filter((x) => x.ly_do).map((x) => x.ma);
-  assert.deepStrictEqual(e, ['kn', 'xr08_250', 'xr08_1000', 'hq02_200', 'hq02_500']);
+  assert.deepStrictEqual(e, ['kn', 'xr02_20', 'xr08_250', 'xr08_1000', 'hq02_200', 'hq02_500', 'bo_su_viec']);
+}
+// SPEC-021: XR07 dùng tỷ lệ khi từ 70% điểm có tỷ lệ, không trộn hai cách đo; XR02 20 m; bỏ XR10, XR11, HQ03
+{
+  assert.deepStrictEqual(S.NGUONG_DE_CUONG, { XR02: 10, XR08: 500, HQ02: 300 });
+  const G = (i, x) => ({ diem_id: 'G' + i, ty_le_gieng: null, nguon_gieng: null, ap_luc_m: 5 + i, ap_luc_yeu: 5 + i < 10, co_khieu_nai: i % 2 === 0, uoc_luong: [], ...x }), w = [{ ma_tieu_chi: 'KN07', w_toan_cuc: 1 }];
+  const ty = Array.from({ length: 10 }, (_, i) => G(i, i < 7 ? { ty_le_gieng: i * 10, nguon_gieng: i > 0 } : { nguon_gieng: true })), k = S.chamBoDuLieu(ty, w, []);
+  assert.strictEqual(k.xr07_cach_do, 'ty_le', 'dung 70%'); gan(k.diem[3].r, 0.5); gan(k.diem[6].r, 1); assert.strictEqual(k.diem[8].r, null, 'diem chi co Co/Khong khong duoc tron'); assert.strictEqual(k.tieu_chi[0].n, 7);
+  const it = ty.map((p, i) => i === 6 ? { ...p, uoc_luong: ['KN07'] } : p), c = S.chamBoDuLieu(it, w, []);
+  assert.strictEqual(c.xr07_cach_do, 'co_khong', '60% sau khi bo uoc luong'); gan(c.diem[0].r, 0); gan(c.diem[1].r, 1); gan(c.diem[8].r, 1); assert.strictEqual(c.diem[6].r, null);
+  gan(S.chamBoDuLieu([G(0, { ty_le_gieng: 0 }), G(1, { ty_le_gieng: 3 }), G(2, { nguon_gieng: false }), G(3, { nguon_gieng: true })], w, []).diem[1].r, 1, 'chi co ty le thi suy ra Co');
+  assert.strictEqual(S.normalizeValue('KN07', true, {}), 1, 'Module 2025 van dung 0/1'); assert.deepStrictEqual(S.computeNormalizationParams([{ nguon_gieng: true }], ['KN07']), {});
+  const kh = { trong_so: { KN02: 0.4, KN07: 0.2, KN10: 0.4 }, tieu_chi: [] }, pa = (ds, h = kh) => Object.fromEntries(S.phuongAnDoNhay(ds, h).phuong_an.map((x) => [x.ma, x]));
+  const day = Array.from({ length: 20 }, (_, i) => G(i, { nguon_gieng: i % 2 === 0 })), m = pa(day);
+  gan(m.xr02_20.r_nc[14], 1); gan(m.xr02_20.r_nc[15], 0, '20 m khong phai duoi 20'); gan(m.bo_su_viec.r_nc[6], 0.2 / 0.6); gan(m.bo_su_viec.r_nc[1], 0.4 / 0.6);
+  assert.match(pa(day.map((p) => ({ ...p, ap_luc_m: null, ap_luc_yeu: null }))).xr02_20.ly_do, /áp lực/); assert.match(pa(day, { trong_so: { KN10: 1 }, tieu_chi: [] }).bo_su_viec.ly_do, /không còn/);
+  gan(pa(it, { trong_so: { KN07: 1 }, tieu_chi: [] }).uoc_luong.r_nc[6], 1, 'phuong an uoc luong giu cach do cua phan tich chinh');
 }
 console.log('✅ scoring_core: tất cả đạt');

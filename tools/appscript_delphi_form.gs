@@ -1,80 +1,71 @@
 /**
- * Sửa Google Form Delphi vòng 1 cho khớp đề cương: "Khả năng đo lường" là câu trắc nghiệm riêng, 3 lựa chọn.
- * Cách chạy (tài khoản CHỦ form): mở form > dấu ba chấm > Apps Script > dán toàn bộ tệp > chọn hàm suaForm > Chạy > cấp quyền.
+ * Sửa Google Form Delphi vòng 1 cho khớp đề cương (SPEC-018, SPEC-021): mốc thang ở Phụ lục 4, định nghĩa và ngưỡng ở Bảng 2.2,
+ * "Khả năng đo lường" là câu trắc nghiệm riêng, thêm hai câu không bắt buộc "Đơn vị cung cấp; tần suất" và "Ý kiến" cho mỗi tiêu chí.
+ * Cách chạy (tài khoản CHỦ form): mở form > dấu ba chấm > Apps Script > dán tệp này và delphi-import-core.js > chọn hàm suaForm > Chạy.
  * Script tự sao lưu form trước khi sửa, KHÔNG sửa gì nếu form đã có phiếu hoặc cấu trúc khác mong đợi, chạy lại an toàn.
  * Không ghi ID form/Sheet vào tệp này vì kho mã công khai.
  */
 var HANG_LIKERT = ['Cần thiết', 'Phù hợp', 'Khả thi'];
+var COT_LIKERT = ['1', '2', '3', '4', '5'];
 var HANG_DO = 'Khả năng đo lường';
 var LUA_CHON_DO = ['Có sẵn ngay', 'Có thể thu thập trong kỳ nghiên cứu', 'Chưa có dữ liệu'];
-var SO_TIEU_CHI = 16;
-var MO_TA = 'Kính mời Anh/Chị đánh giá từng tiêu chí ứng viên. Ba phương diện Cần thiết – Phù hợp – Khả thi chấm theo thang Likert 5 mức: '
-  + '1 = Rất không đồng ý; 2 = Không đồng ý; 3 = Trung lập; 4 = Đồng ý; 5 = Rất đồng ý. '
-  + 'Riêng Khả năng đo lường chọn một trong ba mức theo thực tế dữ liệu: Có sẵn ngay; Có thể thu thập trong kỳ nghiên cứu; Chưa có dữ liệu. '
-  + 'Kết quả được phân tích ẩn danh theo nguyên tắc KAMET.';
+var CAU_THEM = [HANG_DO, 'Đơn vị cung cấp; tần suất', 'Ý kiến'];   // thứ tự ngay sau câu lưới
+var TEN_XR07 = 'Khu vực đã có mạng cấp nước nhưng người dân còn dùng nước giếng';
+// thứ tự 16 câu lưới và chữ phải có trong tiêu đề (đã bỏ dấu), để không gắn nhầm định nghĩa
+var TIEU_CHI = [['KN01', 'cuoi mang'], ['KN02', 'ap luc'], ['KN03', 'thoi gian luu nuoc'], ['KN04', 'duong ong'], ['KN05', 'bat loi thuy luc'], ['KN06', 'be chua'], ['KN07', 'gieng'], ['KN08', 'nguon o nhiem'],
+  ['KN09', 'theo mua'], ['KN10', 'khieu nai'], ['KN11', 'dau noi'], ['HQ01', 'mat do dan cu'], ['HQ02', 'de bi ton thuong'], ['HQ03', 'tieu hoa'], ['DBP01', 'vung mu'], ['DBP02', 'mat do diem giam sat']];
+
+function moTa_() {
+  var T = DelphiImportCore.THANG;
+  return 'Kính mời Anh/Chị đánh giá từng tiêu chí ứng viên. Định nghĩa và ngưỡng của tiêu chí ghi ngay dưới tên. Ba phương diện chấm từ 1 đến 5:\n'
+    + [T.can_thiet, T.phu_hop, T.kha_thi].join('\n')
+    + '\nKhả năng đo lường: chọn một trong ba mức theo thực tế dữ liệu. Đơn vị cung cấp, tần suất và Ý kiến không bắt buộc.\nKết quả được phân tích ẩn danh theo nguyên tắc KAMET.';
+}
+function huongDan_(ma) { var T = DelphiImportCore.THANG; return [DelphiImportCore.DINH_NGHIA[ma], T.can_thiet, T.phu_hop, T.kha_thi].join('\n'); }
 
 function suaForm() {
   var form = FormApp.getActiveForm();
   if (form.getResponses().length) throw new Error('Form đã có phiếu trả lời: KHÔNG sửa cấu trúc.');
-  var luoi = form.getItems(FormApp.ItemType.GRID).map(function (it) { return it.asGridItem(); });
-  var coCau = {};
-  form.getItems(FormApp.ItemType.MULTIPLE_CHOICE).forEach(function (it) { coCau[it.getTitle()] = true; });
+  var luoi = form.getItems(FormApp.ItemType.GRID).map(function (it) { return it.asGridItem(); }), cau = {};
+  form.getItems().forEach(function (it) { cau[it.getTitle()] = it; });
   // Kiểm hết rồi mới sửa: không để form dở dang
-  if (luoi.length !== SO_TIEU_CHI) throw new Error('Cần ' + SO_TIEU_CHI + ' câu lưới, form có ' + luoi.length + '.');
-  luoi.forEach(function (g) {
-    var h = g.getRows().map(function (x) { return String(x).trim(); }).join('|');
-    if (h !== HANG_LIKERT.join('|') && h !== HANG_LIKERT.concat(HANG_DO).join('|')) throw new Error('Câu "' + g.getTitle() + '" có các hàng khác mong đợi: ' + h);
-  });
-  var canSua = luoi.filter(function (g) { return g.getRows().length > HANG_LIKERT.length || !coCau[tieuDeDo_(g)]; });
-  if (!canSua.length) { console.log('Form đã đúng cấu trúc, không sửa gì.'); return 0; }
+  if (luoi.length !== TIEU_CHI.length) throw new Error('Cần ' + TIEU_CHI.length + ' câu lưới, form có ' + luoi.length + '.');
+  if (Object.keys(cau).some(function (x) { return /^(Ngưỡng (XR|HQ)|Góp ý ngưỡng)/.test(x); })) throw new Error('Form còn câu hỏi ngưỡng. Đề cương không hỏi ngưỡng: xóa các câu "Ngưỡng ..." và mục "Góp ý ngưỡng" rồi chạy lại.');
+  var viec = luoi.map(function (g, i) {
+    var ma = TIEU_CHI[i][0], cu = g.getTitle(), h = g.getRows().map(function (x) { return String(x).trim(); }).join('|');
+    if (h !== HANG_LIKERT.join('|') && h !== HANG_LIKERT.concat(HANG_DO).join('|')) throw new Error('Câu "' + cu + '" có các hàng khác mong đợi: ' + h);
+    if (g.getColumns().length !== 5) throw new Error('Câu "' + cu + '" không có đúng 5 mức chấm.');
+    if (DelphiImportCore.norm(cu).indexOf(TIEU_CHI[i][1]) < 0) throw new Error('Câu lưới thứ ' + (i + 1) + ' phải là ' + ma + ' nhưng tiêu đề là "' + cu + '".');
+    var ten = ma === 'KN07' ? cu.replace(/Nguồn giếng khoan/i, TEN_XR07) : cu;
+    if (ma === 'KN07' && ten.indexOf(TEN_XR07) < 0) throw new Error('Không nhận ra tên cũ của XR07: "' + cu + '".');
+    var d = cau[tieuDe_(cu, HANG_DO)];
+    if (d && (String(d.getType()) !== 'MULTIPLE_CHOICE' || d.asMultipleChoiceItem().getChoices().map(function (c) { return c.getValue(); }).join('|') !== LUA_CHON_DO.join('|'))) throw new Error('Câu "' + d.getTitle() + '" không phải trắc nghiệm đúng ba lựa chọn: ' + LUA_CHON_DO.join('; ') + '.');
+    var dung = ten === cu && h === HANG_LIKERT.join('|') && g.getColumns().join('|') === COT_LIKERT.join('|') && g.getHelpText() === huongDan_(ma) && CAU_THEM.every(function (c) { return cau[tieuDe_(cu, c)]; });
+    return { g: g, ma: ma, cu: cu, ten: ten, dung: dung };
+  }).filter(function (v) { return !v.dung; });
+  if (!viec.length && form.getDescription() === moTa_()) { console.log('Form đã đúng cấu trúc, không sửa gì.'); return 0; }
 
   DriveApp.getFileById(form.getId()).makeCopy('SAO LƯU - ' + form.getTitle());
-  canSua.forEach(function (g) {
-    if (!coCau[tieuDeDo_(g)]) {
-      var cau = form.addMultipleChoiceItem().setTitle(tieuDeDo_(g)).setChoiceValues(LUA_CHON_DO).setRequired(true);
-      form.moveItem(cau.getIndex(), g.getIndex() + 1);
-    }
-    g.setRows(HANG_LIKERT);
+  viec.forEach(function (v) {
+    CAU_THEM.forEach(function (c, k) {
+      var it = cau[tieuDe_(v.cu, c)];
+      if (it) { if (v.ten !== v.cu) it.setTitle(tieuDe_(v.ten, c)); return; }
+      it = (k === 0 ? form.addMultipleChoiceItem().setChoiceValues(LUA_CHON_DO) : k === 1 ? form.addTextItem() : form.addParagraphTextItem()).setTitle(tieuDe_(v.ten, c)).setRequired(k === 0);
+      form.moveItem(it.getIndex(), v.g.getIndex() + 1 + k);
+    });
+    v.g.setTitle(v.ten).setHelpText(huongDan_(v.ma)).setRows(HANG_LIKERT).setColumns(COT_LIKERT);
   });
-  form.setDescription(MO_TA);
-  // Trang tính cũ giữ cột "Khả năng đo lường" của lưới nên sẽ trùng tên với câu mới: nối sang trang trả lời mới, đủ thứ tự cột.
+  form.setDescription(moTa_());
+  // Trang tính cũ giữ cột của cấu trúc cũ nên sẽ trùng tên với câu mới: nối sang trang trả lời mới, đủ thứ tự cột.
   var sheetId = null;
   try { sheetId = form.getDestinationId(); } catch (e) { console.log('Form chưa nối Sheet.'); }
-  if (sheetId) { form.removeDestination(); form.setDestination(FormApp.DestinationType.SPREADSHEET, sheetId); }
-  console.log('Đã sửa ' + canSua.length + ' tiêu chí. Dùng trang trả lời MỚI trong Sheet; trang cũ (trống) có thể xóa tay.');
-  return canSua.length;
+  if (sheetId) {
+    form.removeDestination();
+    try { form.setDestination(FormApp.DestinationType.SPREADSHEET, sheetId); } catch (e) { throw new Error('Form đã sửa xong nhưng CHƯA nối lại được trang tính. Vào form > Câu trả lời > Liên kết với Trang tính, chọn lại trang tính cũ. (' + e.message + ')'); }
+  }
+  console.log('Đã sửa ' + viec.length + ' tiêu chí. Dùng trang trả lời MỚI trong Sheet; trang cũ (trống) có thể xóa tay.');
+  return viec.length;
 }
+function tieuDe_(ten, cau) { return ten + ' [' + cau + ']'; }
 
-/**
- * SPEC-020: thêm câu hỏi ngưỡng vào cuối phiếu vòng 1 (trả lời ngắn, không bắt buộc). Chạy sau suaForm, trước khi mở vòng 1.
- * Câu trả lời chỉ nằm ở Google Sheet của form; bộ đọc phiếu bỏ qua các câu này. Chạy lại không tạo câu trùng.
- */
-var TIEU_DE_NGUONG = 'Góp ý ngưỡng cho một số tiêu chí (không bắt buộc)';
-var MO_TA_NGUONG = 'Anh/Chị đề xuất ngưỡng nào nắm rõ, bỏ trống câu không có ý kiến. Nhóm nghiên cứu tổng hợp trung vị và trình lại ở vòng 2.';
-var CAU_NGUONG = [
-  ['Ngưỡng XR02. Áp lực nước tại điểm thấp hơn bao nhiêu thì coi là áp lực thấp?', 'Đơn vị: mét cột nước.'],
-  ['Ngưỡng XR05a. Cốt nền tại điểm từ bao nhiêu thì coi là bất lợi thủy lực?', 'Đơn vị: mét; ghi rõ so với mốc nào.'],
-  ['Ngưỡng XR05b. Điểm cách nguồn cấp từ bao xa thì coi là bất lợi thủy lực?', 'Đơn vị: km, tính theo đường ống.'],
-  ['Ngưỡng XR05c. Lưu lượng tại điểm dưới bao nhiêu thì coi là bất lợi thủy lực?', 'Ghi rõ đơn vị.'],
-  ['Ngưỡng XR08. Bán kính quanh nguồn ô nhiễm nên là bao nhiêu?', 'Đơn vị: mét. Đề xuất ban đầu của nhóm: 500 m.'],
-  ['Ngưỡng XR09a. Tỷ lệ mẫu không đạt giữa hai mùa chênh lệch trên bao nhiêu thì coi là biến động theo mùa?', 'Đơn vị: điểm phần trăm, không xét mùa nào cao hơn.'],
-  ['Ngưỡng XR09b. Mùa mưa nên tính từ tháng nào đến tháng nào?', 'Ví dụ cách ghi: tháng 5 đến tháng 11.'],
-  ['Ngưỡng HQ02. Bán kính quanh trường học, bệnh viện nên là bao nhiêu?', 'Đơn vị: mét. Đề xuất ban đầu của nhóm: 300 m.'],
-];
-function themCauNguong() {
-  var form = FormApp.getActiveForm();
-  if (form.getResponses().length) throw new Error('Form đã có phiếu trả lời: KHÔNG sửa cấu trúc.');
-  var co = {};
-  form.getItems().forEach(function (it) { co[it.getTitle()] = true; });
-  var them = CAU_NGUONG.filter(function (c) { return !co[c[0]]; });
-  if (!them.length) { console.log('Form đã có đủ câu hỏi ngưỡng, không sửa gì.'); return 0; }
-  DriveApp.getFileById(form.getId()).makeCopy('SAO LƯU - ' + form.getTitle());
-  if (!co[TIEU_DE_NGUONG]) form.addSectionHeaderItem().setTitle(TIEU_DE_NGUONG).setHelpText(MO_TA_NGUONG);
-  them.forEach(function (c) { form.addTextItem().setTitle(c[0]).setHelpText(c[1]).setRequired(false); });
-  console.log('Đã thêm ' + them.length + ' câu hỏi ngưỡng ở cuối phiếu.');
-  return them.length;
-}
-
-function tieuDeDo_(g) { return g.getTitle() + ' [' + HANG_DO + ']'; }
-
-if (typeof module !== 'undefined') module.exports = { suaForm: suaForm, themCauNguong: themCauNguong, CAU_NGUONG: CAU_NGUONG, LUA_CHON_DO: LUA_CHON_DO, HANG_LIKERT: HANG_LIKERT };
+if (typeof module !== 'undefined') module.exports = { suaForm: suaForm, LUA_CHON_DO: LUA_CHON_DO, HANG_LIKERT: HANG_LIKERT, CAU_THEM: CAU_THEM, TEN_XR07: TEN_XR07 };

@@ -37,7 +37,8 @@ Chạy một hàm: mở dự án, chọn tên hàm ở thanh trên, bấm **Run*
 |---|---|---|---|
 | `caiDat` | A, B | **Một lần** khi cài. Chạy lại sẽ đổi khóa và kênh ngừng cho tới khi nạp mã băm mới | Dòng "BĂM KHÓA KÊNH", gửi cho người quản trị CSDL |
 | `chinhForm` | A | Một lần, trước khi mời chuyên gia | Mỗi người một phiếu, được sửa phiếu |
-| `themCauNguong` | A (thêm tệp `tools/appscript_delphi_form.gs`) | Một lần, trước khi mở vòng 1. Form đã có phiếu thì hàm từ chối | "Đã thêm 8 câu hỏi ngưỡng" |
+| `suaForm` | A (thêm tệp `tools/appscript_delphi_form.gs`) | Một lần, sau khi áp SQL của SPEC-021 và trước khi mở vòng 1. Form đã có phiếu thì hàm từ chối | "Đã sửa 16 tiêu chí"; form hiện định nghĩa, mốc thang 1–5, câu đơn vị cung cấp và ý kiến |
+| `doiCauHoi` | B | Một lần, sau khi dán mã mới và trước khi gửi trang cho đơn vị cấp nước | "Xong: 4 câu hỏi XR05, XR07" |
 | `thuNghiem` | A | Trước khi mời chuyên gia và sau mỗi lần thay mã | "ĐẠT"; nhận ba thư mẫu |
 | `hangNgay` | A | Khi muốn gửi thư ngay, không chờ sáng hôm sau | Thư đi cho người đang bật |
 | `napLai` | A | Khi nhận thư báo phiếu không vào CSDL, sau khi đã sửa nguyên nhân | Phiếu vào CSDL |
@@ -54,7 +55,7 @@ Chạy một hàm: mở dự án, chọn tên hàm ở thanh trên, bấm **Run*
 | 3 | Điền Danh bạ, rồi **Quy trình tự động** > **Hiện danh sách** > **Đang bật** | Google Sheet, Web | Chuyên gia nhận thư mời |
 | 4 | Chốt vòng 1, chốt bộ tiêu chí sau vòng 2 | Web: **KAMET - duyệt tiêu chí** | Có danh sách tiêu chí giữ lại |
 | 5 | Lưu trọng số khi đủ ít nhất 8 chuyên gia nộp AHP | Web: **Tổng hợp trọng số AHP** | Trọng số khớp các tiêu chí giữ lại |
-| 6 | **Duyệt tọa độ** nếu có đề xuất, **Rà lớp ranh XR08**, rồi **Tính tiêu chí từ bản đồ** (nhập ngưỡng áp lực và bán kính đã chốt) | Web: **Chấm điểm nguy cơ** | Báo "Đã tính … cho 462 điểm" |
+| 6 | **Duyệt tọa độ** nếu có đề xuất, **Rà lớp ranh XR08**, rồi **Tính tiêu chí từ bản đồ** (ngưỡng điền sẵn theo đề cương) | Web: **Chấm điểm nguy cơ** | Báo "Đã tính … cho 462 điểm" |
 | 7 | **Chấm thử R và R_NC**, **Xuất số liệu đối chiếu** cho người tính thứ hai | Như trên | Hai người lệch không quá 0,001 |
 | 8 | **Khóa tiêu chí và trọng số** | Như trên | Hiện "Đang khóa" và mã băm |
 | 9 | **Mở kết quả và kiểm chứng** (không quay lại được) | Như trên | Có bảng AUC; xuất tệp cho người tính thứ hai |
@@ -238,17 +239,17 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 462 mẫu ngoại kiểm ứng với 462 điểm, mã NK26-001 đến NK26-462. Bể chứa và căn hộ trong cùng chung cư trùng tọa độ vẫn là hai điểm riêng.
 
 **Thu thuộc tính (tự động hằng ngày):**
-1. Trang `Data_2026` trong Google Sheet: đơn vị cấp nước điền XR01–XR07, XR10, XR11. Tiêu đề và hướng dẫn bằng tiếng Việt; script đọc theo đúng tiêu đề nên không sửa dòng này. Thiếu thì chọn "Chưa có số liệu", không ghi 0 và không phỏng đoán. Giá trị ước lượng phải ghi mã ở cột "Mục nào chỉ là ước lượng?". **XR05** cần ngưỡng của chuyên gia, chưa có thì chọn "Chưa có số liệu". **XR07** hỏi chính điểm lấy mẫu; chỉ biết ở mức phường/xã thì ghi XR07 vào cột ước lượng, giá trị đó chỉ dùng ở phân tích độ nhạy. **XR10** đếm theo phường/xã: các điểm cùng phường/xã phải ghi cùng một số, lệch thì bị báo ở `Loi_dong_bo` và coi là thiếu.
+1. Trang `Data_2026` trong Google Sheet: đơn vị cấp nước điền XR01–XR07, XR10, XR11. Tiêu đề và hướng dẫn bằng tiếng Việt; script đọc theo đúng tiêu đề nên không sửa dòng này. Thiếu thì chọn "Chưa có số liệu", không ghi 0 và không phỏng đoán. Giá trị ước lượng phải ghi mã ở cột "Mục nào chỉ là ước lượng?". **XR05** do đơn vị cấp nước đánh giá theo hồ sơ mạng; chọn "Có" thì phải ghi điều kiện và căn cứ, thiếu thì ô đó coi là chưa có. **XR07** đo theo phường/xã: ghi tỷ lệ hộ còn dùng nước giếng ở nơi đã có mạng (hỏi UBND, trạm y tế), chưa có tỷ lệ thì trả lời cột Có/Không; các điểm cùng phường/xã phải giống nhau. Từ 70% số điểm có tỷ lệ thì hệ thống dùng tỷ lệ, dưới mức đó thì dùng Có/Không cho mọi điểm. **XR10** đếm theo phường/xã: các điểm cùng phường/xã phải ghi cùng một số, lệch thì bị báo ở `Loi_dong_bo` và coi là thiếu.
 2. Chủ trang tạo dự án riêng tại script.google.com, dán `tools/appscript_thuoc_tinh_2026.gs`, điền `ID_TRANG_TINH`, chạy `caiDat` rồi gửi dòng BĂM KHÓA KÊNH cho người quản trị CSDL. Sau khi khóa được nạp thì chạy `chayThu`.
 3. Từ đó khoảng 6–7 giờ sáng mỗi ngày dữ liệu tự vào CSDL. Ô sai được liệt kê ở trang `Loi_dong_bo`; lỗi cả lần đồng bộ thì chủ trang nhận email và CSDL giữ dữ liệu cũ.
 
-**Ngưỡng do chuyên gia đề xuất (XR02, XR05, XR08, XR09, HQ02):** nằm ở các cột cuối của trang trả lời vòng 1. Nhóm lấy trung vị, trình lại ở vòng 2 và ghi vào biên bản khóa. Web không tự tổng hợp.
+**Ngưỡng:** quy định trước ở Bảng 2.2 của đề cương: XR02 dưới 10 m cột nước, XR08 trong 500 m, HQ02 trong 300 m. Phiếu Delphi không hỏi ngưỡng.
 
 **Khi có tọa độ mới:** đơn vị ghi vào **cả hai** cột "Vĩ độ đúng" và "Kinh độ đúng" trên trang `Data_2026`; hai cột "hiện có" do HCDC khóa. Chỉ ghi một cột thì bị báo lỗi ở `Loi_dong_bo`. Sáng hôm sau script tạo đề xuất và gửi thư cho chủ trang. CSDL chưa đổi cho tới khi admin mở **Chấm điểm nguy cơ**, bấm **Duyệt tọa độ**, chọn điểm rồi duyệt hoặc từ chối. Xếp mức định vị phải ghi căn cứ. Duyệt xong thì tính lại tiêu chí từ bản đồ. Khi bộ dữ liệu đã khóa thì không nhận tọa độ mới.
 
 **Chấm và khóa (admin, nút **Chấm điểm nguy cơ**, khối "Bộ dữ liệu nghiên cứu 2026"):**
 1. **Rà lớp ranh XR08:** đối chiếu các khu công nghiệp, bãi chôn lấp, nghĩa trang lấy từ OpenStreetMap với danh mục chính thức, chọn **Dùng** hoặc **Bỏ**. Còn vùng chờ rà thì XR08 để trống.
-2. **Tính tiêu chí từ bản đồ:** HQ01, HQ02, XR08, BP01, BP02 (12 tháng trước kỳ xét là năm 2025). Nhập ngưỡng áp lực XR02 và bán kính XR08 đã được hội đồng chuyên gia chốt. XR08 chưa xét xâm nhập mặn khi chưa có dữ liệu.
+2. **Tính tiêu chí từ bản đồ:** HQ01, HQ02, XR08, BP01, BP02 (12 tháng trước kỳ xét là năm 2025). Ngưỡng XR02 (10 m) và bán kính XR08 (500 m) điền sẵn theo đề cương; chỉ đổi khi có căn cứ, thay đổi được ghi vào biên bản khóa. XR08 chưa xét xâm nhập mặn khi chưa có dữ liệu.
 3. **Chấm thử R và R_NC:** xem tỷ lệ có dữ liệu; tiêu chí bắt buộc dưới 70% tự chuyển sang tùy chọn. Chấm thử không lưu gì.
 4. **Xuất số liệu đối chiếu** cho người tính thứ hai làm lại bằng Excel; lệch quá 0,001 phải giải thích trước khi khóa.
 5. **Khóa tiêu chí và trọng số:** mọi điểm phải được xếp mức định vị trước: phần lớn tự nhận từ cột "Tọa độ hiện có đúng vị trí lấy mẫu không?" mà đơn vị cấp nước trả lời trên trang `Data_2026`. Bấm **Mức định vị** để xem số còn thiếu, nhận Mức 2 cho điểm khớp bản đồ và xử lý điểm cần xem; chỉ dùng tệp Excel cho điểm phải xếp riêng. Ghi người tham dự, hệ thống lưu mã băm. Sau đó không sửa được phiếu, tiêu chí, trọng số, thuộc tính. Hủy khóa phải ghi lý do và bản khóa cũ vẫn được giữ.
@@ -256,7 +257,7 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 
 **Đọc kết quả kiểm chứng:** phân tích chính là AUC của R_NC trên mẫu định kỳ. Dưới 10 điểm không đạt thì không kết luận; từ 10 điểm thì kết luận ở mức thăm dò. Định vị Mức 3 và mẫu chưa có kết luận đạt/không đạt bị loại, không tính là đạt. Mỗi điểm chỉ có một mẫu nên phân tích "chỉ mẫu đầu tiên" trùng với phân tích chính. Nút xuất cuối trang cho người thứ hai đủ số liệu để tính lại.
 
-**Chưa có:** bản đồ xâm nhập mặn cho XR08; XR09 (thiếu ngưỡng và định nghĩa mùa); vùng mù lưới 500 m.
+**Chưa có:** bản đồ xâm nhập mặn cho XR08; XR09 (tính khi tiêu chí được giữ lại sau Delphi); vùng mù lưới 500 m.
 
 ### 3.1. BƯỚC 1: GỘP MẪU → ĐIỂM
 1. Bấm **BƯỚC 1: GỘP MẪU → ĐIỂM**.

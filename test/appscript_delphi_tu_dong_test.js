@@ -3,12 +3,12 @@ const assert = require('assert'), crypto = require('crypto');
 global.DelphiImportCore = require('../delphi-import-core.js');
 const A = require('../tools/appscript_delphi_tu_dong.gs'); const inRa = console.log; console.log = console.error = () => {};
 const CRIT = ['Vị trí cuối mạng', 'Áp lực nước yếu', 'Vùng mù'].map((t, i) => ({ ma_tieu_chi: 'T' + i, ten_tieu_chi: t, nhom: 'KN', thu_tu: i }));
-const DO = ['Có sẵn ngay', 'Có thể thu thập trong kỳ nghiên cứu', 'Chưa có dữ liệu'], COT = ['Rất không đồng ý', 'Không đồng ý', 'Trung lập', 'Đồng ý', 'Rất đồng ý'], HANG = ['Cần thiết', 'Phù hợp', 'Khả thi'];
+const DO = ['Có sẵn ngay', 'Có thể thu thập trong kỳ nghiên cứu', 'Chưa có dữ liệu'], COT = ['1', '2', '3', '4', '5'], HANG = ['Cần thiết', 'Phù hợp', 'Khả thi'];
 const it = (type, title) => { const o = { getType: () => type, getTitle: () => title, getRows: () => HANG, getColumns: () => COT, getChoices: () => (/đo lường/.test(title) ? DO : ['Khác']).map((v) => ({ getValue: () => v })), createResponse: (v) => ({ getItem: () => o, getResponse: () => v }) }; o.asGridItem = o.asTextItem = o.asMultipleChoiceItem = () => o; return o; };
-const ITEMS = [it('SECTION_HEADER', 'x'), it('TEXT', 'Mã chuyên gia'), it('TEXT', 'Họ và tên  '), it('MULTIPLE_CHOICE', 'Lĩnh vực chuyên môn')].concat(...CRIT.map((c) => [it('GRID', 'Nhóm 1:\n' + c.ten_tieu_chi + '  '), it('MULTIPLE_CHOICE', 'Nhóm 1:\n' + c.ten_tieu_chi + '   [Khả năng đo lường]')]), it('TEXT', 'Nhận xét chung'), ...require('../tools/appscript_delphi_form.gs').CAU_NGUONG.map((c) => it('TEXT', c[0])));   // SPEC-020: câu ngưỡng không vào CSDL
+const ITEMS = [it('SECTION_HEADER', 'x'), it('TEXT', 'Mã chuyên gia'), it('TEXT', 'Họ và tên  '), it('MULTIPLE_CHOICE', 'Lĩnh vực chuyên môn')].concat(...CRIT.map((c) => [it('GRID', 'Nhóm 1:\n' + c.ten_tieu_chi + '  '), it('MULTIPLE_CHOICE', 'Nhóm 1:\n' + c.ten_tieu_chi + '   [Khả năng đo lường]'), it('TEXT', 'Nhóm 1:\n' + c.ten_tieu_chi + '   [Đơn vị cung cấp; tần suất]'), it('PARAGRAPH_TEXT', 'Nhóm 1:\n' + c.ten_tieu_chi + '   [Ý kiến]')]), it('TEXT', 'Nhận xét chung'));
 let khoa = 0, thuLoi = false, thuEmail = true, goi, thu, prop, trig, bang, tt, loiMay, phieu;
 const mkP = (email) => { const a = []; const p = { withItemResponse(x) { a.push(x); return p; }, getItemResponses: () => a, getRespondentEmail: () => email, toPrefilledUrl: () => 'https://form/prefill?ma=' + a[0].getResponse() }; return p; };
-const nop = (ma, email, diem = 'Đồng ý') => { const p = mkP(email); ITEMS.forEach((i) => { const t = i.getType(), ti = i.getTitle(); if (t === 'GRID') p.withItemResponse(i.createResponse(HANG.map(() => diem))); else if (t !== 'SECTION_HEADER') p.withItemResponse(i.createResponse(/Mã/.test(ti) ? ma : /đo lường/.test(ti) ? DO[1] : 'BÍ MẬT TÊN')); }); return p; };
+const nop = (ma, email, diem = '4') => { const p = mkP(email); ITEMS.forEach((i) => { const t = i.getType(), ti = i.getTitle(); if (t === 'GRID') p.withItemResponse(i.createResponse(HANG.map(() => diem))); else if (t !== 'SECTION_HEADER') p.withItemResponse(i.createResponse(/Mã/.test(ti) ? ma : /đo lường/.test(ti) ? DO[1] : 'BÍ MẬT TÊN')); }); return p; };
 function moi() {
   goi = []; thu = []; prop = { KHOA_KENH: 'k' }; trig = []; loiMay = null; phieu = [];
   bang = [['Mã chuyên gia', 'Email', '', '', ''], ['CG01', 'A@x.vn', '', '', ''], ['cg02 ', 'b@x.vn', '', '', ''], ['CG03', '', '', '', '']];
@@ -35,13 +35,13 @@ assert.ok(ra.some((m) => m.includes(crypto.createHash('sha256').update(prop.KHOA
 // nộp phiếu: đúng điểm, không lộ họ tên/email
 moi(); A.khiNopPhieu({ response: nop('cg01', 'a@X.vn') }); assert.strictEqual(gui().length, 1); assert.strictEqual(thu.length, 0);
 assert.ok(gui()[0][1].p_rows.length === 3 && gui()[0][1].p_rows.every((r) => r.ma_chuyen_gia === 'CG01' && r.can_thiet === 4 && r.kha_nang_do === 2) && !gui()[0][1].p_thu); assert.ok(!/BÍ MẬT|x\.vn/i.test(gui()[0][2]));
-// SPEC-020: bỏ trống câu ngưỡng (Google bỏ hẳn câu đó hoặc trả chuỗi rỗng) vẫn nhận đủ
-[(x) => x.filter((i) => !/^Ngưỡng/.test(i.getItem().getTitle())), (x) => x.map((i) => /^Ngưỡng/.test(i.getItem().getTitle()) ? i.getItem().createResponse('') : i)].forEach((bo) => {
+// SPEC-021: bỏ trống câu đơn vị cung cấp, ý kiến (Google bỏ hẳn câu đó hoặc trả chuỗi rỗng) vẫn nhận đủ
+[(x) => x.filter((i) => !/(tần suất|Ý kiến)\]$/.test(i.getItem().getTitle())), (x) => x.map((i) => /(tần suất|Ý kiến)\]$/.test(i.getItem().getTitle()) ? i.getItem().createResponse('') : i)].forEach((bo) => {
   moi(); const p = nop('CG01', 'a@x.vn'), a = bo(p.getItemResponses()); p.getItemResponses = () => a; A.khiNopPhieu({ response: p }); assert.ok(gui().length === 1 && gui()[0][1].p_rows.length === 3 && !thu.length); });
 // lệch email / mã không có email / CSDL từ chối / phiếu thiếu -> không ghi, báo chủ form
 moi(); A.khiNopPhieu({ response: nop('CG02', 'a@x.vn') }); A.khiNopPhieu({ response: nop('CG03', '') }); A.khiNopPhieu({ response: nop('CG01', 'a@x.vn', null) }); assert.strictEqual(gui().length, 0); assert.strictEqual(thu.length, 3); assert.ok(thu.every((t) => t.to === 'chu@x.vn'));
 moi(); loiMay = 'Vòng 1 đã đóng'; A.khiNopPhieu({ response: nop('CG01', 'a@x.vn') }); assert.ok(/đã đóng/.test(thu[0].body));
-moi(); phieu = [nop('CG01', 'a@x.vn'), nop('CG02', 'b@x.vn'), nop('CG01', 'a@x.vn', 'Rất đồng ý')]; A.napLai(); assert.strictEqual(gui().length, 3); assert.strictEqual(gui()[2][1].p_rows[0].can_thiet, 5);
+moi(); phieu = [nop('CG01', 'a@x.vn'), nop('CG02', 'b@x.vn'), nop('CG01', 'a@x.vn', '5')]; A.napLai(); assert.strictEqual(gui().length, 3); assert.strictEqual(gui()[2][1].p_rows[0].can_thiet, 5);
 // CSDL không trả lời được trạng thái -> vẫn báo chủ form; form không thu email -> không cho cài
 moi(); { const f = UrlFetchApp.fetch; UrlFetchApp.fetch = () => { throw new Error('mất mạng'); }; A.khiNopPhieu({ response: nop('CG01', 'a@x.vn') }); UrlFetchApp.fetch = f; assert.ok(thu.length === 1 && /mất mạng/.test(thu[0].body)); }
 assert.ok(khoa >= 6); thuEmail = false; assert.throws(A.caiDat, /thu email/); thuEmail = true;

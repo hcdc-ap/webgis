@@ -13,6 +13,30 @@
   var LIKERT = { 'rat khong dong y': 1, 'khong dong y': 2, 'trung lap': 3, 'dong y': 4, 'rat dong y': 5 };
   // "Khả năng đo lường" là câu hỏi 3 lựa chọn, không phải Likert (SPEC-018)
   var DO_LUONG = { 'co san ngay': 3, 'co the thu thap trong ky': 2, 'co the thu thap trong ky nghien cuu': 2, 'chua co du lieu': 1 };
+  // Đề cương: mốc thang ở Phụ lục 4, định nghĩa và ngưỡng ở Bảng 2.2. Form vòng 1 và delphi.js cùng lấy từ đây.
+  var THANG = {
+    can_thiet: 'Cần thiết: 1 = hoàn toàn không cần thiết, 3 = cần thiết ở mức trung bình, 5 = rất cần thiết.',
+    phu_hop: 'Phù hợp: 1 = hoàn toàn không phù hợp với điều kiện cấp nước và ngoại kiểm tại Thành phố, 3 = phù hợp một phần, 5 = hoàn toàn phù hợp.',
+    kha_thi: 'Khả thi: 1 = không thể áp dụng trong ngoại kiểm hằng năm, 3 = áp dụng được nếu có bổ sung nguồn lực, 5 = áp dụng ngay.',
+  };
+  var DINH_NGHIA = {
+    KN01: 'Điểm thuộc nhóm đầu, giữa hoặc cuối mạng theo sơ đồ mạng do đơn vị cấp nước xác nhận.',
+    KN02: 'Áp lực tự do tại điểm thấp hơn 10 m cột nước (mức tối thiểu tại điểm lấy nước vào nhà, mục 5.4.1 TCVN 13606:2023). Có nhiều giá trị thì dùng giá trị thấp nhất trong kỳ, ưu tiên số đo hơn mô hình.',
+    KN03: 'Thời gian lưu nước (giờ) tại nút gần điểm nhất, theo mô hình thủy lực ở kịch bản vận hành điển hình.',
+    KN04: 'Tuổi đoạn ống (năm) tại điểm theo hồ sơ mạng lưới. Vật liệu ống chỉ để mô tả, không cộng vào điểm.',
+    KN05: 'Bất lợi do cốt nền cao, xa nguồn cấp hoặc lưu lượng nhỏ, do đơn vị cấp nước đánh giá theo hồ sơ mạng mình quản lý, có ghi điều kiện và căn cứ. Không tính lại áp lực thấp và nhánh cụt.',
+    KN06: 'Nước đến điểm qua bể chứa hoặc trạm tăng áp trung gian trước khi đến người sử dụng.',
+    KN07: 'Tỷ lệ hộ còn dùng nước giếng cho sinh hoạt (dùng riêng hoặc song song với nước máy) ở nơi đã có mạng cấp nước trong phường/xã. Dùng Có/Không khi thiếu tỷ lệ. Mẫu vẫn lấy từ mạng cấp nước; tiêu chí không đánh giá chất lượng nước giếng.',
+    KN08: 'Có khu công nghiệp, bãi chôn lấp hoặc nghĩa trang trong bán kính 500 m, hoặc thuộc vùng xâm nhập mặn theo bản đồ của cơ quan quản lý.',
+    KN09: 'Khu vực có chênh lệch tỷ lệ mẫu không đạt giữa mùa mưa (tháng 5–11) và mùa khô (tháng 12–4) với khoảng tin cậy 95% không chứa 0, không xét mùa nào cao hơn.',
+    KN10: 'Phường/xã chứa điểm có ít nhất một phản ánh, khiếu nại của người dân về chất lượng nước trong kỳ xét.',
+    KN11: 'Khu vực chứa điểm có đấu nối mới hoặc mở rộng mạng trong kỳ xét, theo xác nhận của đơn vị cấp nước.',
+    HQ01: 'Mật độ dân cư (người/km²) của phường/xã chứa điểm.',
+    HQ02: 'Có trường học, bệnh viện hoặc phòng khám trong bán kính 300 m quanh điểm.',
+    HQ03: 'Tiêu chí tùy chọn. Số ca bệnh đường tiêu hóa trong kỳ xét trên 100.000 dân của phường.',
+    DBP01: 'Phường/xã chứa vị trí không có điểm giám sát nào trong 12 tháng trước kỳ xét.',
+    DBP02: 'Khoảng cách (m) từ vị trí đến điểm giám sát gần nhất khác trong 12 tháng trước kỳ xét.',
+  };
   var CODE_RE = /^CG\d{2}$/;
 
   function norm(s) {
@@ -122,5 +146,5 @@
     return { records: errs.length ? [] : records, errors: errs, experts: Object.keys(seen).sort() };
   }
 
-  return { convert: convert, parseCsv: parseCsv, norm: norm };
+  return { THANG: THANG, DINH_NGHIA: DINH_NGHIA, convert: convert, parseCsv: parseCsv, norm: norm };
 });

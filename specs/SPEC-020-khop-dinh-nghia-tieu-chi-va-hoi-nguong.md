@@ -51,6 +51,8 @@ Script chỉ nhận tiêu đề mới. Trang còn tiêu đề cũ thì script d�
 Các điểm cùng `Phường/xã` có số vụ XR10 khác nhau thì ghi vào trang `Loi_dong_bo` và coi XR10 của phường/xã đó là thiếu, không tự chọn số.
 
 ### 4.4 Câu hỏi ngưỡng trong phiếu Delphi vòng 1
+
+**Đã hủy bởi SPEC-021 (26/12/2026):** ngưỡng quy định trước ở Bảng 2.2; phiếu không hỏi ngưỡng. Câu hỏi XR05, XR07 ở mục 4 cũng được SPEC-021 thay.
 Hàm `themCauNguong()` thêm một phần cuối form, các câu trả lời ngắn, không bắt buộc:
 
 1. XR02: áp lực tối thiểu tại điểm (mét cột nước).

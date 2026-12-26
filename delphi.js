@@ -8,7 +8,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const DIMS = [['can_thiet', 'Cần thiết'], ['phu_hop', 'Phù hợp'], ['kha_thi', 'Khả thi']];
 const DO_LUONG = [[3, 'Có sẵn ngay'], [2, 'Có thể thu thập trong kỳ'], [1, 'Chưa có dữ liệu']];
 const KEYS = DIMS.map((d) => d[0]).concat('kha_nang_do');
-const LABELS = ['Rất không đồng ý', 'Không đồng ý', 'Trung lập', 'Đồng ý', 'Rất đồng ý'];
+const { DINH_NGHIA, THANG } = DelphiImportCore;   // Bảng 2.2, Phụ lục 4 của đề cương
 const GROUP = { KN: 'Nhóm 1 – Khả năng xảy ra suy giảm chất lượng nước', HQ: 'Nhóm 2 – Hậu quả đối với cộng đồng', DBP: 'Nhóm 3 – Độ bao phủ giám sát' };
 // Mã bí mật đặt ở phần #fragment (không gửi lên máy chủ/Referer); vẫn đọc được dạng ?query để tương thích link cũ.
 const qs = new URLSearchParams(location.hash ? location.hash.slice(1) : location.search);
@@ -24,12 +24,14 @@ function render() {
   wrap.innerHTML = ctx.criteria.map((c) => {
     const prev = c.v2 || c.v1 || {}, v1 = c.v1 || {}, st = c.stats1 || {};
     const rows = DIMS.map(([k, lab]) => {
-      const cells = [1, 2, 3, 4, 5].map((n) => `<td title="${LABELS[n - 1]}"><input type="radio" name="${esc(c.ma_tieu_chi)}__${k}" value="${n}" ${prev[k] === n ? 'checked' : ''} onchange="refresh()"></td>`).join('');
+      const cells = [1, 2, 3, 4, 5].map((n) => `<td><input type="radio" aria-label="${lab}: ${n}" name="${esc(c.ma_tieu_chi)}__${k}" value="${n}" ${prev[k] === n ? 'checked' : ''} onchange="refresh()"></td>`).join('');
       return `<tr data-k="${k}" data-v1="${v1[k] == null ? '' : v1[k]}"><td>${lab}</td>${cells}<td class="prev">Vòng 1: ${v1[k] == null ? '—' : v1[k]}</td></tr>`;
     }).join('');
     return `<div class="card" data-code="${esc(c.ma_tieu_chi)}"><div class="grp">${esc(GROUP[c.nhom] || c.nhom)}</div><h3>${esc(c.ten_tieu_chi)}</h3>
+      <div class="stats"><b>Định nghĩa:</b> ${esc(DINH_NGHIA[c.ma_tieu_chi] || '')}</div>
       <div class="stats">Ý kiến nhóm ở vòng 1 (${st.n || 0} chuyên gia, mục <b>Cần thiết</b>): trung vị <b>${f2(st.mdqi)}</b> · trung bình <b>${f2(st.mqi)}</b> · độ phân tán (Qqi) <b>${f2(st.qqi)}</b></div>
-      <table class="grid"><tr><th></th>${LABELS.map((l, i) => `<th>${i + 1}<br><small style="font-weight:400">${l}</small></th>`).join('')}<th></th></tr>${rows}</table>
+      <table class="grid"><tr><th></th>${[1, 2, 3, 4, 5].map((n) => `<th>${n}</th>`).join('')}<th></th></tr>${rows}</table>
+      <div class="stats">${Object.values(THANG).map(esc).join('<br>')}</div>
       <div class="stats" role="radiogroup" aria-label="Khả năng đo lường" data-k="kha_nang_do" data-v1="${v1.kha_nang_do == null ? '' : v1.kha_nang_do}"><b>Khả năng đo lường:</b> ${DO_LUONG.map(([n, l]) => `<label style="margin-right:14px"><input type="radio" name="${esc(c.ma_tieu_chi)}__kha_nang_do" value="${n}" ${prev.kha_nang_do === n ? 'checked' : ''} onchange="refresh()"> ${l}</label>`).join('')}
         <span class="prev">Vòng 1: ${(DO_LUONG.find((d) => d[0] === v1.kha_nang_do) || [0, '—'])[1]}</span></div></div>`;
   }).join('');

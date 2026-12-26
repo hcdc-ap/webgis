@@ -41,10 +41,12 @@ function uocLuong_(v) {
     return m.replace('XR', 'KN');
   });
 }
+var XR05 = 'XR05. Điểm có bất lợi do cốt nền cao, xa nguồn cấp hoặc lưu lượng nhỏ không? (theo hồ sơ mạng của đơn vị)', XR05_CC = 'XR05. Điều kiện và căn cứ';
+var XR07_TL = 'XR07. Tỷ lệ hộ còn dùng nước giếng cho sinh hoạt, ở nơi đã có mạng cấp nước trong phường/xã (%)', XR07_CK = 'XR07. Nơi đã có mạng cấp nước trong phường/xã có hộ còn dùng nước giếng cho sinh hoạt không?';
 var COT = [
   ['XR01. Điểm nằm ở đầu, giữa hay cuối mạng cấp nước?', 'vi_tri_mang', viTri_], ['XR02. Áp lực nước tại điểm (mét cột nước)', 'ap_luc_m', so_(0, 200)], ['XR03. Thời gian nước lưu trong ống trước khi tới điểm (giờ)', 'water_age_gio', so_(0, 2000)],
-  ['XR04. Tuổi đoạn ống tại điểm (năm)', 'tuoi_ong_nam', so_(0, 150)], ['XR04. Vật liệu đoạn ống tại điểm', 'vat_lieu_ong', chu_], ['XR05. Điểm có bất lợi về thủy lực theo ngưỡng hướng dẫn không?', 'diem_bat_loi', coKhong_],
-  ['XR06. Nước có qua bể chứa hoặc trạm tăng áp trước khi tới người dùng không?', 'qua_be_chua', coKhong_], ['XR07. Nước tại chính điểm này có lấy từ giếng khoan hoặc nguồn tự khai thác không?', 'nguon_gieng', coKhong_],
+  ['XR04. Tuổi đoạn ống tại điểm (năm)', 'tuoi_ong_nam', so_(0, 150)], ['XR04. Vật liệu đoạn ống tại điểm', 'vat_lieu_ong', chu_], [XR05, 'diem_bat_loi', coKhong_], [XR05_CC, 'can_cu_bat_loi', chu_],
+  ['XR06. Nước có qua bể chứa hoặc trạm tăng áp trước khi tới người dùng không?', 'qua_be_chua', coKhong_], [XR07_TL, 'ty_le_gieng', so_(0, 100)], [XR07_CK, 'nguon_gieng', coKhong_],
   ['XR10. Số vụ phản ánh, khiếu nại về chất lượng nước trong phường/xã, năm 2026', 'so_khieu_nai', so_(0, 100000, true)], ['XR11. Khu vực này có mới đấu nối hoặc mở rộng mạng trong năm 2026 không?', 'moi_dau_noi', coKhong_],
   ['Số liệu lấy từ đâu?', 'nguon_du_lieu', chu_], ['Ngày điền (ngày/tháng/năm)', 'ngay_thu_thap', ngay_], ['Mục nào chỉ là ước lượng? (ghi mã, ví dụ: XR02, XR04)', 'uoc_luong', uocLuong_],
 ];
@@ -66,16 +68,18 @@ function chuyenBang(bang) {
       if (THIEU.indexOf(chu_(v).toLowerCase()) >= 0) return;
       try { o[c[1]] = c[2](v); } catch (e) { loi.push([i + 2, ma, c[0], chu_(v), e.message]); if (c[1] === 'uoc_luong') o.uoc_luong = COT_UOC_LUONG_TAT_CA; }
     });
+    // Bảng 2.2: mã 1 phải ghi rõ điều kiện, căn cứ
+    if (o.diem_bat_loi && !o.can_cu_bat_loi) { loi.push([i + 2, ma, XR05_CC, '', 'chọn Có ở XR05 thì phải ghi điều kiện và căn cứ']); o.diem_bat_loi = null; }
     dong.push(o);
     var xa = chu_(r[vt['Phường/xã']]).toLowerCase().replace(/\s+/g, ' ');
-    if (xa && o.so_khieu_nai !== null) (theoXa[xa] = theoXa[xa] || []).push(o);
+    xa = xa || 'dòng ' + (i + 2); (theoXa[xa] = theoXa[xa] || []).push(o);
   });
-  // SPEC-020: XR10 đếm theo phường/xã nên mọi điểm cùng phường/xã phải cùng một số; lệch thì coi là thiếu, không tự chọn số nào
-  var cotXa = COT.filter(function (c) { return c[1] === 'so_khieu_nai'; })[0][0];
+  // XR07, XR10 đo theo phường/xã nên mọi điểm cùng phường/xã phải cùng một giá trị; lệch thì coi là thiếu, không tự chọn giá trị nào
   Object.keys(theoXa).forEach(function (xa) {
-    var ds = theoXa[xa];
-    if (ds.every(function (o) { return o.so_khieu_nai === ds[0].so_khieu_nai; })) return;
-    ds.forEach(function (o) { loi.push([daCo[o.diem_id], o.diem_id, cotXa, String(o.so_khieu_nai), 'các điểm cùng phường/xã ghi số vụ khác nhau']); o.so_khieu_nai = null; });
+    var bo = function (cot, lyDo) { theoXa[xa].forEach(function (o) { if (o[cot] === null) return; loi.push([daCo[o.diem_id], o.diem_id, COT.filter(function (c) { return c[1] === cot; })[0][0], String(o[cot]), lyDo]); o[cot] = null; }); };
+    var khac = function (v) { v = v.filter(function (y) { return y !== null; }); return v.some(function (y) { return y !== v[0]; }); }, lay = function (cot) { return theoXa[xa].map(function (o) { return o[cot]; }); };
+    if (khac(lay('nguon_gieng').concat(lay('ty_le_gieng').map(function (v) { return v === null ? null : v > 0; })))) ['ty_le_gieng', 'nguon_gieng'].forEach(function (cot) { bo(cot, 'tỷ lệ và câu Có/Không của XR07 mâu thuẫn'); });
+    ['so_khieu_nai', 'ty_le_gieng', 'nguon_gieng'].forEach(function (cot) { if (khac(lay(cot))) bo(cot, 'các điểm cùng phường/xã ghi khác nhau'); });
   });
   return { dong: dong, loi: loi };
 }
@@ -112,6 +116,44 @@ function chayThu() { chay_(true, false); }
 function dongBo() { chay_(false, false); }
 function dongBoChoPhepGiam() { chay_(false, true); }
 
+/**
+ * CHẠY MỘT LẦN (SPEC-021), chạy lại không sao: đổi câu XR05, XR07 và thêm hai cột trên trang Data_2026, sửa trang HUONG_DAN.
+ * Cột XR07 cũ đã có người điền thì giữ nguyên, chỉ đổi tên để không ai dùng nhầm (câu cũ hỏi nghĩa khác).
+ */
+var CAU_HOI_MOI = [
+  [XR05, 'Đơn vị đánh giá theo hồ sơ thiết kế, vận hành hoặc mô hình thủy lực của mạng mình quản lý. Chọn "Có" khi có ít nhất một điều kiện. Không dựa vào kết quả xét nghiệm. Không tính áp lực thấp (XR02) và nhánh cụt (XR03). Thiếu thông tin thì chọn "Chưa có số liệu".', 'Có'],
+  [XR05_CC, 'Bắt buộc khi chọn "Có": ghi điều kiện (cốt nền cao, xa nguồn, lưu lượng nhỏ) và tài liệu làm căn cứ.', 'Cốt nền cao; hồ sơ thiết kế tuyến'],
+  [XR07_TL, 'Số hộ còn dùng nước giếng cho sinh hoạt (dùng riêng hoặc song song với nước máy) chia cho tổng số hộ, chỉ tính các hộ ở nơi đã có mạng cấp nước trong phường/xã. Chỉ ghi số từ 0 đến 100, không ghi dấu %. Các điểm cùng phường/xã ghi cùng một số. Chưa có số thì ghi "Chưa có số liệu" và trả lời cột bên cạnh.', '12,5'],
+  [XR07_CK, 'Chọn "Không" chỉ khi đã xác nhận không có hộ nào. Các điểm cùng phường/xã chọn giống nhau. Chưa biết thì chọn "Chưa có số liệu".', 'Có'],
+];
+function doiCauHoi() {
+  var b = moTrang_(), s = b.getSheetByName(TRANG), h = b.getSheetByName('HUONG_DAN'), soDong = s.getMaxRows() - 1;
+  var tieuDe = function () { return s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].map(function (v) { return chu_(v).replace(/\s+/g, ' '); }); };
+  var cot = function (dau) { var td = tieuDe(), i = td.map(function (v, k) { return v.indexOf(dau) === 0 ? k : -1; }).filter(function (k) { return k >= 0; }); if (i.length !== 1) throw new Error('Cần đúng 1 cột bắt đầu bằng "' + dau + '", thấy ' + i.length); return i[0] + 1; };
+  var td = tieuDe(), co = CAU_HOI_MOI.filter(function (c) { return td.indexOf(c[0]) >= 0; }).length;
+  if (co === CAU_HOI_MOI.length) { console.log('Trang đã có đủ câu hỏi mới, không sửa gì.'); return 0; }
+  if (co) throw new Error('Trang chỉ có một phần câu hỏi mới: xem lại các cột XR05, XR07 bằng tay.');
+  var c5 = cot('XR05.'), c6 = cot('XR06.'), c7 = cot('XR07.');   // kiểm hết rồi mới sửa
+  s.copyTo(b).setName('SAO_LUU_' + new Date().getTime()).hideSheet();
+  var chon = s.getRange(2, c6).getDataValidation();
+  var dat = function (cotSo, k, kieu) {
+    var c = CAU_HOI_MOI[k]; s.getRange(1, cotSo).setValue(c[0]).setNote(c[1] + '\nVí dụ: ' + c[2]);
+    s.getRange(2, cotSo, soDong, 1).setNumberFormat('@').setDataValidation(kieu);   // dạng chữ: gõ "12%" sẽ bị báo lỗi thay vì thành 0,12
+  };
+  // làm từ phải sang trái để số thứ tự cột bên trái không đổi
+  var cu7 = s.getRange(2, c7, soDong, 1).getValues().some(function (r) { return chu_(r[0]); });
+  if (cu7) { s.getRange(1, c7).setValue('KHÔNG DÙNG. Câu XR07 cũ'); s.insertColumnAfter(c7); c7++; }
+  s.insertColumnAfter(c7); dat(c7, 2, null); dat(c7 + 1, 3, chon);
+  s.insertColumnAfter(c5); dat(c5, 0, chon); dat(c5 + 1, 1, null);
+  if (h) ['XR07.', 'XR05.'].forEach(function (dau, k) {
+    var i = h.getDataRange().getValues().map(function (r) { return chu_(r[0]); }).findIndex(function (v) { return v.indexOf(dau) === 0; }) + 1;
+    if (!i) return;
+    h.insertRowAfter(i); h.getRange(i, 1, 2, 3).setNumberFormat('@').setValues(CAU_HOI_MOI.slice(k ? 0 : 2, k ? 2 : 4));
+  });
+  console.log('Xong: 4 câu hỏi XR05, XR07.' + (cu7 ? ' Cột XR07 cũ có dữ liệu nên được giữ và đổi tên.' : '') + ' Bản sao trang cũ đã ẩn. Chạy chayThu() để kiểm.');
+  return 1;
+}
+
 function moTrang_() {
   if (!ID_TRANG_TINH) throw new Error('Chưa điền ID_TRANG_TINH ở đầu tệp.');
   var bang = SpreadsheetApp.openById(ID_TRANG_TINH);
@@ -142,4 +184,4 @@ function goi_(ham, thamSo) {
   return JSON.parse(t);
 }
 
-if (typeof module !== 'undefined') module.exports = { chuyenBang: chuyenBang, chuyenToaDo: chuyenToaDo, TD: TD, COT: COT, caiDat: caiDat, chayThu: chayThu, dongBo: dongBo };
+if (typeof module !== 'undefined') module.exports = { chuyenBang: chuyenBang, chuyenToaDo: chuyenToaDo, TD: TD, COT: COT, caiDat: caiDat, chayThu: chayThu, dongBo: dongBo, doiCauHoi: doiCauHoi };
