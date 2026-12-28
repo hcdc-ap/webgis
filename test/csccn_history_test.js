@@ -1,5 +1,5 @@
 // SPEC-013: hồi quy tra cứu lịch sử — cơ sở không hoạt động vẫn thấy mẫu cũ, nhưng không làm sai danh mục hiện hành.
-// Chạy hàm aggregateReportData THẬT trích từ app.js (không bản sao), cộng kiểm tra nối dây ở app.js.
+// Báo cáo chạy qua report-core.js (SPEC-022), cộng kiểm tra nối dây ở app.js.
 const assert = require('assert'), fs = require('fs');
 const C = require('../csccn-core.js');
 const src = fs.readFileSync(__dirname + '/../app.js', 'utf8');
@@ -13,7 +13,7 @@ function extractFn(name) {
   for (; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) break; }
   return src.slice(i, k + 1);
 }
-const agg = new Function('CsccnCore', 'isSampleFailed', 'getFailedParams', extractFn('aggregateReportData') + '; return aggregateReportData;')(C, () => false, () => []);
+const agg = (reports, units) => require('../report-core.js').buildMau03({ reports, units, nam: 2025, homNay: new Date(2025, 11, 20) }).tags;
 
 const mk = (maphuong, cap, extra) => Object.assign({ maphuong, mode: 'noikiem', csccn_name: maphuong, capacity: cap, total_households: 100, is_active: true, operational_status: 'active' }, extra || {});
 const units = [mk('a', 5000), mk('b', 20000), mk('thuanan', 69610, { is_active: false, operational_status: 'merged_pipeline', total_households: 1000 }), mk('tqt2', 2900, { is_active: false, operational_status: 'standby' }), { maphuong: 'ngoai1', mode: 'ngoaikiem', is_active: true }];
@@ -21,26 +21,20 @@ const units = [mk('a', 5000), mk('b', 20000), mk('thuanan', 69610, { is_active: 
 const reports = [];
 for (let i = 0; i < 58; i++) reports.push({ maphuong_temp: 'thuanan', maquan: 'thuanan', mode: 'noikiem', sampling_date: '2025-05-01' });
 reports.push({ maphuong_temp: 'a', maquan: 'a', mode: 'noikiem', sampling_date: '2025-05-01' }, { maphuong_temp: 'a', maquan: 'a', mode: 'noikiem', sampling_date: '2025-05-02' });
-const tags = agg(reports, units, {});
+const tags = agg(reports, units);
 
-t('mẫu nội kiểm của cơ sở đã sáp nhập vẫn được đếm (không mất mẫu lịch sử)', () => assert.strictEqual(tags.INT_MAU_TONG, 60));
-t('"đã kiểm tra" tính cả cơ sở không hoạt động có mẫu (2 đơn vị: a và thuanan)', () => assert.strictEqual(tags.TONG_DV_KT, 2));
-t('danh mục TONG_DV_PT chỉ đếm cơ sở hoạt động (2, không phải 4)', () => assert.strictEqual(tags.TONG_DV_PT, 2));
-t('tổng công suất danh mục không cộng 69.610 + 2.900', () => assert.strictEqual(tags.TONG_CS_TT, 25000));
-t('dân số và nhóm công suất không tính cơ sở loại', () => { assert.strictEqual(tags.TONG_DAN, 200); assert.strictEqual(tags.TONG_DV_HCDC_PT, 2); assert.strictEqual(tags.TONG_DV_PX_PT, 0); });
-t('phân bậc "đã kiểm tra" theo công suất giữ cơ sở loại (bậc >=30.000 có thuanan)', () => assert.strictEqual(tags.N4_KT, 1));
+t('mẫu nội kiểm của cơ sở đã sáp nhập vẫn được đếm (không mất mẫu lịch sử)', () => assert.strictEqual(tags.NOK_MAU, '60'));
+t('"đã kiểm tra" tính cả cơ sở không hoạt động có mẫu (2 đơn vị: a và thuanan)', () => assert.strictEqual([1, 2, 3, 4].reduce((s, b) => s + Number(tags['NOK_DV_' + b]), 0), 2));
+t('danh mục PT_DV chỉ đếm cơ sở hoạt động (2, không phải 4)', () => assert.strictEqual(tags.PT_DV, '2'));
+t('tổng công suất danh mục không cộng 69.610 + 2.900', () => assert.strictEqual(tags.CONG_SUAT_TK, '25.000'));
+t('dân số và nhóm công suất không tính cơ sở loại', () => { assert.strictEqual(tags.PT_HO, '200'); assert.deepStrictEqual([1, 2, 3, 4].map((b) => tags['PT_DV_' + b]), ['0', '1', '1', '0']); });
+t('phân bậc "đã kiểm tra" theo công suất giữ cơ sở loại (bậc >=30.000 có thuanan)', () => assert.strictEqual(tags.NOK_DV_4, '1'));
 t('DB cũ chưa có cột is_active: coi như hoạt động (không đổi hành vi cũ)', () => {
   const old = units.map((u) => { const c = Object.assign({}, u); delete c.is_active; delete c.operational_status; return c; });
-  assert.strictEqual(agg(reports, old, {}).TONG_DV_PT, 4);
+  assert.strictEqual(agg(reports, old).PT_DV, '4');
 });
 
 // nối dây ở app.js: mỗi điểm sửa phải còn (test fail nếu bỏ bản sửa)
-t('app.js: aggregateReportData dùng catalogUnits cho danh mục và checkedPool cho đã kiểm tra', () => {
-  const f = extractFn('aggregateReportData');
-  assert.ok(/CsccnCore\.checkedPool\(units\)/.test(f) && /CsccnCore\.catalogUnits\(units\)/.test(f));
-  assert.ok(/tags\['TONG_DV_PT'\] = catalogCSCCN\.length/.test(f) && /tags\['TONG_CS_TT'\] = catalogCSCCN\.reduce/.test(f));
-  assert.ok(/const checkedUnits = allCSCCN\.filter/.test(f));
-});
 t('app.js: bảng tiến độ dùng unitsForProgress, không cộng hàng loại vào tổng, có chú thích', () => {
   const f = extractFn('renderComplianceTable');
   assert.ok(/CsccnCore\.unitsForProgress\(filteredUnits, actualCountMap\)/.test(f));

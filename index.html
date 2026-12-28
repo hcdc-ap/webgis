@@ -974,10 +974,11 @@
       <script defer src="ahp-core.js?v=20261225a"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
       <script defer src="scoring-core.js?v=20261226a"></script>
-      <script defer src="init-core.js?v=20261214c"></script>
+      <script defer src="init-core.js?v=20261228a"></script>
       <script defer src="csccn-core.js?v=20261216a"></script>
       <script defer src="water-value-core.js?v=20261224a"></script>
-      <script defer src="app.js?v=20261226a"></script>
+      <script defer src="report-core.js?v=20261228a"></script>
+      <script defer src="app.js?v=20261228a"></script>
       <script defer src="delphi-import-core.js?v=20261226a"></script>
       <script defer src="pipeline-core.js?v=20261225b"></script>
       <script defer src="pipeline.js?v=20261225b"></script>
@@ -1163,7 +1164,7 @@
     <div id="customModal" class="hcdc-modal-overlay">
       <div class="hcdc-modal-content">
         <div class="hcdc-modal-header">
-          <span><i class="fas fa-microscope"></i> Xem trước báo cáo</span>
+          <span><i class="fas fa-microscope"></i> Báo cáo năm – Mẫu số 03 (TT 67/2026/TT-BYT)</span>
           <button onclick="closeCustomModal()" class="close-btn">
             &times;
           </button>
@@ -1174,98 +1175,19 @@
           </div>
 
           <div id="pv-content" style="display: none">
-            <div id="pv-warn" class="text-center" style="font-size:0.85rem;margin-bottom:8px"></div>
-            <div class="pv-period-box text-center mb-3">
-              <span class="badge badge-info" style="font-size: 1rem">
-                Giai đoạn: <span id="pv-period"></span>
-              </span>
+            <div class="pv-item" style="gap:16px;flex-wrap:wrap">
+              <label for="rp-year">Năm báo cáo
+                <input type="number" id="rp-year" min="2020" max="2100" step="1" style="width:90px" onchange="renderReportPreview()" />
+              </label>
+              <label for="rp-heso">Số người/hộ (nếu có, để ước tính số dân)
+                <input type="number" id="rp-heso" min="1" max="10" step="0.01" style="width:80px" onchange="renderReportPreview()" />
+              </label>
             </div>
-
-            <div class="pv-container">
-              <div class="pv-card">
-                <h4 class="pv-card-title">
-                  <i class="fas fa-chart-pie"></i> A. Tình hình chung
-                </h4>
-                <div class="pv-card-body">
-                  <div class="pv-item">
-                    <span>Số đơn vị phụ trách:</span> <b id="pv-pt"></b>
-                  </div>
-                  <div class="pv-item">
-                    <span>Số đơn vị thực tế KT:</span> <b id="pv-kt"></b>
-                  </div>
-                  <div class="pv-item">
-                    <span>Tổng công suất (toàn danh mục):</span>
-                    <span><b id="pv-cs"></b> m³/nđ</span>
-                  </div>
-                  <div class="pv-item">
-                    <span>Tổng số hộ (toàn danh mục):</span>
-                    <span><b id="pv-dan"></b> hộ</span>
-                  </div>
-                  <div class="pv-item">
-                    <span>Cơ sở nội kiểm có lấy mẫu trong kỳ:</span>
-                    <span><b id="pv-active"></b></span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="pv-row-grid">
-                <div class="pv-card">
-                  <h4 class="pv-card-title" style="border-left-color: #28a745">
-                    <i class="fas fa-vial"></i> B. Nội kiểm đơn vị
-                  </h4>
-                  <div class="pv-card-body">
-                    <div class="pv-item">
-                      <span>Tổng số mẫu:</span> <b id="pv-c1"></b>
-                    </div>
-                    <div class="pv-item text-success">
-                      <span>Mẫu ĐẠT:</span> <b id="pv-c2"></b>
-                    </div>
-                    <div class="pv-item text-danger">
-                      <span>Mẫu KHÔNG ĐẠT:</span> <b id="pv-c3"></b>
-                    </div>
-                    <div class="pv-error-box">
-                      <small>Thông số không đạt:</small>
-                      <div id="pv-c-errors" class="error-text">Không có</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="pv-card">
-                  <h4 class="pv-card-title" style="border-left-color: #e46a76">
-                    <i class="fas fa-microscope"></i> C. Ngoại kiểm (<span
-                      id="pv-ext-label"
-                      >HCDC</span
-                    >)
-                  </h4>
-                  <div class="pv-card-body">
-                    <div class="pv-item">
-                      <span>Tổng số mẫu:</span> <b id="pv-b1"></b>
-                    </div>
-                    <div class="pv-item text-success">
-                      <span>Mẫu ĐẠT:</span> <b id="pv-b2"></b>
-                    </div>
-                    <div class="pv-item text-danger">
-                      <span>Mẫu KHÔNG ĐẠT:</span> <b id="pv-b3"></b>
-                    </div>
-                    <div class="pv-error-box">
-                      <small>Thông số không đạt:</small>
-                      <div id="pv-b-errors" class="error-text">Không có</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <div id="rp-preview" aria-live="polite"></div>
           </div>
         </div>
 
         <div class="hcdc-modal-footer">
-          <div class="form-group">
-            <label for="templateSelect"><b>Chọn loại biểu mẫu:</b></label>
-            <select id="templateSelect" class="form-control">
-              <option value="03">Mẫu số 03: HCDC</option>
-              <option value="04">Mẫu số 04: TYT</option>
-            </select>
-          </div>
           <button onclick="closeCustomModal()" class="btn-secondary">
             Đóng
           </button>

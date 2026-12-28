@@ -13,7 +13,7 @@ Tài liệu này **bắt buộc** với mọi AI Agent làm việc trong kho mã
 
 Với **mọi thay đổi hành vi, lược đồ CSDL, RLS/phân quyền, công thức tính điểm, hoặc thêm tệp tĩnh**:
 
-1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-022`).
+1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-023`).
 2. **Dừng lại và chờ người dùng duyệt spec.** Không viết mã, không chạy migration, không sửa DB trước khi có chữ "duyệt" (hoặc tương đương) cho đúng spec đó. Duyệt spec này không có nghĩa là duyệt spec khác.
 3. Viết mã **đúng phạm vi spec**. Phát sinh ngoài phạm vi thì cập nhật spec và xin duyệt lại, không tự mở rộng.
 4. Khi xong: ghi vào spec mục "Trạng thái triển khai" (commit, kết quả test, việc còn mở) và, nếu bất biến hoặc đặc tả nền thay đổi, cập nhật `00`/`01`/`02` **trong cùng đợt**.
@@ -60,6 +60,7 @@ node test/appscript_delphi_form_test.js                                   # SPEC
 node test/appscript_delphi_tu_dong_test.js && node test/pipeline_ui_smoke_test.js   # SPEC-019: kênh form tự động (Google giả), mở bảng không tự chốt
 node test/scoring_core_test.js && node test/appscript_thuoc_tinh_test.js && node test/nghien_cuu_ui_smoke_test.js   # SPEC-018 đợt 2: R, R_NC, khóa, trang Data_2026
 node test/sql_where_test.js                                               # hàm research_*: UPDATE/DELETE phải có WHERE (kênh API từ chối, test SQL không bắt được)
+node test/report_core_test.js                                             # SPEC-022: báo cáo Mẫu số 03 (TT 67/2026), đủ thẻ của mẫu Google Docs
 node test/csccn_core_test.js && node test/csccn_history_test.js           # SPEC-013: lọc/gắn nhãn cơ sở hoạt động, hồi quy tra cứu mẫu lịch sử
 python test/stats_research_test.py                                        # SPEC-018 đợt 3: kiểm chứng 2026 trên kết cục giả (cần scipy, statsmodels, sklearn)
 diff stats_core.py stats_service/stats_core.py                          # phải không có khác biệt

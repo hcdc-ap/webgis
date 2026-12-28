@@ -49,23 +49,22 @@ Bấm **Time Series** (dưới thanh trượt thời gian) để phát lại di�
 - **Xuất dữ liệu** (bảng dưới bản đồ): tải danh sách mẫu đang lọc dưới dạng file CSV (mở được bằng Excel).
 - **In bản đồ**: dùng nút máy in ở góc trên trái bản đồ (Browser Print).
 
-## 6A. Báo cáo định kỳ (nút REPORT)
+## 6A. Báo cáo năm theo Mẫu số 03 (nút Báo cáo)
 
-Nút **REPORT** nằm cùng khu với **PASSWORD**, **GUIDE** và **LOGOUT** (đầu thanh bên). Nút **GUIDE** mở trực tiếp bộ hướng dẫn này trong tab mới.
+Từ 28/12/2026, Thông tư 67/2026/TT-BYT chỉ còn **một kỳ báo cáo mỗi năm** theo Mẫu số 03, tính từ **15/12 năm trước đến 14/12**. Hạn nộp là 30 ngày sau khi kết thúc kỳ. Mẫu 04 của Trạm Y tế không còn.
 
-1. Chọn **khoảng thời gian** của kỳ báo cáo bằng thanh trượt hoặc ô *Từ ngày – Đến ngày*.
-2. Bấm **REPORT**. Cửa sổ **Xem trước báo cáo** hiện:
-   - **A. Tình hình chung**: số đơn vị phụ trách, tổng công suất và tổng số hộ (tính trên **toàn danh mục** cơ sở nội kiểm, không đổi theo kỳ), số cơ sở nội kiểm có lấy mẫu trong kỳ (so với tổng số cơ sở).
-   - **B. Nội kiểm đơn vị**: tổng mẫu, mẫu đạt, mẫu không đạt, thông số không đạt.
-   - **C. Ngoại kiểm** (theo mẫu chọn): *Mẫu 03 HCDC* hoặc *Mẫu 04 TYT (tuyến cơ sở)*.
-3. Mục "Thông số không đạt" hiện màu xanh khi không có thông số nào vượt ngưỡng, màu đỏ khi có. Dòng đầu cửa sổ cho biết **tổng mẫu trong kỳ = nội kiểm + ngoại kiểm** để bạn đối chiếu. Nếu có mẫu có đơn vị lấy mẫu không nằm trong danh mục, hệ thống cảnh báo màu đỏ.
-4. Chọn loại biểu mẫu ở chân cửa sổ rồi bấm **XUẤT GOOGLE DOCS** để tạo văn bản; bấm **MỞ BÁO CÁO** để mở file vừa tạo.
+1. Bấm **Báo cáo** ở thanh bên. Hệ thống chọn sẵn kỳ đã kết thúc gần nhất; đổi ở ô **Năm báo cáo** nếu cần.
+2. Nếu có hệ số **Số người/hộ** chính thức, nhập vào để ước tính số dân ở mục A.3. Bỏ trống thì báo cáo in số hộ.
+3. Đọc bản xem trước, nhất là khung **Lưu ý cho người lập báo cáo**.
+4. Bấm **Xuất Google Docs**, rồi **Mở báo cáo**.
+5. Trong file vừa tạo: điền các ô trống, rà theo bảng lưu ý ở trang cuối, rồi **xóa trang lưu ý** trước khi trình ký.
 
-Quy tắc tính (cần biết khi dùng số liệu):
-- Báo cáo **chỉ phụ thuộc khoảng thời gian**; các bộ lọc khác (đạt/không đạt, thông số, đơn vị) **không** làm đổi số liệu báo cáo.
-- Mẫu **nội kiểm** là mẫu do chính cơ sở cấp nước lấy; **ngoại kiểm** là mẫu do HCDC (`tphcm`, `binhduong`, `brvt`, `hcdc`) hoặc phường/xã lấy. Hệ thống phân loại theo đơn vị lấy mẫu trong danh mục đơn vị.
-- Kết luận **đạt/không đạt** lấy theo cột đánh giá của hệ thống (giống bản đồ và Dashboard).
-- **Số đơn vị ngoại kiểm thực tế** hiện hiển thị "chưa xác định" vì dữ liệu mẫu ngoại kiểm chưa gắn với cơ sở cấp nước cụ thể.
+Quy tắc tính:
+- Báo cáo chỉ phụ thuộc **năm báo cáo**, không theo thanh trượt thời gian hay bộ lọc.
+- **Nội kiểm** và **ngoại kiểm** phân theo đơn vị lấy mẫu trong danh mục đơn vị.
+- Đạt/không đạt theo cột đánh giá của hệ thống. Mẫu chưa đánh giá không tính vào bên nào. Mẫu chờ duyệt vẫn được tính và được nêu ở lưu ý.
+- Tỷ lệ của từng thông số không đạt chia cho số mẫu **có xét nghiệm** thông số đó.
+- Mẫu ngoại kiểm chưa ghi đơn vị cấp nước không chia được theo 4 bậc công suất: số tổng nằm ở cột Ghi chú, người lập phân bổ tay.
 
 ## 7. Nhập liệu KQXN từ Excel (nhập kết quả xét nghiệm)
 

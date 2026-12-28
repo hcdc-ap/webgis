@@ -69,7 +69,7 @@
 
         let allData = [];
         let allUnits = [];
-        let currentReportTags = {}; // Phải khai báo ở đây để dùng chung cho cả 2 hàm
+        let currentReportTags = {}; // thẻ của bản xem trước báo cáo đang mở (SPEC-022)
         let filteredData = [];
         let statsData = []; // Dữ liệu dùng riêng cho Thống kê
         let markerLookup = {};
@@ -7230,559 +7230,110 @@ async function executeImport() {
           body.scrollTop = body.scrollHeight;
         }
 
+        // SPEC-022: báo cáo Mẫu số 03 (TT 67/2026/TT-BYT). Tính toán ở report-core.js; ở đây chỉ tải dữ liệu, hiển thị và gửi.
+        let reportThresholds = null; // Map param_code -> ngưỡng
+        let reportDanSo = null; // tổng dân số các phường, xã
+
         async function executeExport() {
-          const type = document.getElementById('templateSelect').value;
           const WEB_APP_URL =
             'https://script.google.com/macros/s/AKfycbz5FQkJ-0sTENDjCGDfgUbfyoPosUEVaqTSWN3lBaUAF28-PvXu2ERnYYH7Q5x0OoXo/exec';
           const btn = document.getElementById('btn-final-export');
-
-          if (btn) {
-            btn.disabled = true;
-            btn.innerHTML =
-              '<i class="fas fa-spinner fa-spin"></i> Đang tạo file...';
-          }
-
+          const sentTags = currentReportTags;
+          btn.disabled = true;
+          btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang tạo file...';
           try {
-            // 🛡️ BẮT BUỘC: Không dùng mode: 'no-cors'
+            // BẮT BUỘC: không dùng mode: 'no-cors' (cần đọc kết quả trả về)
             const response = await fetch(WEB_APP_URL, {
               method: 'POST',
-              body: JSON.stringify({
-                type: type,
-                data: currentReportTags, // Đảm bảo biến này đã có dữ liệu
-              }),
+              body: JSON.stringify({ type: '03', data: sentTags }),
             });
-
-            // Kiểm tra nếu Server trả về lỗi (404, 500...)
-            if (!response.ok) {
-              throw new Error(`Server báo lỗi: ${response.status}`);
-            }
-
+            if (!response.ok) throw new Error(`Server báo lỗi: ${response.status}`);
             const result = await response.json();
-
-            if (result.success) {
-              showToast('success', 'Xuất báo cáo thành công.');
-              if (btn) {
-                btn.disabled = false;
-                btn.className = 'btn-success'; // Đổi màu nút cho rực rỡ
-                btn.innerHTML =
-                  '<i class="fas fa-external-link-alt"></i> Mở báo cáo';
-                btn.onclick = () => window.open(result.url, '_blank');
-              }
-            } else {
-              throw new Error(result.error || 'Lỗi không xác định từ Server');
-            }
+            if (!result.success) throw new Error(result.error || 'Lỗi không xác định từ Server');
+            showToast('success', 'Xuất báo cáo thành công.');
+            if (sentTags !== currentReportTags) return; // đã đổi năm/hệ số trong lúc chờ: nút thuộc về bản xem trước mới
+            btn.disabled = false;
+            btn.className = 'btn-success';
+            btn.innerHTML = '<i class="fas fa-external-link-alt"></i> Mở báo cáo';
+            btn.onclick = () => window.open(result.url, '_blank');
           } catch (error) {
-            console.error('Lỗi chi tiết:', error);
+            console.error('Lỗi xuất báo cáo:', error);
             showToast('error', 'Lỗi: ' + error.message);
-            if (btn) {
-              btn.disabled = false;
-              btn.innerHTML = '<i class="fas fa-file-word"></i> Thử lại';
-            }
+            if (sentTags !== currentReportTags) return;
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-file-word"></i> Thử lại';
           }
         }
 
-        function aggregateReportData(reports, units, period) {
-          const tags = {};
-          const now = new Date();
-          const cleanStr = (s) => (s ? s.toString().trim().toLowerCase() : '');
-
-          // Dữ liệu mẫu (view_report_results) KHÔNG có cột `mode`: nội kiểm/ngoại kiểm được suy ra từ
-          // đơn vị lấy mẫu (maphuong_temp) tra trong bảng units.mode. Nếu thiếu bước này mọi số liệu
-          // ngoại kiểm đều = 0.
-          const unitModeMap = new Map(
-            units.map((u) => [cleanStr(u.maphuong), cleanStr(u.mode)])
-          );
-          let unclassified = 0;
-          reports = reports.map((r) => {
-            const m = r.mode ? cleanStr(r.mode) : unitModeMap.get(cleanStr(r.maphuong_temp));
-            if (!m) unclassified++;
-            return { ...r, mode: m || '' };
-          });
-          tags['TONG_MAU_KY'] = reports.length;
-          tags['MAU_CHUA_PHAN_LOAI'] = unclassified;
-
-          // --- 1. THÔNG TIN CHUNG ---
-          tags['HCDC_BAO_CAO'] =
-            'TRUNG TÂM KIỂM SOÁT BỆNH TẬT';
-          tags['PX_BAO_CAO'] = 'TRẠM Y TẾ';
-          tags['NGAY'] = now.getDate();
-          tags['THANG'] = now.getMonth() + 1;
-          tags['NAM_HT'] = now.getFullYear();
-          // Loại kỳ báo cáo suy ra từ KHOẢNG THỜI GIAN đã chọn (không phải từ ngày hiện tại)
-          const pDays =
-            period && period.start && period.end
-              ? Math.round((period.end - period.start) / 86400000) + 1
-              : null;
-          tags['QUY_BC'] = pDays !== null && pDays <= 100 ? 'X' : '....';
-          tags['CB_6T'] = pDays !== null && pDays > 100 && pDays <= 190 ? 'X' : '....';
-          tags['CB_1N'] = pDays !== null && pDays > 190 ? 'X' : '....';
-          const fmtD = (d) =>
-            `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-          tags['KY_TU'] = period && period.start ? fmtD(period.start) : '';
-          tags['KY_DEN'] = period && period.end ? fmtD(period.end) : '';
-
-          // --- 2. ĐỊNH NGHĨA NGƯỠNG (THRESHOLD) ---
-          const THRESHOLD = {
-            COLI_TONG: 0,
-            ECOLI: 0,
-            ARSENIC: 0.01,
-            DODUC: 2,
-            MAUSAC: 15,
-            MUIVI: 0,
-            PEC: 2,
-            PH_MIN: 6.0,
-            PH_MAX: 8.5,
-            CLO_MIN: 0.2,
-            CLO_MAX: 1.0,
-            FE: 0.3,
-            MANGAN: 0.1,
-            PS_AERUGINOSA: 0,
-            STAPHYLOCOCCUS_AUREUS: 0,
-          };
-
-          // --- 3. HÀM HELPER ---
-          const getNumericFailed = (r) => {
-            let failedList = [];
-            const check = (val, field, label) => {
-              const v = parseFloat(val);
-              if (isNaN(v)) return false;
-              let isFail = false;
-              if (field === 'ph')
-                isFail = v < THRESHOLD.PH_MIN || v > THRESHOLD.PH_MAX;
-              else if (field === 'clo_du')
-                isFail = v < THRESHOLD.CLO_MIN || v > THRESHOLD.CLO_MAX;
-              else if (field === 'asen') isFail = v > THRESHOLD.ARSENIC;
-              else if (
-                ['coli_tong', 'ecoli', 'muivi', 'ps_aeruginosa', 'staphylococcus_aureus'].includes(field)
-              )
-                isFail = v > 0;
-              else if (THRESHOLD[field.toUpperCase()] !== undefined)
-                isFail = v > THRESHOLD[field.toUpperCase()];
-
-              if (isFail) failedList.push(label);
-              return isFail;
-            };
-
-            check(r.coli_tong, 'coli_tong', 'Coliform');
-            check(r.ecoli, 'ecoli', 'E.coli');
-            check(r.asen, 'asen', 'Asen');
-            check(r.do_duc, 'do_duc', 'Độ đục');
-            check(r.mau, 'mau', 'Màu sắc');
-            check(r.muivi, 'muivi', 'Mùi vị');
-            check(r.pec, 'pec', 'Permanganat');
-            check(r.ph, 'ph', 'pH');
-            check(r.clo_du, 'clo_du', 'Clo dư');
-            check(r.fe, 'fe', 'Sắt');
-            check(r.mangan, 'mangan', 'Mangan');
-            check(r.ps_aeruginosa, 'ps_aeruginosa', 'Trực khuẩn mủ xanh');
-            check(r.staphylococcus_aureus, 'staphylococcus_aureus', 'Tụ cầu vàng');
-            return failedList;
-          };
-
-          // KẾT LUẬN ĐẠT/KHÔNG ĐẠT lấy từ `danh_gia_tu_dong` — cùng nguồn với bản đồ, Dashboard
-          // và Thống kê (kết luận còn dựa vào các cột Đ/K nhập tại hiện trường/phòng XN, không chỉ
-          // so ngưỡng số). Chỉ khi thiếu cột này mới tự so ngưỡng.
-          const isSampleFailed = (r) => {
-            const dg = (r.danh_gia_tu_dong ?? '').toString().trim();
-            return dg ? dg.toLowerCase() === 'không đạt' : getNumericFailed(r).length > 0; // SPEC-016: 'Chưa đánh giá' không phải không đạt
-          };
-
-          // Danh sách thông số không đạt: chỉ xét mẫu KHÔNG ĐẠT; nếu không thông số số nào vượt
-          // ngưỡng thì nêu theo nhóm bị đánh dấu K (Vi sinh / Hóa lý / Hiện trường).
-          const getFailedParams = (r) => {
-            if (!isSampleFailed(r)) return [];
-            const list = getNumericFailed(r);
-            if (list.length === 0) {
-              if (r.vs === 'K') list.push('Vi sinh');
-              if (r.hl_xn === 'K') list.push('Hóa lý (phòng XN)');
-              if (r.hl_mt === 'K') list.push('Hóa lý (hiện trường)');
-              if (list.length === 0) list.push('Không đạt (chưa rõ thông số)');
-            }
-            return list;
-          };
-
-          const filterByCap = (arr, min, max) =>
-            arr.filter((u) => {
-              const c = Number(u.capacity) || 0;
-              return max ? c >= min && c < max : c >= min;
-            }).length;
-
-          // --- 4. PHÂN LOẠI DANH MỤC ĐƠN VỊ ---
-          // SPEC-013: allCSCCN = mọi nội kiểm (kể cả không hoạt động) cho "đã kiểm tra"/mẫu nội kiểm lịch sử;
-          // catalogCSCCN = chỉ cơ sở hoạt động cho danh mục, tổng công suất, dân số.
-          const allCSCCN = CsccnCore.checkedPool(units);
-          const catalogCSCCN = CsccnCore.catalogUnits(units);
-          const noiKiemIds = allCSCCN.map((u) => cleanStr(u.maphuong));
-
-          // --- 5. XỬ LÝ NGOẠI KIỂM (HCDC, PX VÀ TỔNG) ---
-          const allExternalReports = reports.filter(
-            (r) => cleanStr(r.mode) === 'ngoaikiem'
-          );
-
-          // Tags Tổng Ngoại Kiểm (TOTAL_)
-          tags['TOTAL_MAU_TONG'] = allExternalReports.length;
-          const totalExtFailed = allExternalReports.filter(isSampleFailed);
-          tags['TOTAL_MAU_KDAT'] = totalExtFailed.length;
-          tags['TOTAL_MAU_DAT'] =
-            tags['TOTAL_MAU_TONG'] - tags['TOTAL_MAU_KDAT'];
-          const allExtFailedParams = [
-            ...new Set(allExternalReports.flatMap((r) => getFailedParams(r))),
-          ];
-          tags['TOTAL_MAU_THONGSOLOI'] =
-            allExtFailedParams.length > 0
-              ? allExtFailedParams.join(', ')
-              : 'Không có';
-
-          // Hàm xử lý riêng cho HCDC và PX
-          const processGroup = (prefix, isHCDC) => {
-            const hcdcKeys = ['tphcm', 'binhduong', 'brvt', 'hcdc'];
-            const groupReports = allExternalReports.filter((r) => {
-              const isFromHCDC = hcdcKeys.includes(cleanStr(r.maphuong_temp));
-              return isHCDC ? isFromHCDC : !isFromHCDC;
-            });
-
-            // Đã sửa: Định nghĩa visitedUnits bên trong để không bị lỗi ReferenceError
-            const visitedIds = [
-              ...new Set(groupReports.map((r) => cleanStr(r.maquan))),
-            ];
-            const visitedUnits = allCSCCN.filter((u) =>
-              visitedIds.includes(cleanStr(u.maphuong))
-            );
-
-            tags[`TONG_DV_${prefix}_KT`] = visitedUnits.length;
-            tags[`N1_${prefix}_KT`] = filterByCap(visitedUnits, 1000, 10000);
-            tags[`N2_${prefix}_KT`] = filterByCap(visitedUnits, 10000, 100000);
-            tags[`N3_${prefix}_KT`] = filterByCap(visitedUnits, 100000);
-
-            tags[`NK_${prefix}_MAU_TONG`] = groupReports.length;
-            const failed = groupReports.filter(isSampleFailed);
-            tags[`NK_${prefix}_MAU_KDAT_TONG`] = failed.length;
-            tags[`NK_${prefix}_MAU_DAT_TONG`] =
-              groupReports.length - failed.length;
-
-            // Tags cho Modal
-            tags[`NK_${prefix}_MAU_KDAT`] = failed.length;
-            tags[`NK_${prefix}_MAU_DAT`] = groupReports.length - failed.length;
-
-            const countKDAT = (field, type) => {
-              return groupReports.filter(isSampleFailed).filter((r) => {
-                const v = parseFloat(r[field]);
-                if (isNaN(v)) return false;
-                if (type === 'ZERO') return v > 0;
-                if (type === 'RANGE_PH')
-                  return v < THRESHOLD.PH_MIN || v > THRESHOLD.PH_MAX;
-                if (type === 'RANGE_CLO')
-                  return v < THRESHOLD.CLO_MIN || v > THRESHOLD.CLO_MAX;
-                return v > THRESHOLD[type.toUpperCase()];
-              }).length;
-            };
-
-            tags[`NK_${prefix}_COLI_KDAT`] = countKDAT('coli_tong', 'ZERO');
-            tags[`NK_${prefix}_ECOLI_KDAT`] = countKDAT('ecoli', 'ZERO');
-            tags[`NK_${prefix}_ASEN_KDAT`] = countKDAT('asen', 'ARSENIC');
-            tags[`NK_${prefix}_DODUC_KDAT`] = countKDAT('do_duc', 'DODUC');
-            tags[`NK_${prefix}_MAUSAC_KDAT`] = countKDAT('mau', 'MAUSAC');
-            tags[`NK_${prefix}_MUIVI_KDAT`] = countKDAT('muivi', 'ZERO');
-            tags[`NK_${prefix}_PEC_KDAT`] = countKDAT('pec', 'PEC');
-            tags[`NK_${prefix}_CLO_KDAT`] = countKDAT('clo_du', 'RANGE_CLO');
-            tags[`NK_${prefix}_PH_KDAT`] = countKDAT('ph', 'RANGE_PH');
-            // --- Bổ sung liệt kê thông số lỗi riêng cho từng nhóm (HCDC/PX) ---
-            const groupFailedParams = [
-              ...new Set(groupReports.flatMap((r) => getFailedParams(r))),
-            ];
-
-            tags[`NK_${prefix}_MAU_THONGSOLOI`] =
-              groupFailedParams.length > 0
-                ? groupFailedParams.join(', ')
-                : 'Không có';
-          };
-
-          processGroup('HCDC', true);
-          processGroup('PX', false);
-
-          // --- 6. XỬ LÝ NỘI KIỂM (PHẦN A & C) ---
-          const internalReports = reports.filter((r) =>
-            noiKiemIds.includes(cleanStr(r.maphuong_temp))
-          );
-          tags['INT_MAU_TONG'] = internalReports.length;
-
-          const countIntKDAT = (field, type) => {
-            return internalReports.filter(isSampleFailed).filter((r) => {
-              const v = parseFloat(r[field]);
-              if (isNaN(v)) return false;
-              if (type === 'ZERO') return v > 0;
-              if (type === 'RANGE_PH')
-                return v < THRESHOLD.PH_MIN || v > THRESHOLD.PH_MAX;
-              if (type === 'RANGE_CLO')
-                return v < THRESHOLD.CLO_MIN || v > THRESHOLD.CLO_MAX;
-              return v > THRESHOLD[type.toUpperCase()];
-            }).length;
-          };
-
-          tags['INT_COLI_KDAT'] = countIntKDAT('coli_tong', 'ZERO');
-          tags['INT_ECOLI_KDAT'] = countIntKDAT('ecoli', 'ZERO');
-          tags['INT_ASEN_KDAT'] = countIntKDAT('asen', 'ARSENIC');
-          tags['INT_CLO_KDAT'] = countIntKDAT('clo_du', 'RANGE_CLO');
-          tags['INT_DODUC_KDAT'] = countIntKDAT('do_duc', 'DODUC');
-          tags['INT_MAUSAC_KDAT'] = countIntKDAT('mau', 'MAUSAC');
-          tags['INT_MUIVI_KDAT'] = countIntKDAT('muivi', 'ZERO');
-          tags['INT_PH_KDAT'] = countIntKDAT('ph', 'RANGE_PH');
-          tags['INT_PEC_KDAT'] = countIntKDAT('pec', 'PEC');
-
-          const intFailedReports = internalReports.filter(isSampleFailed);
-          tags['INT_MAU_KDAT'] = intFailedReports.length;
-          tags['INT_MAU_DAT'] =
-            internalReports.length - intFailedReports.length;
-          const intFailedParams = [
-            ...new Set(internalReports.flatMap((r) => getFailedParams(r))),
-          ];
-          tags['INT_MAU_THONGSOLOI'] =
-            intFailedParams.length > 0
-              ? intFailedParams.join(', ')
-              : 'Không có';
-
-          // Đếm đơn vị Nội kiểm thực hiện
-          const activeNoiKiemIds = [
-            ...new Set(internalReports.map((r) => cleanStr(r.maphuong_temp))),
-          ];
-          const checkedUnits = allCSCCN.filter((u) =>
-            activeNoiKiemIds.includes(cleanStr(u.maphuong))
-          );
-
-          tags['TONG_DV_KT'] = checkedUnits.length;
-          tags['N1_KT'] = filterByCap(checkedUnits, 100, 1000);
-          tags['N2_KT'] = filterByCap(checkedUnits, 1000, 15000);
-          tags['N3_KT'] = filterByCap(checkedUnits, 15000, 30000);
-          tags['N4_KT'] = filterByCap(checkedUnits, 30000);
-
-          // --- 7. CÁC THẺ PHỤ TRÁCH (PHẦN A) ---
-          // 1. Nhóm HCDC phụ trách (Công suất >= 1000 m3/nđ)
-          const hcdcPTUnits = catalogCSCCN.filter(
-            (u) => (Number(u.capacity) || 0) >= 1000
-          );
-          tags['TONG_DV_HCDC_PT'] = hcdcPTUnits.length;
-          // Tính tổng dân số nhóm HCDC phụ trách
-          tags['TONG_DV_HCDC_SODAN_PT'] = hcdcPTUnits.reduce(
-            (sum, u) => sum + (Number(u.total_households) || 0),
-            0
-          );
-
-          // 2. Nhóm PX phụ trách (Công suất < 1000 m3/nđ)
-          // Sếp lưu ý: Nếu PX chỉ quản lý trạm nhỏ thì dùng < 1000,
-          // Nếu PX quản lý TẤT CẢ thì dùng pxPTUnits = catalogCSCCN;
-          const pxPTUnits = catalogCSCCN.filter(
-            (u) => (Number(u.capacity) || 0) < 1000
-          );
-          tags['TONG_DV_PX_PT'] = pxPTUnits.length;
-          // Tính tổng dân số nhóm PX phụ trách
-          tags['TONG_DV_PX_SODAN_PT'] = pxPTUnits.reduce(
-            (sum, u) => sum + (Number(u.total_households) || 0),
-            0
-          );
-
-          // 3. Tổng dân số toàn Thành phố (Phần A - Tổng cộng)
-          tags['TONG_DV_PT'] = catalogCSCCN.length;
-          tags['N1_PT'] = filterByCap(catalogCSCCN, 100, 1000);
-          tags['N2_PT'] = filterByCap(catalogCSCCN, 1000, 15000);
-          tags['N3_PT'] = filterByCap(catalogCSCCN, 15000, 30000);
-          tags['N4_PT'] = filterByCap(catalogCSCCN, 30000);
-          tags['TONG_CS_TT'] = catalogCSCCN.reduce(
-            (sum, u) => sum + (Number(u.capacity) || 0),
-            0
-          );
-          // 1. Tổng dân số của TOÀN BỘ các trạm trong hệ thống (Denominator)
-          const tongDanHeThong = catalogCSCCN.reduce(
-            (sum, u) => sum + (Number(u.total_households) || 0),
-            0
-          );
-          tags['TONG_DAN'] = tongDanHeThong;
-          tags['TYLE_DAN'] = ((tongDanHeThong / 9400000) * 100).toFixed(2);
-
-          // 2. Tính tỷ lệ dân số PX phụ trách so với Tổng dân hệ thống
-          // Thêm "|| 1" để tránh lỗi chia cho 0 khiến báo cáo hiện "NaN"
-          tags['TYLE_DAN_PX'] = (
-            (tags['TONG_DV_PX_SODAN_PT'] / (tongDanHeThong || 1)) *
-            100
-          ).toFixed(2);
-
-          // 3. Nếu sếp muốn tính tỷ lệ so với dân số toàn TP (ví dụ 9.4 triệu dân)
-          const DAN_SO_TP_HCM = 9400000;
-          tags['TYLE_BAO_PHU_PX'] = (
-            (tags['TONG_DV_PX_SODAN_PT'] / DAN_SO_TP_HCM) *
-            100
-          ).toFixed(2);
-          return tags;
-        }
-        // 2. Hàm điều khiển Modal (Dùng cho hệ thống không Bootstrap)
         async function handleExport() {
-          const modal = document.getElementById('customModal');
           const loading = document.getElementById('pv-loading');
           const content = document.getElementById('pv-content');
-          const templateSelect = document.getElementById('templateSelect');
+          const btn = document.getElementById('btn-final-export');
+          document.getElementById('customModal').style.display = 'block';
+          loading.style.display = 'block';
+          loading.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang tổng hợp dữ liệu...';
+          content.style.display = 'none';
+          btn.disabled = true;
+          try {
+            if (!reportThresholds) {
+              const { data, error } = await supabaseClient.from('threshold_configs').select('param_code, limit_min, limit_max');
+              if (error) throw error;
+              if (!data.length) throw new Error('Không đọc được bảng ngưỡng thông số.');
+              reportThresholds = new Map(data.map((x) => [x.param_code, x]));
+            }
+            if (reportDanSo === null) {
+              const { data, error } = await supabaseClient.from('hcm_ward_stats').select('danSo');
+              if (error) console.warn('Không đọc được dân số phường/xã:', error.message); // báo cáo vẫn lập được, lưu ý A.3 nêu thiếu
+              else reportDanSo = data.reduce((s, w) => s + (Number(w.danSo) || 0), 0);
+            }
+            const yearEl = document.getElementById('rp-year');
+            if (!yearEl.value) yearEl.value = ReportCore.defaultYear(new Date());
+            renderReportPreview();
+            loading.style.display = 'none';
+            content.style.display = 'block';
+          } catch (e) {
+            console.error('Lỗi lập báo cáo:', e);
+            loading.innerHTML = `<div style="color:red; padding:20px;"><i class="fas fa-exclamation-triangle"></i> Lỗi tính toán: ${escapeHtml(e.message)}</div>`;
+          }
+        }
 
-          if (!modal || !loading || !content) {
-            alert('Thiếu cấu trúc HTML của modal.');
+        // Tính lại và vẽ bản xem trước khi mở cửa sổ, đổi năm hoặc đổi số người/hộ
+        function renderReportPreview() {
+          const nam = Number(document.getElementById('rp-year').value);
+          const box = document.getElementById('rp-preview');
+          const btn = document.getElementById('btn-final-export');
+          btn.className = 'btn-primary';
+          btn.innerHTML = '<i class="fas fa-file-word"></i> Xuất Google Docs';
+          btn.onclick = executeExport;
+          const heSoEl = document.getElementById('rp-heso');
+          if (!Number.isInteger(nam) || nam < 2020 || nam > 2100 || !heSoEl.checkValidity()) {
+            currentReportTags = {};
+            btn.disabled = true;
+            box.innerHTML = '<p class="error-text">Kiểm tra lại năm báo cáo (2020–2100) và số người/hộ (1–10, tối đa 2 chữ số thập phân).</p>';
             return;
           }
-
-          // 1. Hiển thị trạng thái chờ
-          modal.style.display = 'block';
-          loading.style.display = 'block';
-          content.style.display = 'none';
-
-          // 2. Lấy dải thời gian hiển thị
-          const period = document.getElementById('date-label')
-            ? document.getElementById('date-label').innerText
-            : 'Chưa chọn';
-          const pvPeriod = document.getElementById('pv-period');
-          if (pvPeriod) pvPeriod.innerText = period;
-
-          // 3. TÍNH TOÁN DỮ LIỆU (Chạy 1 lần duy nhất khi mở Modal)
-          setTimeout(() => {
-            try {
-              // Báo cáo tính theo KHOẢNG THỜI GIAN đã chọn trên thanh trượt, KHÔNG áp dụng các bộ lọc
-              // đạt/không đạt, thông số hay đơn vị (nếu áp dụng sẽ làm sai tổng số mẫu và tỷ lệ).
-              const slider = document.getElementById('time-slider');
-              let periodStart = null,
-                periodEnd = null;
-              if (slider && slider.noUiSlider) {
-                [periodStart, periodEnd] = slider.noUiSlider.get().map((v) => parseInt(v));
-              }
-              const dataToProcess = (allData || []).filter((d) => {
-                const t = d.sampling_date.getTime();
-                return periodStart === null || (t >= periodStart && t <= periodEnd);
-              });
-
-              currentReportTags = aggregateReportData(dataToProcess, allUnits || [], {
-                start: periodStart !== null ? new Date(periodStart) : null,
-                end: periodEnd !== null ? new Date(periodEnd) : null,
-              });
-
-              console.log('✅ Tags đã sẵn sàng:', currentReportTags);
-
-              // 4. ĐỔ DỮ LIỆU VÀO GIAO DIỆN
-              renderPreviewData();
-
-              // 5. GẮN SỰ KIỆN ĐỔI MẪU (Để khi sếp chọn 03/04 số nó tự nhảy)
-              templateSelect.onchange = () => {
-                renderPreviewData();
-              };
-
-              // Hoàn tất: Hiện nội dung
-              loading.style.display = 'none';
-              content.style.display = 'block';
-            } catch (e) {
-              console.error('Lỗi Render Modal:', e);
-              loading.innerHTML = `<div style="color:red; padding:20px;">
-        <i class="fas fa-exclamation-triangle"></i> Lỗi tính toán: ${e.message}
-      </div>`;
-            }
-          }, 300);
-        }
-
-        // Hàm Helper để render dữ liệu lên Modal dựa trên Mẫu đã chọn
-        function renderPreviewData() {
-          const tags = currentReportTags;
-          const type = document.getElementById('templateSelect').value; // '03' hoặc '04'
-
-          const setVal = (id, val) => {
-            const el = document.getElementById(id);
-            if (el) el.innerText = val !== undefined && val !== null ? val : 0;
-          };
-
-          // --- PHẦN A: TÌNH HÌNH CHUNG (Linh hoạt theo loại báo cáo) ---
-          if (type === '03') {
-            // Mẫu 03: Hiện số liệu HCDC phụ trách
-            setVal('pv-pt', tags['TONG_DV_HCDC_PT']);
-            setVal('pv-kt', tags['TONG_DV_HCDC_KT']);
-            document.getElementById('pv-ext-label').innerText = 'HCDC';
-
-            // Ngoại kiểm nhóm HCDC
-            setVal('pv-b1', tags['NK_HCDC_MAU_TONG']);
-            setVal('pv-b2', tags['NK_HCDC_MAU_DAT']);
-            setVal('pv-b3', tags['NK_HCDC_MAU_KDAT']);
-            setVal('pv-b-errors', tags['NK_HCDC_MAU_THONGSOLOI'] || 'Không có');
-          } else {
-            // Mẫu 04: Hiện số liệu Tuyến cơ sở (PX) phụ trách
-            setVal('pv-pt', tags['TONG_DV_PX_PT']);
-            setVal('pv-kt', tags['TONG_DV_PX_KT']);
-            document.getElementById('pv-ext-label').innerText = 'Tuyến cơ sở';
-
-            // Ngoại kiểm nhóm PX
-            setVal('pv-b1', tags['NK_PX_MAU_TONG']);
-            setVal('pv-b2', tags['NK_PX_MAU_DAT']);
-            setVal('pv-b3', tags['NK_PX_MAU_KDAT']);
-            setVal('pv-b-errors', tags['NK_PX_MAU_THONGSOLOI'] || 'Không có');
-          }
-
-          // Số đơn vị ngoại kiểm thực tế: dữ liệu mẫu ngoại kiểm chưa gắn với CSCCN cụ thể nên chưa tính được
-          const ktEl = document.getElementById('pv-kt');
-          if (ktEl && !Number(ktEl.innerText)) ktEl.innerText = '— (chưa xác định)';
-
-          const warnEl = document.getElementById('pv-warn');
-          if (warnEl) {
-            const w = [];
-            w.push(`Tổng mẫu trong kỳ: <b>${tags['TONG_MAU_KY'] || 0}</b> (nội kiểm ${tags['INT_MAU_TONG'] || 0} + ngoại kiểm ${tags['TOTAL_MAU_TONG'] || 0}).`);
-            if (tags['MAU_CHUA_PHAN_LOAI'] > 0)
-              w.push(`<span style="color:#c0392b"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> ${tags['MAU_CHUA_PHAN_LOAI']} mẫu có đơn vị lấy mẫu không có trong danh mục đơn vị nên không được tính vào nội/ngoại kiểm.</span>`);
-            w.push('Báo cáo tính theo khoảng thời gian đã chọn, không áp dụng các bộ lọc khác.');
-            warnEl.innerHTML = w.join('<br>');
-          }
-
-          // Tô xanh khi không có thông số không đạt (đỏ chỉ khi thực sự có lỗi)
-          ['pv-c-errors', 'pv-b-errors'].forEach((id) => {
-            const el = document.getElementById(id);
-            if (el) el.classList.toggle('ok-text', el.innerText.trim() === 'Không có');
+          const rp = ReportCore.buildMau03({
+            reports: allData || [], units: allUnits || [], thresholds: reportThresholds, params: WATER_PARAMS,
+            danSoTinh: reportDanSo, nguoiMoiHo: heSoEl.value, nam, homNay: new Date(),
           });
-          setVal('pv-active', `${tags['TONG_DV_KT'] || 0} / ${tags['TONG_DV_PT'] || 0}`);
-
-          // Các thẻ chung của hệ thống
-          setVal('pv-cs', (tags['TONG_CS_TT'] || 0).toLocaleString());
-          setVal('pv-dan', (tags['TONG_DAN'] || 0).toLocaleString());
-
-          // --- PHẦN B: NỘI KIỂM ĐƠN VỊ (Dùng chung cho cả 2 mẫu) ---
-          setVal('pv-c1', tags['INT_MAU_TONG']);
-          setVal('pv-c2', tags['INT_MAU_DAT']);
-          setVal('pv-c3', tags['INT_MAU_KDAT']);
-          setVal('pv-c-errors', tags['INT_MAU_THONGSOLOI'] || 'Không có');
+          const g = (currentReportTags = rp.tags);
+          const v = (k) => escapeHtml(g[k]) || '—';
+          const item = (label, k, unit) => `<div class="pv-item"><span>${label}:</span> <span><b>${v(k)}</b>${unit || ''}</span></div>`;
+          const bac = (pre) => `<div style="overflow-x:auto"><table class="table table-sm table-bordered" style="font-size:12px;margin:8px 0 0">
+            <thead><tr><th>Công suất (m³/ngày đêm)</th>${ReportCore.BAC_TEN.map((x) => `<th>${escapeHtml(x)}</th>`).join('')}</tr></thead>
+            <tbody>${[['Đơn vị', 'DV'], ['Mẫu', 'MAU'], ['Đạt', 'DAT'], ['Không đạt', 'KDAT']].map(([n, k]) => `<tr><td>${n}</td>${[1, 2, 3, 4].map((b) => `<td>${v(`${pre}_${k}_${b}`)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+          const card = (title, body) => `<div class="pv-card"><h4 class="pv-card-title">${title}</h4>${body}</div>`;
+          const ketQua = (pre) => item('Tổng số mẫu', pre + '_MAU') + item('Mẫu đạt', pre + '_DAT') + item('Mẫu không đạt', pre + '_KDAT') + item('Thông số không đạt', pre + '_THONGSO') + bac(pre);
+          box.innerHTML = `<p class="text-center"><b>Kỳ báo cáo: ${v('KY_TU')} đến ${v('KY_DEN')}</b> (${rp.tongMau.toLocaleString('vi-VN')} mẫu)</p><div class="pv-container">` +
+            card('A. Tình hình chung', item('Đơn vị cấp nước phụ trách', 'PT_DV') + item('Tổng công suất thiết kế', 'CONG_SUAT_TK', ' m³/ngày đêm') + item('Số hộ được cấp nước', 'PT_HO') + item('Số dân được cấp nước', 'SO_DAN') + item('Tỷ lệ dân số', 'TYLE_DAN', ' %')) +
+            card('B. Ngoại kiểm tại đơn vị cấp nước', ketQua('NGK')) +
+            card('C. Nội kiểm của đơn vị cấp nước', ketQua('NOK')) +
+            card('Lưu ý cho người lập báo cáo', '<ul style="font-size:13px;margin:0;padding-left:18px">' + rp.luuY.map(([m, x]) => `<li><b>${escapeHtml(m)}:</b> ${escapeHtml(x)}</li>`).join('') + '</ul>') + '</div>';
+          btn.disabled = rp.tongMau === 0;
         }
 
-        // 3. Hàm đóng Modal
         function closeCustomModal() {
-          const modal = document.getElementById('customModal');
-          if (modal) modal.style.display = 'none';
-        }
-        /**
-         * Xuất báo cáo từ Template dựa trên bộ Tags
-         */
-        function createHealthReport(templateType, reportData) {
-          const FOLDER_ID = '1DVT-63FnQXhFhJ5mhWR9KSOyPl7jfseJ';
-          const TEMPLATES = {
-            '03': '17OEGAT8ANzPKye65UmPHJSIAWV_89YHXYLuW3EFhvb4',
-            '04': '1dW_EiJjErA811HfGMHhJVnxxbw0RgADzoNgIFsmXaL4',
-          };
-
-          const templateFile = DriveApp.getFileById(TEMPLATES[templateType]);
-          const folder = DriveApp.getFolderById(FOLDER_ID);
-
-          // Tạo bản sao mới
-          const fileName = `Bao_cao_Mau_${templateType}_${
-            reportData.NAM_HT
-          }_${new Date().getTime()}`;
-          const copy = templateFile.makeCopy(fileName, folder);
-          const doc = DocumentApp.openById(copy.getId());
-          const body = doc.getBody();
-
-          // Thay thế các thẻ Tag đơn giản
-          for (let tag in reportData) {
-            body.replaceText(`{{${tag}}}`, reportData[tag] || '0');
-          }
-
-          doc.saveAndClose();
-          return {
-            url: doc.getUrl(),
-            name: fileName,
-          };
+          document.getElementById('customModal').style.display = 'none';
         }
         // init() được gọi từ window.onload (khi đã có phiên) hoặc sau khi đăng nhập thành công.
         // Không gọi vô điều kiện ở đây nữa: trước đây làm toàn bộ dữ liệu bị tải 2 lần.

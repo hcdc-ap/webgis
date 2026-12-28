@@ -49,7 +49,7 @@ const KNOWN_MISMATCH = [];
     // Cột bị loại nhưng tên xuất hiện trong mã: đã rà từng chỗ, dữ liệu KHÔNG đến từ allData (view_report_results nạp ở initInternal).
     const REVIEWED = {
       stt: 'dòng Excel xem trước (nhập dữ liệu)', diachi: 'dòng Excel xem trước (nhập dữ liệu)', loaimau_id: 'xem trước nhập + tab 1 (tải riêng water_reports)',
-      status: 'lọc .eq("status") trên truy vấn riêng, mã phản hồi HTTP, pipeline.js', location: 'window.location, bảng khác (ahp/delphi)', ward_commune: 'scoring-core: điểm nền, không phải mẫu nước',
+      location: 'window.location, bảng khác (ahp/delphi)', ward_commune: 'scoring-core: điểm nền, không phải mẫu nước',
       user_submit: 'chỉ ghi lúc nhập', unit_id: '', report_code: '', file_name: '', donvilaymau: '', ghi_chu_admin: '', nguoi_duyet: '', timestamp_report: '',
     };
     const files = fs.readdirSync(root).filter((f) => /\.(js)$/.test(f) && !/^(server|sw|_test_ws)\.js$/.test(f));

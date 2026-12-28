@@ -14,7 +14,7 @@
   // Muốn thêm cột: thêm vào đây; test/init_core_test.js đối chiếu với lược đồ view và quét mã.
   const FIXED_REPORT_COLUMNS = [
     'id', 'sample_code', 'sampling_date', 'lat', 'lng', 'csccn_name', 'maphuong_temp', 'maquan',
-    'danh_gia_tu_dong', 'vs', 'hl_xn', 'hl_mt', 'hl_vs',
+    'danh_gia_tu_dong', 'vs', 'hl_xn', 'hl_mt', 'hl_vs', 'status',
   ];
 
   /** Danh sách cột cho .select(): cột cố định + khóa chỉ tiêu hợp lệ, khử trùng, sắp xếp ổn định.

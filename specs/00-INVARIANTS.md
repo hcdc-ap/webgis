@@ -14,7 +14,7 @@ Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2026-12-13 (sau comm
 
 ### INV-02. Tách lõi thuần (`*-core.js`) khỏi giao diện
 - Mọi logic tính toán/quyết định nằm trong tệp lõi **UMD thuần JS**, không dùng `document`, `window`, `supabaseClient`, `fetch`; chạy được bằng Node.
-- Lõi hiện có: `ahp-core.js`, `scoring-core.js`, `planner-core.js`, `idw-core.js`, `kriging-core.js`, `pipeline-core.js`, `delphi-import-core.js`. Phía Python: `stats_core.py` (không phụ thuộc FastAPI).
+- Lõi hiện có: `ahp-core.js`, `scoring-core.js`, `planner-core.js`, `idw-core.js`, `kriging-core.js`, `pipeline-core.js`, `delphi-import-core.js`, `report-core.js`. Phía Python: `stats_core.py` (không phụ thuộc FastAPI).
 - Giao diện (`app.js`, `plan-ui.js`, `pipeline.js`, `ahp.js`, `delphi.js`, `idw-blind.js`) chỉ gọi lõi và truy cập dữ liệu; **không viết lại công thức**. Công thức R có **một** nguồn: `ScoringCore`; `planner-core.js` phụ thuộc vào nó, không nhân bản.
 - Cách kiểm: `grep -nE "document\.|window\.|supabaseClient|fetch\(" *-core.js` chỉ được trả về dòng chú thích (hiện chỉ có `ahp-core.js:9`); mỗi lõi có test Node trong `test/`.
 
