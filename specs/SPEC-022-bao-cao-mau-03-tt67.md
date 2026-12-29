@@ -161,7 +161,7 @@ Quy tắc "nhà máy lớn nhất khu vực" xếp cả 25 mẫu loại `TCN < 1
 - Kiểm thử: `report_core_test` 18 đạt, 0 lỗi; toàn bộ test không cần DB đều đạt; thử giao diện trong Chrome với dữ liệu giả (mở, đổi năm, hệ số sai, xuất với máy chủ giả).
 - Review chéo (Codex), 5 phát hiện: 3 đã sửa (tổng công suất 0 khi thiếu dữ liệu, câu ghi chú, giới hạn số người/hộ); 1 là phần 9.8; 1 bỏ vì chín thông số là cột số nên không thể có giá trị `<x`.
 - Xuất thử thật 28/12/2026: tính thẻ bằng `report-core.js` từ dữ liệu kỳ 2026, gửi tới Web App đang chạy (mẫu mới trong thư mục báo cáo). Kết quả: thành công sau 7,2 giây, 8 trang, 176 thẻ đều được thay, tổng số khớp bảng trên. Chưa bấm nút trên giao diện khi đăng nhập thật.
-- Việc còn mở: 9.8; cột `maquan` bị bỏ khi nhập Excel (dự kiến SPEC-023).
+- Việc còn mở: 9.8; cột `maquan` bị bỏ khi nhập Excel (cần spec riêng).
 
 ## 12. Duyệt
 Người dùng ghi "duyệt SPEC-022", và cho phép hay không truy vấn chỉ đọc ở 9.8.

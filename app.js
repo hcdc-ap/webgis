@@ -7328,6 +7328,7 @@ async function executeImport() {
             card('A. Tình hình chung', item('Đơn vị cấp nước phụ trách', 'PT_DV') + item('Tổng công suất thiết kế', 'CONG_SUAT_TK', ' m³/ngày đêm') + item('Số hộ được cấp nước', 'PT_HO') + item('Số dân được cấp nước', 'SO_DAN') + item('Tỷ lệ dân số', 'TYLE_DAN', ' %')) +
             card('B. Ngoại kiểm tại đơn vị cấp nước', ketQua('NGK')) +
             card('C. Nội kiểm của đơn vị cấp nước', ketQua('NOK')) +
+            card('Đ. Nhận xét, kiến nghị (bản nháp)', [['Nhận xét', 'NHAN_XET'], ['Kiến nghị', 'KIEN_NGHI']].map(([n, k]) => `<p style="font-size:13px;margin:0 0 8px;white-space:pre-line"><b>${n}</b>\n${v(k)}</p>`).join('')) +
             card('Lưu ý cho người lập báo cáo', '<ul style="font-size:13px;margin:0;padding-left:18px">' + rp.luuY.map(([m, x]) => `<li><b>${escapeHtml(m)}:</b> ${escapeHtml(x)}</li>`).join('') + '</ul>') + '</div>';
           btn.disabled = rp.tongMau === 0;
         }

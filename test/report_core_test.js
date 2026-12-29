@@ -84,6 +84,40 @@ t('tần suất nhóm A: đủ 12 tháng, đủ số mẫu tối thiểu, đủ 
   ds[0] = m('a', '2025-12-20', { asen: null }); tags = run(ds).tags;
   assert.strictEqual(tags.TSA_KDUNG_1, '2 (8,33%)', 'thiếu Asen làm cả 2 mẫu tháng đó không đúng quy định'); assert.ok(/Asen: 1/.test(tags.LUU_Y_TAN_SUAT));
 });
+t('SPEC-023 mục Đ: câu và số đổi theo dữ liệu, nêu đơn vị, hướng xử lý theo thông số', () => {
+  const X = { danh_gia_tu_dong: 'Không đạt' }, ds = [m('PhuongX', '2026-01-05', { maquan: 'b' }), m('PhuongX', '2026-01-06', { maquan: 'd', do_duc: 5, ...X }), m('PhuongX', '2026-01-07', { maquan: 'd', do_duc: 5, ...X })];
+  const { NHAN_XET: n, KIEN_NGHI: k } = run(ds).tags;
+  assert.ok(n.includes('2/4 đơn vị cấp nước với 3 mẫu nước: đạt quy chuẩn 1 (33,33%), không đạt 2 (66,67%)'), n);
+  assert.ok(n.includes('Độ đục 2 mẫu') && n.includes('CS d (2 mẫu)') && n.includes('4 đơn vị chưa có kết quả nội kiểm') && !n.includes('có kết quả nội kiểm trên hệ thống với') && k.includes('bổ sung kết quả nội kiểm'), n + k);
+  assert.ok(/công đoạn lọc/.test(k) && !/khử trùng|pH/.test(k), k);
+  const s = run(ds.concat(m('PhuongX', '2026-01-08', { maquan: 'a', clo_du: 0, ph: 9, ...X }))).tags;
+  assert.ok(s.NHAN_XET.includes('3/4 đơn vị') && /khử trùng/.test(s.KIEN_NGHI) && /điều chỉnh pH/.test(s.KIEN_NGHI));
+  assert.ok(/nguồn nước và công nghệ/.test(run([m('PhuongX', '2026-01-08', { maquan: 'a', asen: 1, ...X })]).tags.KIEN_NGHI));
+});
+t('SPEC-023: mẫu chưa đánh giá không thành "đạt 0"; đơn vị trùng tên không bị gộp; đơn vị ngừng hoạt động không làm tỷ số vượt danh mục', () => {
+  const ng = (ma, x) => m('PhuongX', '2026-01-05', Object.assign({ maquan: ma }, x)), X = { danh_gia_tu_dong: 'Không đạt', do_duc: 5 };
+  const c = run([ng('a', { danh_gia_tu_dong: 'Chưa đánh giá' })]).tags.NHAN_XET; assert.ok(c.includes('1 mẫu nước: chưa đánh giá 1.') && !/đạt quy chuẩn/.test(c), c);
+  const trung = run([ng('a', X), ng('b', X)], { units: units.map((x) => (['a', 'b'].includes(x.maphuong) ? { ...x, csccn_name: 'Trùng' } : x)) }).tags.NHAN_XET;
+  assert.ok(trung.includes('Trùng (1 mẫu), Trùng (1 mẫu)'), trung);
+  const cu = run([ng('cu'), ng('a'), ng('b'), ng('c'), ng('d')]).tags; assert.ok(!/5\/4/.test(cu.NHAN_XET) && cu.NHAN_XET.includes('ngoại kiểm ' + cu.GS_DV), cu.NHAN_XET);
+});
+t('SPEC-023: không có mẫu thì để rỗng; mọi mẫu đạt thì không có câu không đạt, không kiến nghị khắc phục', () => {
+  const r = run([]).tags; assert.strictEqual(r.NHAN_XET + r.KIEN_NGHI, '');
+  const s = run([m('PhuongX', '2026-01-05', { maquan: 'b' }), m('a', '2026-01-05')]).tags;
+  assert.ok(!/có mẫu không đạt|Thông số không đạt/.test(s.NHAN_XET) && !/khắc phục/.test(s.KIEN_NGHI), s.NHAN_XET + s.KIEN_NGHI);
+});
+t('SPEC-023: tháng thiếu là dưới một nửa tháng nhiều nhất, gộp tháng liền nhau, năm lấy từ kỳ', () => {
+  const ds = []; // a, b nộp cả 12 tháng; c, d chỉ 9 tháng đầu; tháng 10-12 chỉ còn a
+  for (let i = 0; i < 12; i++) { const d = new Date(Date.UTC(2025, 11 + i, 20)); ['a', 'b', 'c', 'd'].forEach((c, j) => { if (i < 9 || j < 1) ds.push(m(c, d)); }); }
+  assert.ok(run(ds).tags.NHAN_XET.includes('Số liệu nội kiểm từ 15/09/2026 đến 14/12/2026 chưa đầy đủ'), run(ds).tags.NHAN_XET);
+  const nua = run(ds.concat([9, 10, 11].map((i) => m('b', new Date(Date.UTC(2025, 11 + i, 20)))))).tags; // đúng một nửa: không coi là thiếu
+  assert.ok(!/chưa đầy đủ|bổ sung kết quả/.test(nua.NHAN_XET + nua.KIEN_NGHI), nua.NHAN_XET);
+  assert.ok(run(ds.filter((x) => x.sampling_date >= new Date('2026-01-15'))).tags.NHAN_XET.includes('15/12/2025 đến 14/01/2026; 15/09/2026'));
+});
+t('SPEC-023: đơn vị chưa nộp và thiếu thông số nhóm A được nêu', () => {
+  const s = run([m('a', '2026-01-05', { asen: null })]).tags;
+  assert.ok(/3 đơn vị chưa có kết quả nội kiểm/.test(s.NHAN_XET) && /1 mẫu nội kiểm chưa đủ thông số nhóm A, thiếu nhiều nhất là Asen \(1 mẫu\)/.test(s.NHAN_XET) && /chú ý Asen/.test(s.KIEN_NGHI), s.NHAN_XET);
+});
 t('mẫu chờ duyệt được tính và được nêu', () => assert.ok(/1 mẫu đang chờ duyệt/.test(run([m('a', '2026-01-05', { status: 'pending' })]).tags.LUU_Y_NOI_KIEM)));
 t('nối dây: report-core.js nạp sau 2 lõi phụ thuộc, trước app.js; chỉ còn Mẫu 03; không còn mã báo cáo cũ', () => {
   const h = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'), a = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');

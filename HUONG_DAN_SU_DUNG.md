@@ -57,7 +57,8 @@ Từ 28/12/2026, Thông tư 67/2026/TT-BYT chỉ còn **một kỳ báo cáo m�
 2. Nếu có hệ số **Số người/hộ** chính thức, nhập vào để ước tính số dân ở mục A.3. Bỏ trống thì báo cáo in số hộ.
 3. Đọc bản xem trước, nhất là khung **Lưu ý cho người lập báo cáo**.
 4. Bấm **Xuất Google Docs**, rồi **Mở báo cáo**.
-5. Trong file vừa tạo: điền các ô trống, rà theo bảng lưu ý ở trang cuối, rồi **xóa trang lưu ý** trước khi trình ký.
+5. Đọc và sửa **mục Đ (Nhận xét, kiến nghị)**: đây là bản nháp sinh từ số liệu của kỳ. Nếu sửa tay số ở các bảng thì sửa cả câu tương ứng.
+6. Trong file vừa tạo: điền các ô trống, rà theo bảng lưu ý ở trang cuối, rồi **xóa trang lưu ý** trước khi trình ký.
 
 Quy tắc tính:
 - Báo cáo chỉ phụ thuộc **năm báo cáo**, không theo thanh trượt thời gian hay bộ lọc.
