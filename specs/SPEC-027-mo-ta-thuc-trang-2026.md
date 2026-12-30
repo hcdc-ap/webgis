@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã triển khai 2026-12-30 (còn mở: review bảo mật bằng agy) |
+| Trạng thái | Đã triển khai 2026-12-30 |
 | Ngày lập / cập nhật | 2026-12-30 |
 | Người đề xuất | Chủ đề tài |
 | Người duyệt | Chủ đề tài, 2026-12-30 (kèm trả lời 9.2, 9.3, 9.4; xem mục 9) |
@@ -126,7 +126,7 @@ Phần B chỉ thử trên dữ liệu giả. **Không mở kết quả thật c
 - [x] Chủ đề tài trả lời 9.2, 9.3, 9.4
 - [x] Test lõi, giao diện, SQL (`ROLLBACK`) đạt, ghi số đạt/lỗi
 - [x] Chưa mở kết quả thì giao diện và hàm đều không trả số nào của phần B
-- [ ] Review chéo hai reviewer (có SQL); từng phát hiện đã kiểm chứng
+- [x] Review chéo hai reviewer (có SQL); từng phát hiện đã kiểm chứng
 - [x] `?v=`, `README.md`, `01`, `02`, hướng dẫn nghiên cứu đã cập nhật
 - [x] Mục 11 đã điền
 
@@ -137,9 +137,10 @@ Phần B chỉ thử trên dữ liệu giả. **Không mở kết quả thật c
 - Giao diện thật: phần A bằng số liệu thật (lấy trong giao dịch `ROLLBACK`), phần B bằng kết quả giả. Kết quả thật của `nk2026` chưa bị mở hay đọc.
 - Review chéo, Codex: 4 phát hiện. Đã sửa 3: phần B lỗi thì vẫn giữ phần A và chặn xuất PDF; PDF không cắt cột của bảng rộng; đếm điểm (không phải mẫu) chưa xếp mức. Bỏ 1: mẫu có giá trị không đọc được không được tính là đạt nhóm A/B (INV-07), giữ là chưa xác định và cảnh báo.
 - Codex xem lại lần 2: 4 phát hiện. Đã sửa 3: hai phần được đối chiếu theo mã điểm trước khi ghép; thiếu danh mục nhóm A thì báo lỗi; mỗi dòng Bảng 3.2 ghi số mẫu chưa xác định. Bỏ 1: mã điểm trùng tên thuộc tính JavaScript, không có trong bộ NK26.
-- Review bảo mật (agy) **chưa chạy được** do agy chưa đăng nhập.
+- Review bảo mật (agy), chạy sau khi đưa web lên: không thấy lỗ hổng phân quyền. 7 phát hiện, sửa 3: ô CSV dạng `-1+...` chưa được chặn công thức; lỗi phần B không có nội dung bị hiện nhầm là chưa mở kết quả; bản đồ cũ không được gỡ khi đổi bộ (lỗi Leaflet, tái hiện được trên trang thật, hết sau khi tắt hiệu ứng phóng to). Bỏ 4 vì đã kiểm trên CSDL là không xảy ra: PostGIS chạy được với `search_path` hiện tại; mỗi điểm đúng 1 mẫu; không điểm nào thiếu phường/xã; không đơn vị nào thiếu nhà cung cấp.
+- Trang thật bằng admin: Tab 1 bộ 2026 đúng số; bộ nền 2025 vẫn 2.515 mẫu (359 không đạt), 1.330 điểm (296 không đạt); không có thao tác ghi.
 
-Việc còn lại: review bảo mật. Số sẽ còn đổi khi điểm được xếp mức định vị (hiện 462 điểm chưa xếp) và khi có vị trí mạng của 220 mẫu NTM.
+Số sẽ còn đổi khi điểm được xếp mức định vị (hiện 462 điểm chưa xếp) và khi có vị trí mạng của 220 mẫu NTM.
 
 ## 12. Duyệt
 Người dùng ghi "duyệt SPEC-027", kèm trả lời 9.1, 9.4 nếu khác phương án đề xuất. Việc áp migration lên Supabase xin phép riêng.

@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đang triển khai |
+| Trạng thái | Đã triển khai (commit b2fb736) |
 | Ngày lập / cập nhật | 2026-12-30 |
 | Người đề xuất | Chủ đề tài |
 | Người duyệt | Chủ đề tài, 30/12/2026 ("hãy thực hiện"), trừ dòng nguồn trên hình còn khác ý kiến |

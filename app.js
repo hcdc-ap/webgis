@@ -4694,7 +4694,7 @@ async function executeImport() {
                 if (kq.error) throw kq.error;
                 b = { ...MoTaCore.moTaB(a.mau, kq.data.ket_qua, kq.data.nguong, kq.data.nhom_a), bo_sung: kq.data.bo_sung };
               } catch (err) {
-                loiB = err.message;
+                loiB = (err && err.message) || 'Lỗi không xác định';
               }
             }
             const A = MoTaCore.moTaA(a.mau, a.xa);
@@ -4731,7 +4731,7 @@ async function executeImport() {
         }
         function veBanDoMoTa(xa, theoXa, khongDat) {
           if (tab1Map) tab1Map.remove();
-          tab1Map = L.map('tab1-map-container', { preferCanvas: true }).setView([10.78, 106.7], 10);
+          tab1Map = L.map('tab1-map-container', { preferCanvas: true, zoomAnimation: false }).setView([10.78, 106.7], 10);
           L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(tab1Map);
           drawTab1BoundaryOverlay();
           // _clusterGroup: exportResearchFullPDF canh khung bản đồ theo lớp này
@@ -4749,6 +4749,10 @@ async function executeImport() {
           if (!container) return;
           document.querySelectorAll('.tab1-bo').forEach((n) => { const c = n.dataset.bo === tab1Bo; n.classList.toggle('active', c); n.setAttribute('aria-pressed', String(c)); });
           document.getElementById('tab1-dau-2025').style.display = tab1Bo === '2025' ? '' : 'none';
+          if (tab1Map) {
+            tab1Map.remove(); // gỡ trước khi xóa khung; zoomAnimation tắt vì hiệu ứng dở dang báo lỗi sau khi gỡ
+            tab1Map = null;
+          }
           container.innerHTML = '<p class="text-muted p-3"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải...</p>';
 
           try {
@@ -4868,7 +4872,7 @@ async function executeImport() {
           const csv = rows
             .map((row) =>
               Array.from(row.querySelectorAll('th,td'))
-                .map((cell) => `"${cell.innerText.trim().replace(/^[=+@]|^-(?!\d)/, "'$&").replace(/"/g, '""')}"`) // không để Excel hiểu là công thức
+                .map((cell) => `"${cell.innerText.trim().replace(/^[=+@]|^-(?!\d+([.,]\d+)?%?$)/, "'$&").replace(/"/g, '""')}"`) // không để Excel hiểu là công thức
                 .join(',')
             )
             .join('\n');
@@ -5072,14 +5076,14 @@ async function executeImport() {
             tab1Map.remove();
             tab1Map = null;
           }
-          tab1Map = L.map('tab1-map-container', { preferCanvas: true }).setView([10.78, 106.7], 10);
+          tab1Map = L.map('tab1-map-container', { preferCanvas: true, zoomAnimation: false }).setView([10.78, 106.7], 10);
           // preferCanvas: html2canvas vẽ lệch lớp SVG của Leaflet khi xuất PDF
           L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(tab1Map);
 
           drawTab1BoundaryOverlay();
           setupTab1MapLegend(validPoints);
           renderTab1MapMarkers('all');
-          setTimeout(() => tab1Map.invalidateSize(), 200);
+          setTimeout(() => tab1Map && tab1Map.invalidateSize(), 200);
         }
 
         /**
