@@ -396,7 +396,7 @@ Bộ kiểm định thống kê đã được đối chiếu với kết quả c
 |---|---|---|
 | Tab 1: Thực trạng, bộ **Nghiên cứu 2026** (mở sẵn) | Bảng 3.1–3.5, Sơ đồ 3.1, tách Tổng / Định kỳ / Đột xuất, đã loại mẫu định vị Mức 3 và ghi rõ số đã loại. Khung cảnh báo ở đầu trang ghi những chỗ số còn tạm, ví dụ điểm chưa xếp mức định vị. Khu vực xếp theo nhóm đi lấy mẫu; đơn vị cấp nước xếp theo cơ sở phụ trách cấp nước của mẫu, không theo phường/xã; Bảng 3.5 xếp theo nơi đặt điểm. | CSV từng bảng |
 | Tab 1: Thực trạng, bộ nền 2025 | Thống kê **mô tả** trên mẫu (đơn vị = mẫu): đếm, tỷ lệ theo nhóm thông số, khu vực, loại mẫu. Không suy luận thống kê. | CSV theo nhóm thông số / khu vực / loại mẫu |
-| Tab 2: Bộ tiêu chí & trọng số | Kết quả KAMET và trọng số AHP (đơn vị = tiêu chí), đọc trực tiếp từ DB | CSV bảng KAMET / bảng trọng số AHP |
+| Tab 2: Bộ tiêu chí & trọng số | Kết quả KAMET và trọng số AHP (đơn vị = tiêu chí), đọc trực tiếp từ DB. Bảng trọng số ghi **SỐ TẠM** thì chưa được đưa vào báo cáo; lý do ghi ngay trên bảng | CSV bảng KAMET / bảng trọng số AHP |
 | Tab 3: Kiểm chứng & bản đồ ưu tiên | Kết quả mục 4.2, bộ nền 2025 (đơn vị = điểm) | Export CSV, Export PDF |
 
 - **XUẤT BÁO CÁO TỔNG (PDF)**: gom toàn bộ kết quả thành một báo cáo nhiều trang. Tab 1 trong báo cáo là bộ đang chọn (2026 hoặc 2025); Tab 3 luôn là số liệu nền 2025, không đưa vào kết quả đề tài. Mất khoảng 20–30 giây; chờ xong rồi mới đóng cửa sổ. Thời điểm ghi ở chân trang là lần kiểm chứng đang hiện ở Tab 3. Một tab chưa tải được thì hệ thống báo lỗi và không xuất: đóng rồi mở lại cửa sổ. Chữ trong PDF là ảnh nên không chọn hay tìm được; cần số liệu thì dùng CSV.

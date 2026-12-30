@@ -112,6 +112,14 @@ const dbpRow = gw.find((r) => r.ma_tieu_chi === 'DBP01');
 check('DBP01 w_cuc_bo=1 (1 tiêu chí trong nhóm)', dbpRow.w_cuc_bo, 1, 0.0001);
 check('DBP01 w_toan_cuc = w_nhom', dbpRow.w_toan_cuc, 0.2, 0.0001);
 
+// SPEC-028: trọng số tạm hay chính thức
+const soLyDo = (...a) => AHPCore.lyDoTrongSoTam(...a).length;
+check('trọng số chính thức: không lý do, không phụ thuộc thứ tự', soLyDo(['KN01', 'HQ01'], ['HQ01', 'KN01'], 8, false), 0, 0);
+check('chưa giữ tiêu chí nào và chưa có chuyên gia', soLyDo([], ['KN01'], 0, false), 2, 0);
+check('khác danh sách giữ lại', soLyDo(['KN01', 'HQ01'], ['KN01'], 8, false), 1, 0);
+check('chưa có chuyên gia hợp lệ', soLyDo(['KN01'], ['KN01'], 0, true), 1, 0);
+check('kết quả sơ bộ', soLyDo(['KN01'], ['KN01'], 5, true), 1, 0);
+
 console.log(
   '\n' +
     (allPass

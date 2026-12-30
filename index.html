@@ -971,7 +971,7 @@
       <script defer src="https://unpkg.com/leaflet.browser.print@2.0.2/dist/leaflet.browser.print.min.js" integrity="sha384-Ew157ulXB/iD4kg1NWyrQ1RU/ROFfBNeg5eSj6phTDE9xIbsbHSJboOcyC0R14IO" crossorigin="anonymous"></script>
       <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js" integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2" crossorigin="anonymous"></script>
       <!-- MODULE 2: lõi tính toán AHP dùng chung (đã kiểm định qua test/ahp_test.js) -->
-      <script defer src="ahp-core.js?v=20261230b"></script>
+      <script defer src="ahp-core.js?v=20261230g"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
       <script defer src="scoring-core.js?v=20261230b"></script>
       <script defer src="stata-core.js?v=20261230c"></script>
@@ -980,7 +980,7 @@
       <script defer src="water-value-core.js?v=20261230a"></script>
       <script defer src="report-core.js?v=20261230a"></script>
       <script defer src="mota-core.js?v=20261230e"></script>
-      <script defer src="app.js?v=20261230f"></script>
+      <script defer src="app.js?v=20261230g"></script>
       <script defer src="delphi-import-core.js?v=20261226a"></script>
       <script defer src="pipeline-core.js?v=20261230b"></script>
       <script defer src="pipeline.js?v=20261225b"></script>
@@ -1711,12 +1711,12 @@
               <span id="validation-progress" style="font-size: 13px"></span>
             </div>
 
+            <p class="mt-canh-bao" style="padding-left: 12px">Tab này dùng <b>bộ nền 2025</b>, không phải kết quả của đề tài. Kiểm chứng bộ 2026 ở <b>Chấm điểm nguy cơ</b>.</p>
             <div id="validation-content">
               <p class="text-muted p-3">
                 <i class="fa-solid fa-circle-info"></i> Bấm "CHẠY KIỂM CHỨNG
                 THỐNG KÊ" để phân tích xem điểm nguy cơ R có phân biệt được
-                điểm đạt/không đạt QCVN không (đơn vị phân tích = ĐIỂM,
-                N≈1.219). Phép tính chạy ngay trong trình duyệt (Python/Pyodide, không cần
+                điểm đạt/không đạt QCVN không (đơn vị phân tích = ĐIỂM). Phép tính chạy ngay trong trình duyệt (Python/Pyodide, không cần
                 server); lần chạy đầu cần tải ~60MB nên mất 1–2 phút.
               </p>
             </div>

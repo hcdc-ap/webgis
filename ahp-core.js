@@ -366,7 +366,18 @@
       ket_qua: { kamet: kamet, scvi_ave: scviAve(kamet), ahp: ahp && { hop_le: ahp.hop_le, matrixResults: ahp.matrixResults, globalWeights: ahp.globalWeights } } };
   }
 
+  /** SPEC-028: vì sao bảng trọng số đang lưu chưa phải kết quả chính thức; mảng rỗng = chính thức. maGiu, maTrongSo: mã tiêu chí. */
+  function lyDoTrongSoTam(maGiu, maTrongSo, soHopLe, soBo) {
+    var ly = [], chuoi = function (a) { return a.slice().sort().join(','); };
+    if (!maGiu.length) ly.push('chưa có tiêu chí nào được giữ lại sau Delphi');
+    else if (chuoi(maGiu) !== chuoi(maTrongSo)) ly.push('tiêu chí trong bảng khác danh sách tiêu chí được giữ lại');
+    if (!soHopLe) ly.push('chưa có chuyên gia AHP hợp lệ');
+    else if (soBo) ly.push('mới có ' + soHopLe + ' chuyên gia AHP hợp lệ, kết quả còn là sơ bộ');
+    return ly;
+  }
+
   return {
+    lyDoTrongSoTam: lyDoTrongSoTam,
     xepLaiMaTran: xepLaiMaTran,
     goiDoiChieu: goiDoiChieu,
     NGUONG: NGUONG,

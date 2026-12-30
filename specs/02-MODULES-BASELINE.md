@@ -131,7 +131,7 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 |---|---|---|---|
 | Tab 1 — Thực trạng, Nghiên cứu 2026 (mở sẵn; SPEC-027) | **mẫu, điểm, phường/xã** (462 mẫu, trừ định vị Mức 3) | Bảng 3.1–3.5, Sơ đồ 3.1 từ `mota-core.js`; phần có kết quả chỉ gọi khi đã mở kết quả ở Chấm điểm nguy cơ | CSV |
 | Tab 1 — Thực trạng, Bộ nền 2025 | **mẫu** (n = 2.515) | Thống kê **mô tả** (đếm, tỷ lệ theo nhóm thông số, khu vực, loại mẫu); không suy luận thống kê | CSV |
-| Tab 2 — Bộ tiêu chí & trọng số | **tiêu chí** | KAMET và trọng số AHP đọc trực tiếp từ DB; CR và số chuyên gia hợp lệ từ `tongHopAhp` như Module 2 | CSV |
+| Tab 2 — Bộ tiêu chí & trọng số | **tiêu chí** | KAMET và trọng số AHP đọc trực tiếp từ DB; CR và số chuyên gia hợp lệ từ `tongHopAhp` như Module 2; trọng số chưa đủ căn cứ mang nhãn "số tạm" (`lyDoTrongSoTam`, SPEC-028) | CSV |
 | Tab 3 — Kiểm chứng & bản đồ ưu tiên | **điểm** (N = 1.330 trước khi loại điểm thiếu độ phủ) | Kết quả Module 4 + bản đồ nhóm ưu tiên | CSV, PDF |
 
 **Bất biến:**

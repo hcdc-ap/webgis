@@ -4727,7 +4727,7 @@ async function executeImport() {
             ${bang('bang_3_4', 'Bảng 3.4. Số lần lấy mẫu mỗi điểm giám sát', 'điểm', ['Số lần lấy mẫu/điểm', ...nPt], A.b34.map((d) => dong([d.ten, ...LH.flatMap(([k]) => [so(d[k]), tl(d[k], A.so_diem[k])])])).join(''))}
             ${bang('bang_3_5', 'Bảng 3.5. Độ bao phủ của điểm giám sát theo khu vực và loại hình', 'phường/xã', ['Đặc điểm', 'Phân nhóm', 'Số phường/xã', 'Số phường/xã có ≥ 1 điểm', 'Tỷ lệ bao phủ (%)'], A.b35.map((g) => g.dong.map((d) => dong([g.ten, d.ten, so(d.so_xa), so(d.co_diem), tl(d.co_diem, d.so_xa)])).join('')).join(''))}
             <h6 class="mt-3">Bản đồ phân bố theo phường/xã</h6><p class="tab1-table-subtitle">Vòng tròn đặt ở tâm phường/xã, càng lớn càng nhiều điểm giám sát; không phải vị trí lấy mẫu. ${B ? 'Vòng viền đậm màu cam: phường/xã có mẫu không đạt; bấm để xem số.' : 'Bấm để xem số điểm.'}</p>
-            <div id="tab1-map-container" style="height: 450px; width: 100%; border-radius: 10px; overflow: hidden"></div>`;
+            <div id="tab1-map-container" style="height: 450px; width: 100%; border-radius: 10px; overflow: hidden"></div><p id="mt-dac-khu"></p>`;
         }
         function veBanDoMoTa(xa, theoXa, khongDat) {
           if (tab1Map) tab1Map.remove();
@@ -4740,8 +4740,11 @@ async function executeImport() {
             return L.circleMarker([x.lat, x.lng], { radius: 3 + 2 * Math.sqrt(n), color: k ? '#c94a14' : '#00656f', weight: k ? 4 : 1, fillColor: '#008b99', fillOpacity: 0.55 })
               .bindPopup(`<b>${escapeHtml(x.ten)}</b><br>${n} điểm giám sát${khongDat ? `<br>${k} mẫu không đạt` : ''}`);
           })).addTo(tab1Map);
+          // đặc khu ngoài khơi (Côn Đảo) vẫn vẽ nhưng không dùng để canh khung, nếu không phần đất liền quá nhỏ
+          const coDiem = xa.filter((x) => theoXa[x.ma]), dacKhu = coDiem.filter((x) => x.ten.startsWith('Đặc khu')), datLien = coDiem.filter((x) => !dacKhu.includes(x));
+          document.getElementById('mt-dac-khu').textContent = dacKhu.length ? `Ngoài khơi: ${dacKhu.map((x) => `${x.ten} có ${theoXa[x.ma]} điểm giám sát${khongDat ? `, ${khongDat[x.ma] || 0} mẫu không đạt` : ''}`).join('; ')}.` : '';
           const m = tab1Map;
-          setTimeout(() => { if (m !== tab1Map) return; m.invalidateSize(); const b = m._clusterGroup.getBounds(); if (b.isValid()) m.fitBounds(b, { padding: [20, 20] }); }, 200);
+          setTimeout(() => { if (m !== tab1Map) return; m.invalidateSize(); const b = L.latLngBounds((datLien.length ? datLien : coDiem).map((x) => [x.lat, x.lng])); if (b.isValid()) m.fitBounds(b, { padding: [20, 20] }); }, 200);
         }
 
         async function loadResearchTab1() {
@@ -5287,11 +5290,13 @@ async function executeImport() {
           const nBoQua = new Set(submissions.map((s) => s.ma_chuyen_gia)).size - ahp.hop_le.length;
           const ahpText = `${ahp.hop_le.length} chuyên gia AHP hợp lệ${ahp.so_bo ? ' (sơ bộ)' : ''}${nBoQua ? ` · ${nBoQua} người nộp không được tính` : ''}`;
 
-          container.innerHTML = buildTab2Html(criteria, weights, kametRows, weightRows, crRows, sumW, sumOk, ahpText);
+          const lyDoTam = weights.length ? AHPCore.lyDoTrongSoTam(giu.map((c) => c.ma_tieu_chi), weights.map((w) => w.ma_tieu_chi), ahp.hop_le.length, ahp.so_bo) : [];
+          container.innerHTML = buildTab2Html(criteria, weights, kametRows, weightRows, crRows, sumW, sumOk, ahpText, lyDoTam);
           drawTab2Chart(weights);
         }
 
-        function buildTab2Html(criteria, weights, kametRows, weightRows, crRows, sumW, sumOk, ahpText) {
+        function buildTab2Html(criteria, weights, kametRows, weightRows, crRows, sumW, sumOk, ahpText, lyDoTam) {
+          const tam = lyDoTam.length > 0;
           return `
             <div class="kamet-summary-bar">
               <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">
@@ -5300,9 +5305,9 @@ async function executeImport() {
               <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">
                 ${ahpText}
               </span>
-              <span class="kamet-summary-chip ${sumOk ? 'kamet-chip-giu' : 'kamet-chip-loai'}">
+              <span class="kamet-summary-chip ${sumOk && !tam ? 'kamet-chip-giu' : 'kamet-chip-loai'}">
                 Tổng trọng số toàn cục: ${sumW.toFixed(4)} ${
-            sumOk ? '<i class="fa-solid fa-check-circle ic-ok"></i>' : weights.length === 0 ? '(chưa có dữ liệu)' : '<i class="fa-solid fa-xmark ic-no"></i> lệch ≥0.001'
+            tam && sumOk ? '(số tạm)' : sumOk ? '<i class="fa-solid fa-check-circle ic-ok"></i>' : weights.length === 0 ? '(chưa có dữ liệu)' : '<i class="fa-solid fa-xmark ic-no"></i> lệch ≥0.001'
           }
               </span>
             </div>
@@ -5313,12 +5318,13 @@ async function executeImport() {
               <tbody>${kametRows || '<tr><td colspan="8" class="text-muted">Chưa có dữ liệu KAMET</td></tr>'}</tbody>
             </table>
 
-            <h6 class="mt-3">Bảng trọng số AHP (tiêu chí đã giữ lại)</h6>
+            <h6 class="mt-3">Bảng trọng số AHP (${tam ? 'số tạm' : 'tiêu chí đã giữ lại'})</h6>
+            ${tam ? `<p class="mt-canh-bao" style="padding-left:12px"><b>Số tạm, không dùng làm kết quả đề tài:</b> ${escapeHtml(lyDoTam.join('; '))}.</p>` : ''}
             ${
               weights.length > 0
                 ? `<table id="table-ahp-weights-tab2" class="table table-sm table-bordered">
                     <thead><tr><th>Mã</th><th>Nhóm</th><th>w_nhóm</th><th>w_cục_bộ</th><th>w_toàn_cục</th></tr></thead>
-                    <tbody>${weightRows}<tr class="table-secondary fw-bold"><td colspan="4">TỔNG</td><td>${sumW.toFixed(
+                    <tbody>${tam ? '<tr><td colspan="5"><b>SỐ TẠM, không dùng làm kết quả đề tài</b></td></tr>' : ''}${weightRows}<tr class="table-secondary fw-bold"><td colspan="4">TỔNG</td><td>${sumW.toFixed(
                       4
                     )}</td></tr></tbody>
                   </table>`
@@ -5336,7 +5342,7 @@ async function executeImport() {
               </div>
             </div>
 
-            <h6 class="mt-3">Cây phân cấp AHP</h6>
+            <h6 class="mt-3">Cây phân cấp AHP${tam ? ' (số tạm)' : ''}</h6>
             <div id="tab2-hierarchy">${renderAhpHierarchyTree(weights)}</div>
           `;
         }
