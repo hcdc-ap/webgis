@@ -2,7 +2,7 @@
 
 Mục tiêu: người xem thấy nhân vật 3D cử động linh hoạt, sinh động như [gemini_generated_video_5f7cbcc2.mp4](file:///D:/ProjectHCDC/webgis/docs/clip/gemini_generated_video_5f7cbcc2.mp4) rồi tìm đọc đề tài. **Chuyển động nhân vật 3D do Gemini Veo tạo**; còn **chữ tiếng Việt, số liệu, bản đồ IDW, biểu đồ ROC–AUC, giọng đọc và phụ đề do `build_clip_veo.py` ghép chuẩn xác lên mặt kính hologram**.
 
-> Nội dung kịch bản bám sát phương pháp nghiên cứu trong `DE_CUONG_BOTIEUCHI_NGOAIKIEM_2026_capnhat12092026 ver2.docx`:
+> Nội dung kịch bản bám sát phương pháp nghiên cứu trong `DE_CUONG_BOTIEUCHI_NGOAIKIEM_2026_capnhat12092026 ver2.docx` (bản cũ, chỉ còn trong lịch sử git):
 > - **Mục tiêu lõi**: Xây dựng **bộ tiêu chí** (10 chuyên gia Delphi 2 vòng ẩn danh theo nguyên tắc KAMET + trọng số AHP với CR ≤ 0,10) và **bản đồ ưu tiên trên GIS/WebGIS** (WLC + nội suy IDW phát hiện "vùng mù") để **lựa chọn vị trí điểm lấy mẫu giám sát tối ưu nhất**.
 > - **Vai trò dữ liệu mẫu ngoại kiểm 2025 (2.515 mẫu → 1.330 điểm duy nhất)**: chỉ dùng để **mô tả thực trạng ban đầu** và **kiểm định (kiểm chứng) độc lập** bộ tiêu chí đã xây dựng (qua χ²/Fisher, hồi quy logistic OR, ROC–AUC, độ nhạy/đặc hiệu) — **không** dùng kết quả không đạt 2025 làm tiêu chí chấm điểm và **không** có con số kết quả như 83% vì đề tài chưa tiến hành nghiên cứu thực tế (bảng kết quả còn là bảng câm).
 

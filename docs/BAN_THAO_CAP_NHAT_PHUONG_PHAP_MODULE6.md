@@ -1,6 +1,6 @@
 # Bản thảo cập nhật tài liệu "Phương pháp nghiên cứu" (đối chiếu SPEC-006 đến SPEC-011)
 
-Trạng thái: **bản thảo đã theo 4 quyết định biên tập của chủ đề tài (2026-12-15)**, chưa đưa vào tệp `.docx`. Soạn từ `phuong_phap_nghien_cuu.docx` và `phuong_phap_nghien_cuu_muc7_moi.docx` (chỉ đọc, không sửa) và `specs/SPEC-006` đến `SPEC-011`. Tệp này đang ở trạng thái chưa theo dõi (untracked) trong `docs/`; không commit khi chưa được yêu cầu.
+Trạng thái: **bản thảo đã theo 4 quyết định biên tập của chủ đề tài (2026-12-15)**, chưa đưa vào tệp `.docx`. Soạn từ `phuong_phap_nghien_cuu.docx` (bản cũ, chỉ còn trong lịch sử git) và `phuong_phap_nghien_cuu_muc7_moi.docx` (chỉ đọc, không sửa) và `specs/SPEC-006` đến `SPEC-011`. Tệp này đang ở trạng thái chưa theo dõi (untracked) trong `docs/`; không commit khi chưa được yêu cầu.
 
 Quy ước: đoạn trong khung trích dẫn là văn bản đề xuất đưa nguyên vào tài liệu; số liệu lấy từ phần "Trạng thái triển khai" của spec tương ứng.
 
