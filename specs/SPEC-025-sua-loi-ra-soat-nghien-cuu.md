@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã triển khai; chưa commit và đưa web lên |
+| Trạng thái | Đã triển khai; đã push lên `main` ngày 30/12/2026 (commit b2fb736) |
 | Ngày lập / cập nhật | 2026-12-30 |
 | Người đề xuất | Chủ đề tài (từ kết quả rà soát ngày 30/12/2026) |
 | Người duyệt | Chủ đề tài, 30/12/2026 (cả hai đợt, theo phương án đề xuất ở 9.1–9.4) |
