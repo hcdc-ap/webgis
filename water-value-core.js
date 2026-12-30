@@ -18,6 +18,12 @@
     return isFinite(n) ? n : null;
   }
 
+  var KHONG_MUI = ['khong', 'khong mui', 'khong mui vi', 'khong co mui', 'khong co mui la', 'khong co mui vi la'];
+  /** SPEC-024: cột mùi vị là chữ tự do; các cách ghi "không có mùi" tương đương 0. */
+  function khongMui(v) {
+    return KHONG_MUI.indexOf(fold(v)) >= 0;
+  }
+
   /** Số thập phân dạng chuỗi -> số, hoặc null nếu mơ hồ/sai. '0,5'->0.5; '1.234,5'->1234.5; '0.005' và '1.234' giữ nguyên. */
   function parseDecimal(str) {
     var s = String(str).trim().replace(/\s+/g, '');
@@ -71,7 +77,7 @@
    * blocked/invalid luôn ok=false để không âm thầm cho Đạt.
    */
   function evaluateValue(raw, cfg, paramCode) {
-    var p = parseLabValue(raw, cfg);
+    var p = parseLabValue(paramCode === 'muivi' && khongMui(raw) ? 0 : raw, cfg);
     if (p.status === 'missing') return { ok: null, status: 'missing', value: null };
     if (p.status !== 'value') return { ok: false, status: p.status, value: null, note: p.note };
     var out = { status: 'value', value: p.value, kind: p.kind };
@@ -122,5 +128,5 @@
     return { values: values, errors: errors, loaiMau: lm };
   }
 
-  return { normalizeReportRow: normalizeReportRow, parseDecimal: parseDecimal, parseLabValue: parseLabValue, evaluateValue: evaluateValue, normalizeLoaiMau: normalizeLoaiMau, MICRO: MICRO };
+  return { normalizeReportRow: normalizeReportRow, parseDecimal: parseDecimal, parseLabValue: parseLabValue, evaluateValue: evaluateValue, khongMui: khongMui, normalizeLoaiMau: normalizeLoaiMau, MICRO: MICRO };
 });

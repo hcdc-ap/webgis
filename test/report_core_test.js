@@ -109,14 +109,43 @@ t('SPEC-023: không có mẫu thì để rỗng; mọi mẫu đạt thì không 
 t('SPEC-023: tháng thiếu là dưới một nửa tháng nhiều nhất, gộp tháng liền nhau, năm lấy từ kỳ', () => {
   const ds = []; // a, b nộp cả 12 tháng; c, d chỉ 9 tháng đầu; tháng 10-12 chỉ còn a
   for (let i = 0; i < 12; i++) { const d = new Date(Date.UTC(2025, 11 + i, 20)); ['a', 'b', 'c', 'd'].forEach((c, j) => { if (i < 9 || j < 1) ds.push(m(c, d)); }); }
-  assert.ok(run(ds).tags.NHAN_XET.includes('Số liệu nội kiểm từ 15/09/2026 đến 14/12/2026 chưa đầy đủ'), run(ds).tags.NHAN_XET);
+  assert.ok(run(ds).tags.NHAN_XET.includes('số liệu nội kiểm từ 15/09/2026 đến 14/12/2026 chưa đầy đủ'), run(ds).tags.NHAN_XET);
   const nua = run(ds.concat([9, 10, 11].map((i) => m('b', new Date(Date.UTC(2025, 11 + i, 20)))))).tags; // đúng một nửa: không coi là thiếu
-  assert.ok(!/chưa đầy đủ|bổ sung kết quả/.test(nua.NHAN_XET + nua.KIEN_NGHI), nua.NHAN_XET);
+  assert.ok(!/chưa đầy đủ/.test(nua.NHAN_XET) && nua.NHAN_XET.includes('2 đơn vị đã nộp nhưng thiếu kết quả ít nhất một tháng'), nua.NHAN_XET); // SPEC-024: c, d thiếu 3 tháng
   assert.ok(run(ds.filter((x) => x.sampling_date >= new Date('2026-01-15'))).tags.NHAN_XET.includes('15/12/2025 đến 14/01/2026; 15/09/2026'));
 });
 t('SPEC-023: đơn vị chưa nộp và thiếu thông số nhóm A được nêu', () => {
   const s = run([m('a', '2026-01-05', { asen: null })]).tags;
   assert.ok(/3 đơn vị chưa có kết quả nội kiểm/.test(s.NHAN_XET) && /1 mẫu nội kiểm chưa đủ thông số nhóm A, thiếu nhiều nhất là Asen \(1 mẫu\)/.test(s.NHAN_XET) && /chú ý Asen/.test(s.KIEN_NGHI), s.NHAN_XET);
+});
+const K = { danh_gia_tu_dong: 'Không đạt' }, ngay = (i) => new Date(Date.UTC(2025, 11 + i, 20));
+t('SPEC-024: mẫu của đơn vị ngừng hoạt động không sinh câu "0/4 đơn vị với 1 mẫu"', () => {
+  const n = run([m('cu', '2026-03-01')]).tags.NHAN_XET;
+  assert.ok(!/0\/4/.test(n) && n.includes('Có 1 đơn vị cấp nước, trong đó 1 đơn vị không còn trong danh mục hoạt động, có kết quả nội kiểm trên hệ thống với 1 mẫu'), n);
+  assert.ok(run([m('a', '2026-03-01')]).tags.NHAN_XET.includes('Có 1/4 đơn vị cấp nước có kết quả'));
+  const la = run([m('la', '2026-03-01', { _mode: 'noikiem' })]).tags.NHAN_XET; assert.ok(la.includes('- Kết quả nội kiểm trên hệ thống với 1 mẫu'), la);
+});
+t('SPEC-024: kỳ chưa kết thúc chỉ xét tháng đã xong; biên ngày 14/15', () => {
+  const du = ['a', 'b', 'c', 'd'].map((c) => m(c, ngay(0)));
+  const s14 = run(du, { homNay: new Date(2026, 0, 14) }).tags, s15 = run(du, { homNay: new Date(2026, 0, 15) }).tags;
+  [s14, s15].forEach((s) => assert.ok(!/chưa đầy đủ|đã nộp nhưng thiếu/.test(s.NHAN_XET) && !/bổ sung kết quả/.test(s.KIEN_NGHI), s.NHAN_XET));
+  assert.ok(s14.NHAN_XET.startsWith('- Kỳ báo cáo chưa kết thúc, số liệu tính đến ngày 14/01/2026.'), s14.NHAN_XET);
+  assert.ok(!/chưa có kết quả nội kiểm/.test(run([du[0]], { homNay: new Date(2026, 0, 14) }).tags.NHAN_XET), 'chưa có tháng nào kết thúc');
+  assert.ok(/3 đơn vị chưa có kết quả nội kiểm/.test(run([du[0]], { homNay: new Date(2026, 0, 15) }).tags.NHAN_XET));
+  assert.ok(/chưa kết thúc/.test(run(du, { homNay: new Date(2026, 11, 14) }).tags.NHAN_XET) && !/chưa kết thúc/.test(run(du, { homNay: new Date(2026, 11, 15) }).tags.NHAN_XET));
+});
+t('SPEC-024: một đơn vị nộp thiếu tháng được nêu dù số liệu chung vẫn đủ', () => {
+  const ds = []; for (let i = 0; i < 12; i++) ['a', 'b', 'c', 'd'].forEach((c) => { if (c !== 'd' || !i) ds.push(m(c, ngay(i))); });
+  const s = run(ds).tags; assert.ok(s.NHAN_XET.includes('1 đơn vị đã nộp nhưng thiếu kết quả ít nhất một tháng') && /bổ sung kết quả nội kiểm/.test(s.KIEN_NGHI), s.NHAN_XET);
+  const du = run(ds.concat(Array.from({ length: 11 }, (_, i) => m('d', ngay(i + 1))))).tags; assert.ok(!/đã nộp nhưng thiếu/.test(du.NHAN_XET) && !/bổ sung kết quả/.test(du.KIEN_NGHI), du.NHAN_XET);
+});
+t('SPEC-024: mẫu không đạt không rõ thông số được nêu ở cả ngoại kiểm và nội kiểm', () => {
+  const s = run([m('PhuongX', '2026-01-05', { maquan: 'a', do_duc: 5, ...K }), m('PhuongX', '2026-01-06', { maquan: 'a', ...K }), m('a', '2026-01-05', K)]).tags.NHAN_XET;
+  assert.ok(s.includes('Độ đục 1 mẫu, không rõ thông số 1 mẫu') && s.includes('Thông số không đạt: không rõ thông số 1 mẫu'), s);
+});
+t('SPEC-024: clo dư cao không bị khuyên duy trì clo dư; mùi ghi "Không" không bị tính là vượt', () => {
+  const k = run([m('PhuongX', '2026-01-05', { maquan: 'a', clo_du: 3, ...K })]).tags.KIEN_NGHI; assert.ok(/giữ clo dư trong giới hạn/.test(k) && !/duy trì clo dư/.test(k), k);
+  const s = run([m('PhuongX', '2026-01-05', { maquan: 'a', do_duc: 5, muivi: 'Không', ...K })]).tags; assert.ok(!/Mùi/.test(s.NHAN_XET + s.NGK_THONGSO) && !/nguồn nước/.test(s.KIEN_NGHI), s.NHAN_XET);
 });
 t('mẫu chờ duyệt được tính và được nêu', () => assert.ok(/1 mẫu đang chờ duyệt/.test(run([m('a', '2026-01-05', { status: 'pending' })]).tags.LUU_Y_NOI_KIEM)));
 t('nối dây: report-core.js nạp sau 2 lõi phụ thuộc, trước app.js; chỉ còn Mẫu 03; không còn mã báo cáo cũ', () => {

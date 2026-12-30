@@ -1330,7 +1330,8 @@
           if (
             p.muivi !== null &&
             p.muivi !== undefined &&
-            String(p.muivi) !== '0'
+            String(p.muivi) !== '0' &&
+            !WaterValueCore.khongMui(p.muivi)
           ) {
             errs.push(`Mùi vị: ${p.muivi}`);
           }
@@ -1683,7 +1684,8 @@
             if (
               p.muivi !== null &&
               p.muivi !== undefined &&
-              String(p.muivi) !== '0'
+              String(p.muivi) !== '0' &&
+              !WaterValueCore.khongMui(p.muivi)
             ) {
               errs.push(`Mùi vị: ${p.muivi}`);
             }
@@ -2512,7 +2514,7 @@ async function executeImport() {
               p.muivi !== null &&
               p.muivi !== undefined &&
               String(p.muivi) !== '0' &&
-              String(p.muivi).toLowerCase() !== 'không'
+              !WaterValueCore.khongMui(p.muivi)
             ) {
               errs.push(`Mùi vị: ${p.muivi}`);
             }

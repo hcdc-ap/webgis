@@ -18,6 +18,12 @@ t('ND/KPH/"không phát hiện" -> 0 và đi qua ngưỡng', () => {
   assert.strictEqual(ev('ND', PH, 'ph').ok, false);
   assert.strictEqual(ev('ND', null, 'coli_tong').ok, true, 'vi sinh: 0 là đạt');
 });
+t('SPEC-024: mùi vị ghi "không..." là 0; chữ khác vẫn không đạt; chỉ áp cho muivi', () => {
+  const MUI = { limit_min: null, limit_max: 0 };
+  ['Không', ' KHÔNG ', 'khong', 'Không mùi', 'không  mùi vị', 'Không có mùi', 'Không có mùi lạ', 'không có mùi vị lạ'].forEach((x) => assert.deepStrictEqual([ev(x, MUI, 'muivi').value, ev(x, MUI, 'muivi').ok], [0, true], x));
+  ['Có mùi clo', 'Không có', 'không lạ', 'không đạt', 'không xác định', 'Không có mùi clo', 'x', '1'].forEach((x) => assert.strictEqual(ev(x, MUI, 'muivi').ok, false, x));
+  assert.strictEqual(ev('Không', CONTAM).ok, false); [null, ''].forEach((x) => assert.strictEqual(ev(x, MUI, 'muivi').ok, null));
+});
 t('<x chất ô nhiễm: x <= max -> 0 đạt; x > max -> chặn', () => {
   assert.deepStrictEqual([ev('<0,05', CONTAM).value, ev('<0,05', CONTAM).ok], [0, true]);
   assert.strictEqual(ev('< 0.1', CONTAM).ok, true, 'x = max vẫn quy về 0');

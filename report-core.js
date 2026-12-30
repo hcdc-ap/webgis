@@ -18,7 +18,7 @@
   // SPEC-023, mục Đ: tháng của kỳ có số đơn vị nộp dưới tỷ lệ này so với tháng nhiều nhất thì coi là chưa đủ số liệu
   const TY_LE_THANG_THIEU = 0.5;
   const HUONG_XU_LY = [
-    [['coli_tong', 'ecoli', 'ps_aeruginosa', 'staphylococcus_aureus', 'clo_du'], 'kiểm soát khử trùng, duy trì clo dư trên mạng lưới'],
+    [['coli_tong', 'ecoli', 'ps_aeruginosa', 'staphylococcus_aureus', 'clo_du'], 'kiểm soát khử trùng, giữ clo dư trong giới hạn cho phép'],
     [['do_duc', 'mau', 'fe', 'mangan'], 'kiểm tra công đoạn lọc, súc xả đường ống và bể chứa'],
     [['ph'], 'kiểm soát hóa chất điều chỉnh pH'],
   ];
@@ -94,10 +94,11 @@
     const khongDatTheo = (ds, k) => ds.filter((m) => m.khongDat && m.kq[k] === false).length;
     const coXetNghiem = (ds, k) => ds.filter((m) => k in m.kq).length;
     const NHOM_A_KEYS = NHOM_A.map((a) => a[1]);
+    const khongRoThongSo = (ds) => ds.filter((m) => m.khongDat && !Object.values(m.kq).includes(false)).length;
     /** Thông số không đạt ngoài nhóm A; mẫu không đạt mà không thông số nào vượt ngưỡng thì nêu theo nhóm bị đánh dấu K. */
     function thongSoKhac(ds) {
       const out = params.filter((p) => !NHOM_A_KEYS.includes(p.key)).map((p) => [p.name, khongDatTheo(ds, p.key), coXetNghiem(ds, p.key)]).filter((x) => x[1] > 0);
-      const mo = ds.filter((m) => m.khongDat && !Object.values(m.kq).includes(false)).length;
+      const mo = khongRoThongSo(ds);
       if (mo) out.push(['Không rõ thông số', mo, ds.length]);
       return out.map((x) => x[0] + ': ' + soTyLe(x[1], x[2])).join('; ');
     }
@@ -201,12 +202,16 @@
     // --- Đ (SPEC-023): bản nháp nhận xét, kiến nghị; câu nào không đủ căn cứ thì bỏ (INV-07)
     const tenTS = new Map(params.map((p) => [p.key, p.name]).concat(NHOM_A.map((a) => [a[1], a[2]])));
     const thongSoVuot = (ds) => [...tenTS.keys()].map((k) => [k, khongDatTheo(ds, k)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
-    const lietKeVuot = (ds) => thongSoVuot(ds).map(([k, n]) => tenTS.get(k) + ' ' + so(n) + ' mẫu').join(', ');
+    const lietKeVuot = (ds) => thongSoVuot(ds).map(([k, n]) => [tenTS.get(k), n]).concat([['không rõ thông số', khongRoThongSo(ds)]]).filter((x) => x[1] > 0).map(([ten, n]) => ten + ' ' + so(n) + ' mẫu').join(', ');
     const datKhongDat = (ds) => {
       const dat = ds.filter((m) => m.dat).length, kdat = ds.filter((m) => m.khongDat).length, chua = ds.length - dat - kdat;
       return so(ds.length) + ' mẫu nước: ' + [dat + kdat ? 'đạt quy chuẩn ' + soTyLe(dat, ds.length) + ', không đạt ' + soTyLe(kdat, ds.length) : '', chua ? 'chưa đánh giá ' + so(chua) : ''].filter(Boolean).join(', ');
     };
     const nhanXet = [], kienNghi = [], xau = ngk.filter((m) => m.khongDat), xauNok = nok.filter((m) => m.khongDat);
+    // SPEC-024: chỉ xét các tháng của kỳ đã kết thúc trước ngày lập báo cáo
+    const hai = (n) => String(n).padStart(2, '0'), homNayKey = now.getFullYear() + '-' + hai(now.getMonth() + 1) + '-' + hai(now.getDate());
+    const soThangXong = Array.from({ length: 12 }, (_, i) => o.nam + '-' + hai(i + 1) + '-14').filter((k) => k < homNayKey).length;
+    if (tong && homNayKey <= ky.den) nhanXet.push('Kỳ báo cáo chưa kết thúc, số liệu tính đến ngày ' + ngayVN(homNayKey) + '.');
     if (ngk.length) nhanXet.push('Trong kỳ báo cáo đã giám sát, ngoại kiểm ' + (coSoGS.length ? so(coSoGS.length) + (coSoGS.every((u) => danhMuc.includes(u)) ? '/' + so(danhMuc.length) : '') + ' đơn vị cấp nước với ' : '') + datKhongDat(ngk) + '.');
     if (xau.length) {
       const theoDV = new Map();
@@ -215,21 +220,23 @@
       nhanXet.push((ts ? 'Thông số không đạt trong ngoại kiểm: ' + ts + '. ' : '') + 'Đơn vị cấp nước có mẫu không đạt: ' + [...theoDV].sort((a, b) => b[1] - a[1]).map(([u, n]) => (u ? u.csccn_name : 'chưa xác định đơn vị') + ' (' + so(n) + ' mẫu)').join(', ') + '.');
     }
     if (tong) {
-      const daNop = new Set(coSoCua(nok)), chuaNop = danhMuc.filter((u) => !daNop.has(u)).length;
+      const daNop = new Set(coSoCua(nok)), chuaNop = soThangXong ? danhMuc.filter((u) => !daNop.has(u)).length : 0;
+      const ngoaiDM = [...daNop].filter((u) => !danhMuc.includes(u)).length;
       const dvThang = Array.from({ length: 12 }, () => new Set());
       nok.forEach((m) => dvThang[thangTrongKy(m.key)].add(m.coSo));
-      const nguong = Math.max(...dvThang.map((s) => s.size)) * TY_LE_THANG_THIEU, khoang = [];
-      dvThang.forEach((s, i) => { if (s.size < nguong) { const c = khoang[khoang.length - 1]; if (c && c[1] === i - 1) c[1] = i; else khoang.push([i, i]); } });
+      const thangXong = dvThang.slice(0, soThangXong), nopThieu = danhMuc.filter((u) => daNop.has(u) && thangXong.some((s) => !s.has(u))).length;
+      const nguong = Math.max(...thangXong.map((s) => s.size)) * TY_LE_THANG_THIEU, khoang = [];
+      thangXong.forEach((s, i) => { if (s.size < nguong) { const c = khoang[khoang.length - 1]; if (c && c[1] === i - 1) c[1] = i; else khoang.push([i, i]); } });
       const nam0 = Number(ky.tu.slice(0, 4)), moc = (i, ngay) => String(ngay).padStart(2, '0') + '/' + String(((i + 11) % 12) + 1).padStart(2, '0') + '/' + (i ? nam0 + 1 : nam0);
       const thangThieu = khoang.map(([a, b]) => moc(a, 15) + ' đến ' + moc(b + 1, 14)).join('; ');
       const ts = lietKeVuot(xauNok);
-      if (nok.length) nhanXet.push('Có ' + so(danhMuc.length - chuaNop) + '/' + so(danhMuc.length) + ' đơn vị cấp nước có kết quả nội kiểm trên hệ thống với ' + datKhongDat(nok) + (ts ? '. Thông số không đạt: ' + ts : '') + '.');
-      if (chuaNop || thangThieu) {
-        nhanXet.push([chuaNop ? so(chuaNop) + ' đơn vị chưa có kết quả nội kiểm trên hệ thống' : '', thangThieu ? 'số liệu nội kiểm từ ' + thangThieu + ' chưa đầy đủ' : ''].filter(Boolean).join('; ').replace(/^s/, 'S') + '; chưa đủ cơ sở đánh giá tần suất nội kiểm cả năm.');
+      if (nok.length) nhanXet.push((daNop.size ? 'Có ' + so(daNop.size) + (ngoaiDM ? '' : '/' + so(danhMuc.length)) + ' đơn vị cấp nước' + (ngoaiDM ? ', trong đó ' + so(ngoaiDM) + ' đơn vị không còn trong danh mục hoạt động,' : '') + ' có kết quả' : 'Kết quả') + ' nội kiểm trên hệ thống với ' + datKhongDat(nok) + (ts ? '. Thông số không đạt: ' + ts : '') + '.');
+      if (chuaNop || nopThieu || thangThieu) {
+        nhanXet.push([chuaNop ? so(chuaNop) + ' đơn vị chưa có kết quả nội kiểm trên hệ thống' : '', nopThieu ? so(nopThieu) + ' đơn vị đã nộp nhưng thiếu kết quả ít nhất một tháng' : '', thangThieu ? 'số liệu nội kiểm từ ' + thangThieu + ' chưa đầy đủ' : ''].filter(Boolean).join('; ').replace(/^s/, 'S') + '; chưa đủ cơ sở đánh giá tần suất nội kiểm cả năm.');
       }
       if (thieu.length) nhanXet.push(so(nok.filter((m) => !du(m)).length) + ' mẫu nội kiểm chưa đủ thông số nhóm A, thiếu nhiều nhất là ' + thieu[0][0] + ' (' + so(thieu[0][1]) + ' mẫu).');
       if (xau.length || xauNok.length) kienNghi.push(kienNghiKhacPhuc(thongSoVuot(xau.concat(xauNok))));
-      if (chuaNop || thangThieu) kienNghi.push('Các đơn vị cấp nước chưa nộp hoặc nộp chưa đủ bổ sung kết quả nội kiểm của kỳ báo cáo.');
+      if (chuaNop || nopThieu || thangThieu) kienNghi.push('Các đơn vị cấp nước chưa nộp hoặc nộp chưa đủ bổ sung kết quả nội kiểm của kỳ báo cáo.');
       if (thieu.length) kienNghi.push('Các đơn vị cấp nước xét nghiệm đủ thông số nhóm A, chú ý ' + thieu[0][0] + '.');
       if (thieuHo.length) kienNghi.push('Các đơn vị cấp nước cung cấp số hộ, số dân được cấp nước; hiện ' + so(thieuHo.length) + '/' + so(danhMuc.length) + ' đơn vị chưa có số hộ trên hệ thống.');
     }

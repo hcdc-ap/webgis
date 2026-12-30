@@ -42,6 +42,8 @@ Trong mẫu, thay hai dòng chấm ở mục Đ bằng:
 Tăng `?v=` của `report-core.js`, `app.js`. Không có tệp mới.
 
 ## 5. Quy tắc nghiệp vụ
+> Các câu N2, N3, N4, K1, K2 đã được chỉnh theo SPEC-024 (mục 5); khi khác nhau thì theo SPEC-024.
+
 Mỗi câu chỉ xuất hiện khi điều kiện đúng.
 
 **Nhận xét**
