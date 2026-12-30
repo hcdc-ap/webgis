@@ -2,6 +2,14 @@
 
 Tài liệu dành cho **nghiên cứu viên có tài khoản admin**. Quy trình xây dựng và kiểm chứng bộ tiêu chí đánh giá nguy cơ chất lượng nước gồm 5 bước (Bước 1–4 tương ứng Module 1–4, Bước 5 là Module 5), phải làm **đúng thứ tự** vì kết quả bước trước là đầu vào của bước sau. **Bước 6 (Module 6)** là ứng dụng sau khi bộ tiêu chí đã chốt: đề xuất vị trí lấy mẫu cho năm kế hoạch; không phải bằng chứng kiểm chứng.
 
+**Dữ liệu của đề tài là bộ ngoại kiểm năm 2026: 462 mẫu, 462 điểm** (449 mẫu định kỳ, 13 mẫu đột xuất). Mọi kết quả đưa vào báo cáo nghiên cứu lấy từ khối **Bộ dữ liệu nghiên cứu 2026**. Webapp còn giữ bộ nền 2025 với vai trò khác:
+
+| Dữ liệu | Dùng để làm gì | Nơi xem |
+|---|---|---|
+| **2026** (462 mẫu) | Chấm R, R_NC, khóa, mở kết quả, kiểm chứng: **kết quả của đề tài** | **Chấm điểm nguy cơ** > khối "Bộ dữ liệu nghiên cứu 2026" (mục 3.0, Bước 4) |
+| Vị trí ngoại kiểm 2025 | Chỉ để tính BP01, BP02 của bộ 2026 (12 tháng trước kỳ xét) | Hệ thống tự tính |
+| Bộ nền 2025 (2.515 mẫu, 1.330 điểm) | Thử công cụ, bản đồ ưu tiên và đề xuất lấy mẫu (Bước 6). **Không đưa vào kết quả đề tài** | Mục 3.1–3.3, 4.2; cửa sổ **Kết quả nghiên cứu** Tab 1, Tab 3 |
+
 ```
 Bước 0  Chuẩn bị dữ liệu và tài khoản
    ↓
@@ -9,16 +17,16 @@ Bước 1  KAMET (Delphi)      → chọn tiêu chí         → bảng delphi_c
    ↓
 Bước 2  AHP                 → trọng số tiêu chí     → bảng criteria_weights
    ↓
-Bước 3  Chấm điểm nguy cơ   → điểm R từng điểm      → bảng monitoring_points
+Bước 3  Chấm điểm bộ 2026   → R, R_NC từng điểm     → khóa vào research_locks
    ↓
-Bước 4  Kiểm chứng thống kê → R có phân biệt đạt/không đạt không?
+Bước 4  Mở kết quả, kiểm chứng → R_NC có phân biệt đạt/không đạt không?
    ↓
 Bước 5  Xuất kết quả và báo cáo
    ↓
 Bước 6  Đề xuất kế hoạch lấy mẫu năm Y ≥ 2026 → bảng sampling_plans (ứng dụng, sau khi chốt bộ tiêu chí)
 ```
 
-Các nút của bước 1–3 nằm ở thanh bên trái (chỉ admin thấy): **KAMET - duyệt tiêu chí**, **Tổng hợp trọng số AHP**, **Chấm điểm nguy cơ**, **Kết quả nghiên cứu** và **Đề xuất kế hoạch lấy mẫu** (Module 6). Bảng điều phối **Quy trình tự động** nối các bước 1–4.
+Các nút của bước 1–3 nằm ở thanh bên trái (chỉ admin thấy): **KAMET - duyệt tiêu chí**, **Tổng hợp trọng số AHP**, **Chấm điểm nguy cơ**, **Kết quả nghiên cứu** và **Đề xuất kế hoạch lấy mẫu** (Module 6). Bảng **Quy trình tự động** dùng cho Delphi, KAMET và AHP; hai bước chấm điểm và kiểm chứng trong bảng đó chạy trên bộ nền 2025, không phải bộ 2026.
 
 ## Thao tác theo thứ tự (Apps Script và web)
 
@@ -65,7 +73,7 @@ Chưa xong bước 5 mà bấm **Chấm thử** thì web báo "bộ trọng số
 ## Nguyên tắc để kết quả đáng tin
 
 1. **Không dùng dữ liệu test.** Các file `sql/*_seed_test.sql` chỉ để kiểm thử phần mềm. Chạy chúng trên cơ sở dữ liệu thật sẽ trộn dữ liệu giả vào nghiên cứu.
-2. **Chốt dữ liệu trước khi chạy** (mẫu 2025 đã duyệt, chuyên gia đã nộp đủ). Nếu dữ liệu đổi sau đó, phải chạy lại từ bước bị ảnh hưởng.
+2. **Chốt dữ liệu trước khi chạy** (462 điểm trên trang `Data_2026` đã điền và rà xong, chuyên gia đã nộp đủ). Nếu dữ liệu đổi sau đó, phải chạy lại từ bước bị ảnh hưởng.
 3. **Ghi lại mỗi lần chạy.** Bước 3 và bước 4 tự lưu một dòng bất biến vào `analysis_runs` (kèm checksum dữ liệu, N, trọng số đã dùng). Ghi mã lần chạy vào sổ nghiên cứu.
 4. **Giữ nguyên tham số kiểm định**: α = 0,05; bootstrap = 2.000 lần; hạt giống ngẫu nhiên = 42. Giữ cố định thì chạy lại sẽ ra cùng kết quả.
 
@@ -76,8 +84,10 @@ Chưa xong bước 5 mà bấm **Chấm thử** thì web báo "bộ trọng số
 ### 0.1. Tài khoản
 - Đăng nhập bằng tài khoản có `role = admin`. Nếu không thấy các nút nghiên cứu, tài khoản chưa phải admin.
 
-### 0.2. Dữ liệu mẫu nước (đầu vào bước 3)
-Bước 3 chỉ lấy từ `water_reports` các mẫu thỏa **cả ba điều kiện**:
+### 0.2. Dữ liệu mẫu nước
+**Bộ 2026 (dùng cho đề tài):** 462 mẫu đã nạp sẵn, mã NK26-001 đến NK26-462, không phải nhập lại. Các mẫu 2026 khác trong hệ thống không thuộc bộ này. Không xem kết quả đạt/không đạt của bộ 2026 trước khi khóa (Bước 3). Dòng báo "462 điểm" khi đồng bộ hoặc tính tiêu chí là đủ.
+
+**Bộ nền 2025 (chỉ cho mục 3.1–3.3 và Bước 6):** hệ thống chỉ lấy từ `water_reports` các mẫu thỏa **cả ba điều kiện**:
 - ngày lấy mẫu từ **01/01/2025 đến 31/12/2025**;
 - trạng thái `status = 'approved'` (đã duyệt);
 - có tọa độ `lat`, `lng`.
@@ -90,13 +100,15 @@ Kiểm tra trước: tổng số mẫu 2025 đã duyệt khớp với số liệ
 - `delphi_criteria`: danh mục tiêu chí (KN01–KN11, HQ01–HQ03, DBP01–DBP02).
 - Giao diện nhập `delphi_responses` nằm trong bảng "QUY TRÌNH TỰ ĐỘNG" (xem Bước 1). Vòng 1 thu bằng Google Form (mã chuyên gia + điểm Likert); sau khi thu xong, nạp **chỉ mã chuyên gia và điểm** vào `delphi_responses` (`vong = 1`) bằng Supabase (Table Editor > Import CSV hoặc SQL Editor). Không đưa họ tên, đơn vị vào cơ sở dữ liệu để giữ ẩn danh. Bảng này hiện đang trống.
 
-### 0.4. Thuộc tính điểm giám sát (đầu vào bước 3, chấm điểm)
+### 0.4. Thuộc tính điểm giám sát
+**Bộ 2026:** đơn vị cấp nước điền trên trang `Data_2026`, hệ thống tính phần còn lại từ bản đồ; cách làm ở mục 3.0. Phần dưới đây **chỉ nói về bộ nền 2025**.
+
 - Bảng `point_attributes` có **1.330 dòng** (mỗi điểm một dòng, khóa `point_code`), ứng với mã tiêu chí KN01…KN11, HQ01…HQ03, DBP01…DBP02.
 - **Hai nguồn dữ liệu:**
   - *Do đơn vị cấp nước cung cấp* (vị trí mạng, áp lực, bể chứa, nguồn nước, tuổi ống…): đang được các đơn vị rà soát và xác nhận trên Google Sheet. Sau khi họ xác nhận, tạo lại file nạp tương tự `sql/sync_point_attributes_20261211.sql` (khóa `point_code`). **Lưu ý: script này XÓA toàn bộ `point_attributes` rồi nạp lại**, nên sau đó phải chạy lại theo thứ tự `point_attributes_toa_do_tin_cay_20261211.sql` rồi `point_attributes_hq_dbp_20261211.sql`, nếu không các cột HQ/DBP/KN08, `ma_xa` và `do_tin_cay_toa_do` sẽ trống. Nếu tọa độ trong `water_reports` đổi thì phải tạo lại cả file cờ tin cậy.
   - *Hệ thống tự tính bằng PostGIS* (`sql/point_attributes_hq_dbp_20261211.sql`): **HQ01** mật độ dân cư (dân số/diện tích phường/xã có tâm gần điểm nhất); **HQ02** có trường học/bệnh viện/phòng khám/bác sĩ trong **300 m**; **KN08** có bãi rác/trạm trung chuyển/lò mổ trong 300 m; **DBP01 (vùng mù)** điểm chưa từng có mẫu giám sát trước 2025 tại đúng vị trí; **DBP02** khoảng cách tới điểm giám sát gần nhất (m).
 - **Độ tin cậy tọa độ** (cột `do_tin_cay_toa_do`: `goc`, `cao`, `trung_binh`, `thap`, `khong_tim_thay`; SQL `sql/point_attributes_toa_do_tin_cay_20261211.sql`). Tiêu chí gần/khoảng cách/vùng mù chỉ tính cho điểm có tọa độ `goc`, `cao`, `trung_binh`; điểm còn lại để trống. Cột `ma_xa` là mã phường/xã dùng làm cụm khi kiểm chứng (để trống nếu không xác định được vị trí).
-- Phạm vi: các SQL trên tính DBP01/DBP02 cho **năm nền 2025** (bộ dùng để kiểm chứng ở Bước 3–4). Với năm kế hoạch ≥ 2026, Module 6 **tính lại động** theo năm (Bước 6) và không ghi vào `point_attributes`.
+- Phạm vi: các SQL trên tính DBP01/DBP02 cho **năm nền 2025** (mục 3.1–3.3, 4.2), không dùng cho bộ nghiên cứu 2026. Với năm kế hoạch ≥ 2026, Module 6 **tính lại động** theo năm (Bước 6) và không ghi vào `point_attributes`.
 - Giá trị chưa biết để **trống (NULL)**, không điền 0 hay "Không". Ví dụ `xam_nhap_man` chưa có dữ liệu nên KN08 chỉ khẳng định "có" khi `gan_o_nhiem` đúng.
 - Điểm thiếu một số tiêu chí vẫn được chấm: hệ thống chia lại trọng số cho các tiêu chí còn dữ liệu, **nhưng điểm có tổng trọng số có dữ liệu dưới 50% thì không có điểm R** (xem Bước 3).
 - **Độ phủ hiện tại** (đo ngày 12/12/2026 bằng `scoring-core.js` trên dữ liệu thật, với bộ trọng số đang có trong `criteria_weights`: DBP01, HQ01, HQ02, KN01, KN02, KN06, KN07, KN08): độ phủ trung vị 0,95; **1.323/1.330 điểm đạt ngưỡng 50%** và có R; 7 điểm bị loại, đều là điểm `khong_tim_thay` (chưa xác định được tọa độ). 70 điểm tọa độ mức `thap` có độ phủ 0,5–0,7 vì chưa tính được HQ02/DBP01/DBP02. KN08 chỉ có dữ liệu ở 5 điểm (những điểm gần nguồn ô nhiễm), vì `xam_nhap_man` chưa có dữ liệu nên "không gần" chưa được khẳng định.
@@ -245,9 +257,9 @@ Tab 2 của **KẾT QUẢ NGHIÊN CỨU** dùng cùng phép tổng hợp này n�
 
 ## Bước 3. Chấm điểm nguy cơ
 
-Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa sổ.
+Bấm **CHẤM ĐIỂM NGUY CƠ**. **Đề tài chỉ cần làm mục 3.0.** Mục 3.1 đến 3.3 chạy trên bộ nền 2025, phục vụ bản đồ ưu tiên và Bước 6.
 
-### 3.0. Bộ dữ liệu 2026 (theo đề cương, dùng để kiểm chứng)
+### 3.0. Bộ dữ liệu nghiên cứu 2026 (kết quả của đề tài)
 
 462 mẫu ngoại kiểm ứng với 462 điểm, mã NK26-001 đến NK26-462. Bể chứa và căn hộ trong cùng chung cư trùng tọa độ vẫn là hai điểm riêng.
 
@@ -274,24 +286,24 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 
 **Chưa có:** bản đồ xâm nhập mặn cho XR08; XR09 (tính khi tiêu chí được giữ lại sau Delphi); vùng mù lưới 500 m.
 
-### 3.1. BƯỚC 1: GỘP MẪU → ĐIỂM
+### 3.1. Bộ nền 2025, BƯỚC 1: GỘP MẪU → ĐIỂM
 1. Bấm **BƯỚC 1: GỘP MẪU → ĐIỂM**.
 2. Hệ thống tải các mẫu 2025 đã duyệt có tọa độ (điều kiện ở mục 0.2), gộp thành **điểm giám sát duy nhất** theo tọa độ làm tròn 5 chữ số thập phân.
 3. Một điểm được tính **không đạt (`khong_dat = 1`) nếu có ít nhất một mẫu không đạt** (`hl_vs = 'K'`) tại điểm đó.
 4. Kết quả lưu vào `monitoring_points` (hiện 1.330 điểm từ 2.515 mẫu). Số điểm sau gộp phải hợp lý so với số mẫu đã tải; ghi lại cả hai số.
 
-### 3.2. BƯỚC 2: CHẤM ĐIỂM NGUY CƠ
+### 3.2. Bộ nền 2025, BƯỚC 2: CHẤM ĐIỂM NGUY CƠ
 1. Bấm **BƯỚC 2: CHẤM ĐIỂM NGUY CƠ**. Cần có `criteria_weights` (bước 2) và `point_attributes` (mục 0.4); thiếu trọng số thì hệ thống cảnh báo "hoàn tất Module 2 trước".
 2. Với mỗi điểm, hệ thống chuẩn hóa từng tiêu chí về thang 0–1 (min–max thuần theo đề cương cho biến liên tục, 0/1 cho biến nhị phân, quy đổi cho biến thứ hạng), rồi tính **R = Σ (trọng số × giá trị chuẩn hóa)**. Tiêu chí thiếu dữ liệu bị bỏ và trọng số được chia lại; **nếu tổng trọng số có dữ liệu của điểm < 50% thì điểm đó không có R** (không xếp hạng, không đưa vào kiểm chứng). Ngưỡng này (`MIN_CRITERIA_COVERAGE = 0,5`) và độ phủ trung bình được lưu trong bằng chứng của lần chạy.
 3. Hệ thống xếp hạng R giảm dần và chia **4 nhóm ưu tiên theo tứ phân vị**: *Ưu tiên cao* (R ≥ Q3), *Trung bình-cao*, *Trung bình*, *Thấp* (R < Q1). Điểm bằng R được xếp theo `point_code` để lần chấm nào cũng cho cùng thứ hạng.
 4. Kết quả lưu vào `monitoring_points` (`diem_r`, `xep_hang`, `nhom_uu_tien`) và một dòng bằng chứng vào `analysis_runs` (kèm checksum SHA-256 của điểm, trọng số, tham số chuẩn hóa và ngưỡng độ phủ). Điểm bị loại do độ phủ có `diem_r`, `xep_hang`, `nhom_uu_tien` = NULL. Nếu báo chưa ghi được bằng chứng thì lần chấm **chưa hoàn tất**: chấm lại.
 5. Bấm **MỞ BẢN ĐỒ ƯU TIÊN** để xem bản đồ các điểm theo nhóm ưu tiên.
 
-**Điều kiện chuyển bước:** phải có ít nhất **10 điểm có `diem_r`**.
+**Điều kiện để chạy mục 4.2:** phải có ít nhất **10 điểm có `diem_r`**.
 
 ---
 
-### 3.3. Dò vùng mù giám sát bằng nội suy IDW và Kriging (phụ trợ)
+### 3.3. Dò vùng mù giám sát bằng nội suy IDW và Kriging (phụ trợ, trên bộ nền 2025)
 
 Webapp có **hai chức năng nội suy độc lập**, đều **không tham gia điểm R**:
 
@@ -324,7 +336,18 @@ Mã: `idw-core.js`, `kriging-core.js` (tính toán, test `node test/idw_core_tes
 
 ## Bước 4. Kiểm chứng thống kê
 
-**Câu hỏi nghiên cứu:** điểm nguy cơ R có thật sự phân biệt được điểm đạt và điểm không đạt QCVN hay không?
+**Câu hỏi nghiên cứu:** điểm nguy cơ có thật sự phân biệt được điểm đạt và điểm không đạt QCVN hay không?
+
+### 4.1. Bộ nghiên cứu 2026 (kết quả của đề tài)
+
+1. Mở **Chấm điểm nguy cơ** > khối **Bộ dữ liệu nghiên cứu 2026**. Bộ dữ liệu phải đang khóa (mục 3.0, bước 5).
+2. Bấm **Mở kết quả và kiểm chứng**, gõ câu xác nhận. Không quay lại được.
+3. Đọc AUC của R_NC trên mẫu định kỳ trước (phân tích chính), rồi tới các phân tích phụ và độ nhạy. Cách đọc và cách kết luận theo số điểm không đạt ở mục 3.0.
+4. Tải hình, tệp `.txt` và tệp CSV cho người thứ hai tính lại. Hệ thống tự ghi một dòng vào `analysis_runs`.
+
+### 4.2. Bộ nền 2025 (thử công cụ, không phải kết quả đề tài)
+
+Module 6 lấy ngưỡng đáp ứng từ lần chạy này. Bộ nền chia 4 nhóm theo tứ phân vị và dùng R; bộ 2026 chia 3 nhóm và dùng R_NC, nên **không so trực tiếp** hai kết quả.
 
 1. Mở modal **KẾT QUẢ NGHIÊN CỨU**, chọn **Tab 3: Kiểm chứng & bản đồ ưu tiên**.
 2. Bấm **CHẠY KIỂM CHỨNG THỐNG KÊ**.
@@ -359,20 +382,29 @@ Bộ kiểm định thống kê đã được đối chiếu với kết quả c
 
 ## Bước 5. Xuất kết quả và báo cáo
 
-Trong modal **KẾT QUẢ NGHIÊN CỨU**:
+**Kết quả của đề tài (2026):**
+
+| Mục tiêu | Lấy ở đâu |
+|---|---|
+| Mô tả thực trạng 462 mẫu | **Webapp chưa có màn hình này.** Nhóm phụ trách mô tả tính riêng, trình bày tách 449 mẫu định kỳ và 13 mẫu đột xuất; người chấm điểm không xem trước khi khóa. Không dùng số của Tab 1 |
+| Bộ tiêu chí và trọng số | **Kết quả nghiên cứu** > Tab 2 (dùng chung, không theo năm) |
+| Điểm R, R_NC và kiểm chứng | **Chấm điểm nguy cơ** > khối 2026: hình, `.txt`, CSV đối chiếu (mục 4.1) |
+
+**Cửa sổ KẾT QUẢ NGHIÊN CỨU** có Tab 1 và Tab 3 thuộc bộ nền 2025:
 
 | Tab | Nội dung | Xuất |
 |---|---|---|
-| Tab 1: Thực trạng 2025 | Thống kê **mô tả** trên mẫu (đơn vị = mẫu): đếm, tỷ lệ theo nhóm thông số, khu vực, loại mẫu. Không suy luận thống kê. | CSV theo nhóm thông số / khu vực / loại mẫu |
+| Tab 1: Thực trạng 2025 (bộ nền) | Thống kê **mô tả** trên mẫu (đơn vị = mẫu): đếm, tỷ lệ theo nhóm thông số, khu vực, loại mẫu. Không suy luận thống kê. | CSV theo nhóm thông số / khu vực / loại mẫu |
 | Tab 2: Bộ tiêu chí & trọng số | Kết quả KAMET và trọng số AHP (đơn vị = tiêu chí), đọc trực tiếp từ DB | CSV bảng KAMET / bảng trọng số AHP |
-| Tab 3: Kiểm chứng & bản đồ ưu tiên | Kết quả bước 4 (đơn vị = điểm) | Export CSV, Export PDF |
+| Tab 3: Kiểm chứng & bản đồ ưu tiên | Kết quả mục 4.2, bộ nền 2025 (đơn vị = điểm) | Export CSV, Export PDF |
 
-- **XUẤT BÁO CÁO TỔNG (PDF)**: gom toàn bộ kết quả thành một báo cáo nhiều trang. Mất khoảng 20–30 giây; chờ xong rồi mới đóng cửa sổ. Chữ trong PDF là ảnh nên không chọn hay tìm được; cần số liệu thì dùng CSV.
+- **XUẤT BÁO CÁO TỔNG (PDF)**: gom toàn bộ kết quả thành một báo cáo nhiều trang. Báo cáo này chứa số liệu nền 2025, không phải báo cáo kết quả đề tài. Mất khoảng 20–30 giây; chờ xong rồi mới đóng cửa sổ. Thời điểm ghi ở chân trang là lần kiểm chứng đang hiện ở Tab 3. Một tab chưa tải được thì hệ thống báo lỗi và không xuất: đóng rồi mở lại cửa sổ. Chữ trong PDF là ảnh nên không chọn hay tìm được; cần số liệu thì dùng CSV.
 
 ### Lưu ý về đơn vị phân tích (tránh nhầm khi viết báo cáo)
-- Tab 1: đơn vị là **mẫu** (n = 2.515 theo dữ liệu hiện tại).
+- Bộ nghiên cứu 2026: 462 mẫu ứng với 462 điểm; phân tích chính dùng điểm có mẫu định kỳ.
+- Tab 1: đơn vị là **mẫu** (n = 2.515, bộ nền 2025).
 - Tab 2: đơn vị là **tiêu chí**.
-- Tab 3 và bước 3–4: đơn vị là **điểm giám sát** (N = 1.330 trước khi loại điểm thiếu độ phủ). Một điểm "không đạt" nếu có ≥ 1 mẫu không đạt, nên tỷ lệ ở Tab 3 khác Tab 1.
+- Tab 3 và mục 3.1–3.3, 4.2: đơn vị là **điểm giám sát** (N = 1.330, bộ nền 2025, trước khi loại điểm thiếu độ phủ). Một điểm "không đạt" nếu có ≥ 1 mẫu không đạt, nên tỷ lệ ở Tab 3 khác Tab 1.
 
 ---
 
@@ -411,15 +443,16 @@ Trong modal **KẾT QUẢ NGHIÊN CỨU**:
 
 ## Danh mục kiểm tra trước khi công bố kết quả
 
-- [ ] Dữ liệu mẫu 2025 đã chốt, không còn mẫu chờ duyệt.
-- [ ] Tab 1: tổng mẫu khớp sổ sách.
+- [ ] Mọi số liệu trong báo cáo lấy từ bộ 2026 (462 mẫu, 462 điểm), không lẫn số của Tab 1, Tab 3 (bộ nền 2025).
+- [ ] Trang `Data_2026` đã được đơn vị cấp nước điền và rà; `Loi_dong_bo` không còn ô lỗi.
 - [ ] Bước 1: đã chốt vào `delphi_criteria`, không còn tiêu chí `vong_sau` ngoài kế hoạch.
 - [ ] Bước 2: CR tổng hợp ≤ 0,10 ở mọi ma trận, số chuyên gia đủ, đã lưu trọng số (tổng = 1).
-- [ ] Bước 3: `point_attributes` đã được đơn vị cấp nước rà soát và nạp; đã chạy các SQL tính HQ/DBP/KN08 và cờ tọa độ; số điểm sau gộp và số điểm bị loại do độ phủ được ghi lại; chạy lại sau mỗi lần đổi trọng số.
-- [ ] Đã đọc kết quả phân tích độ nhạy (mục Bước 4) và nêu hạn chế: dữ liệu một năm, các điểm không độc lập về không gian, tọa độ một phần ở mức phường/xã.
-- [ ] Bước 4: chạy trên đúng bộ trọng số vừa chốt; đã ghi mã lần chạy (analysis_runs), N và checksum; tham số α = 0,05, bootstrap = 2.000, seed = 42.
-- [ ] Đọc cả cảnh báo (VIF, separation) trước khi diễn giải OR.
-- [ ] Đã xuất CSV/PDF và lưu cùng với mã lần chạy.
+- [ ] Bước 3: đã rà lớp ranh XR08, xếp mức định vị cho đủ 462 điểm, đối chiếu R và R_NC bằng Excel (lệch không quá 0,001) rồi mới khóa; đã ghi mã băm bản khóa và số điểm không có R_NC.
+- [ ] Đã đọc kết quả phân tích độ nhạy (mục Bước 4) và nêu hạn chế: dữ liệu một năm và tập trung ở tháng 10/2026, các điểm không độc lập về không gian, tọa độ một phần ở mức phường/xã.
+- [ ] Bước 4 (mục 4.1): kết quả thuộc đúng bản khóa; nếu có nhãn "phân tích bổ sung" thì báo cáo cũng ghi như vậy; đã ghi mã lần chạy (analysis_runs) và N; tham số α = 0,05, bootstrap = 2.000, seed = 42.
+- [ ] Người thứ hai đã tính lại và ký biên bản đối chiếu.
+- [ ] Nếu có hồi quy: đọc cảnh báo (VIF, separation) trước khi diễn giải OR.
+- [ ] Đã tải hình, `.txt`, CSV của bộ 2026 và lưu cùng với mã lần chạy.
 - [ ] Bước 6 (nếu lập kế hoạch): đã đối chiếu bảng bậc công suất với nguyên văn TT 52/2024/TT-BYT, ghi rõ năm kế hoạch, ngưỡng đáp ứng đã dùng (Youden hay Q2) và mã kế hoạch trong `sampling_plans`.
 
 ## Xử lý sự cố
