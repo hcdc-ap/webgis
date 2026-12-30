@@ -1,13 +1,13 @@
 # 01 — Mô hình dữ liệu và ma trận phân quyền RLS
 
-Trạng thái: **đặc tả hiện trạng**, lấy từ DB thật (`pg_policies`, `information_schema`, `pg_proc`) ngày 2026-12-13. Khi migration đổi lược đồ hoặc chính sách, cập nhật tài liệu này trong cùng spec.
+Trạng thái: **đặc tả hiện trạng**, lấy từ DB thật (`pg_policies`, `information_schema`, `pg_proc`) ngày 2026-12-13, cập nhật theo SPEC-029 ngày 2026-12-31. Khi migration đổi lược đồ hoặc chính sách, cập nhật tài liệu này trong cùng spec.
 
 ## 1. Vai trò và nhận diện
 
 - `profiles(id uuid = auth.users.id, username, full_name, role user_role, unit_id uuid, updated_at)`.
 - `user_role` = `admin | user | tyt | csccn`. Người dùng mới (trigger `handle_new_user`) mặc định **`tyt`**.
 - Quy ước nhóm quyền dùng trong tài liệu: **anon** (chưa đăng nhập, khóa publishable), **thường** (đã đăng nhập, `role <> 'admin'`: `user`/`tyt`/`csccn`), **admin** (`role = 'admin'`).
-- Điều kiện admin trong chính sách: `(select role from profiles where id = auth.uid())::text = 'admin'`.
+- Điều kiện admin trong chính sách: `(select role from public.profiles where id = (select auth.uid()))::text = 'admin'`.
 
 ## 2. Các bảng theo nhóm
 
@@ -67,27 +67,32 @@ Không có khóa ngoại cứng giữa `water_reports` và `point_attributes`: l
 
 ## 3. Ma trận quyền RLS (đo từ `pg_policies`)
 
-Ký hiệu: **R** đọc, **W** ghi (insert/update/delete tùy chính sách), **—** không có quyền. "own" = chỉ dữ liệu đơn vị của mình (`unit_id = profiles.unit_id`).
+Ký hiệu: **R** đọc, **W** ghi (insert/update/delete tùy chính sách), **—** không có quyền. "own" = chỉ dữ liệu đơn vị của mình (`unit_id = profiles.unit_id`; riêng đọc `water_reports` so theo mã, SPEC-031).
 
 | Bảng | anon | thường | admin |
 |---|---|---|---|
-| `water_reports` | R (toàn bộ, **chủ đích công khai**, xem INV-05) | R own, W insert own | R/W tất cả |
-| `units`, `risk_locations`, `hcm_ward_stats`, `epidemic_diarrhea` | R | R | R (ghi qua khóa quản trị, không có chính sách ghi công khai) |
+| `water_reports` | R (toàn bộ, **chủ đích công khai**, xem INV-05) | R theo mã đơn vị (`maphuong_temp` = `units.maphuong`); `tyt` thêm mẫu nội kiểm của cơ sở cùng `ward_commune` (SPEC-031). W insert own (đúng `unit_id` và đúng mã) với `status = 'pending'`, không tự ghi `nguoi_duyet`, `ghi_chu_admin` (SPEC-030) | R/W tất cả |
+| `units`, `risk_locations`, `hcm_ward_stats` | R | R | R (ghi qua khóa quản trị, không có chính sách ghi công khai) |
+| `epidemic_diarrhea` (dữ liệu người bệnh) | — (SPEC-029) | — | R |
+| `mv_risk_hexagons` (view trên `private.mv_risk_hexagons`) | — | R | R |
+| `mv_report_results` | — | — | — (chỉ service role) |
 | `settings`, `threshold_configs`, `hcdc_knowledge`, `ai_daily_insights` | R | R | R |
 | `criteria_weights` | R (công khai) | R | R/W |
 | `delphi_criteria` | R (công khai) | R | R + UPDATE |
 | `delphi_experts` | — (SPEC-018) | — | R + UPDATE |
 | `delphi_responses` | — | — | R / INSERT / UPDATE |
-| `delphi_expert_tokens`, `delphi_kenh_khoa`, `notifications` | — (RLS bật, không có chính sách) | — | — (chỉ RPC DEFINER / service role) |
+| `delphi_expert_tokens`, `delphi_kenh_khoa`, `notifications`, `research_kenh_khoa`, `research_doi_chieu_ban_do` | — (chính sách từ chối `Khong truy cap truc tiep`) | — | — (chỉ RPC DEFINER / service role) |
 | `ahp_submissions` | — | — | R (ghi chỉ qua RPC `ahp_submit`) |
 | `analysis_runs` | — | — | R / INSERT |
 | `monitoring_points`, `point_attributes` | — | — | R/W |
 | `water_units`, `ward_water_unit`, `sampling_quota_config`, `water_source_stations`, `plan_points`, `point_attribute_versions`, `sampling_plans` | — | — | R/W |
 | `profiles` | — | R chính mình | R chính mình (chính sách chỉ cho xem hồ sơ của chính người dùng) |
 
-Lưu ý đã quan sát (chưa kết luận lỗi, cần spec mới nếu muốn đổi): `ai_daily_insights` còn quyền ghi cho pipeline ngoài (README); `criteria_weights`, `delphi_criteria` đọc công khai theo thiết kế hiện tại. `delphi_experts` đóng đọc công khai từ SPEC-018 (hiệu lực trên DB khi áp `sql/delphi_ahp_de_cuong_20261225.sql`).
+Lưu ý đã quan sát (chưa kết luận lỗi, cần spec mới nếu muốn đổi): `ai_daily_insights` chỉ `service_role` ghi; `criteria_weights`, `delphi_criteria` đọc công khai theo thiết kế hiện tại. `delphi_experts` đóng đọc công khai từ SPEC-018 (hiệu lực trên DB khi áp `sql/delphi_ahp_de_cuong_20261225.sql`).
 
 ## 4. Hàm RPC chính và quyền thực thi
+
+Từ SPEC-030, 22 hàm ghi "DEFINER" của `ahp_*`, `delphi_*`, `research_*` có thân nằm ở lược đồ `private`; `public` chỉ giữ hàm trung gian `INVOKER` cùng tên, tham số và quyền. Migration tạo lại một hàm này ở `public` thì chạy lại `sql/boc_ham_definer_20261231.sql`.
 
 | Hàm | Loại | anon | authenticated | Mục đích / kiểm soát |
 |---|---|---|---|---|
@@ -99,15 +104,16 @@ Lưu ý đã quan sát (chưa kết luận lỗi, cần spec mới nếu muốn 
 | `delphi_form_submit(p_khoa, p_rows, p_thu)` | DEFINER | có (cần khóa kênh) | có (cần khóa kênh) | Một phiếu vòng 1 đủ tiêu chí của một chuyên gia đang bật; từ chối khi vòng 1 đã đóng; `p_thu` thì ghi rồi hoàn tác |
 | `delphi_kenh_trang_thai(p_khoa)` | DEFINER | có (cần khóa kênh) | có (cần khóa kênh) | Giai đoạn, danh mục tiêu chí, chuyên gia đang bật (mã, mã bí mật, đã nộp); không trả họ tên hay điểm |
 | `delphi_admin_links()` | DEFINER | — | có | Admin lấy link/token; **tự kiểm `role = 'admin'`**, nếu không thì lỗi "Chỉ admin" |
-| `get_reports_hcdc(start_date, end_date)` | DEFINER | có | có | Trả `view_report_results` theo khoảng ngày cho bản đồ công khai |
+| `get_reports_hcdc(start_date, end_date)` | INVOKER (SPEC-029) | có | có | Trả `view_report_results` theo khoảng ngày; RLS áp dụng nên người dùng thường chỉ thấy đơn vị mình |
 | `plan_assign_wards(in_lat[], in_lng[])` | INVOKER | — | có | Module 6: gán phường; **tự kiểm admin**; ≤ 1000 điểm; trả `ma_xa` 8 chữ số + phương pháp |
 | `plan_enrich_points(in_lat[], in_lng[], in_year)` | INVOKER | — | có | Module 6: làm giàu HQ01, HQ02, KN08, DBP01, DBP02; **tự kiểm admin**; ≤ 1000 điểm; năm 2026–2100; UTM 48N |
 | `get_optimized_sampling_points_v5(in_wards, in_quota, in_epi_weight)`, `get_optimized_sampling_points()` | INVOKER | có | có | **Legacy** "Tối ưu vị trí" (điểm ngẫu nhiên, không dùng R) |
-| `get_deep_epidemic_correlation`, `create_hcm_hex_grid`, `refresh_risk_views`, `sync_epi_geom`, `find_candidate_labs`, `match_knowledge` | INVOKER | có | có | Phân tích dịch tễ, lưới, làm mới view, chatbot (tìm vector) |
+| `refresh_risk_views()` | INVOKER | — | — | Làm mới `private.mv_risk_hexagons`; chỉ `service_role` (SPEC-029) |
+| `get_deep_epidemic_correlation`, `create_hcm_hex_grid`, `sync_epi_geom`, `find_candidate_labs`, `match_knowledge` | INVOKER | có | có | Phân tích dịch tễ, lưới, làm mới view, chatbot (tìm vector) |
 | `handle_new_user()` | DEFINER, trigger | — | — | Tạo `profiles` mặc định `tyt` khi có người dùng mới |
 | `rls_auto_enable()` | DEFINER, event trigger | — | — | Tự bật RLS cho bảng `public` mới (an toàn mặc định) |
 
-Ghi chú: danh sách chỉ nêu hàm nghiệp vụ; các hàm PostGIS, `pgvector`, `unaccent` cũng nằm trong `public` và không được liệt kê. Các hàm `INVOKER` gọi được bởi `anon`/`authenticated` vẫn **bị RLS** chi phối ở tầng bảng. Cột "anon/authenticated" là quyền `EXECUTE` đo bằng `has_function_privilege`.
+Ghi chú: danh sách chỉ nêu hàm nghiệp vụ; các hàm PostGIS cũng nằm trong `public` và không được liệt kê; `vector`, `unaccent` nằm trong `extensions` (SPEC-029). Các hàm `INVOKER` gọi được bởi `anon`/`authenticated` vẫn **bị RLS** chi phối ở tầng bảng. Cột "anon/authenticated" là quyền `EXECUTE` đo bằng `has_function_privilege`.
 
 ## 5. Quy tắc khi thay đổi lược đồ/RLS
 
@@ -118,7 +124,7 @@ Ghi chú: danh sách chỉ nêu hàm nghiệp vụ; các hàm PostGIS, `pgvector
 ## 6. Quan sát an toàn (không phải bất biến)
 
 - `anon` có `SELECT` trên mọi cột `water_reports` (gồm `diachi`, tọa độ): **chủ đích công khai** theo TT 52/2024/TT-BYT (xác nhận của chủ đề tài), không đề xuất thay đổi.
-- Hàm `DEFINER` mà `anon` gọi được (`ahp_*`, `delphi_r2_*`, `get_reports_hcdc`) bỏ qua RLS; đúng vai trò của chúng chỉ khi **kiểm mã bí mật/giới hạn đầu ra bên trong hàm**. Thêm hàm `DEFINER` mới cho `anon` cần spec riêng và test truy cập trái phép.
+- Hàm `DEFINER` mà `anon` gọi được (`ahp_*`, `delphi_*`, `research_points_sync`, `research_toado_nhan`) bỏ qua RLS; đúng vai trò của chúng chỉ khi **kiểm mã bí mật/giới hạn đầu ra bên trong hàm**. Thêm hàm `DEFINER` mới cho `anon` cần spec riêng và test truy cập trái phép.
 - Role `authenticated` bị giới hạn thời gian truy vấn khoảng 8 giây (role quản trị CLI thì không): đo thời gian hàm lô lớn bằng đúng role `authenticated`.
 
 ## 7. Truy vấn đo lại (chỉ đọc)

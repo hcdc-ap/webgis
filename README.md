@@ -131,7 +131,8 @@ supabase functions deploy gemini-proxy --project-ref <ref> --use-api
 
 - Mọi bảng bật RLS. Dữ liệu nghiên cứu (`monitoring_points`, `point_attributes`, `analysis_runs`, `delphi_responses`...) chỉ admin đọc/ghi.
 - Quyền ghi công khai đã được gỡ khỏi `units`, `settings`, `threshold_configs`, `hcdc_knowledge`, `epidemic_diarrhea` (xem `sql/security_hardening_20261112.sql`).
-- `ai_daily_insights` vẫn cho ghi (INSERT/UPDATE) vì pipeline AI hằng ngày ghi bằng khóa ngoài. **Việc cần làm:** chuyển pipeline sang `service_role` rồi khóa nốt hai quyền này.
+- `ai_daily_insights` chỉ `service_role` ghi được; pipeline AI hằng ngày dùng khóa này.
+- `epidemic_diarrhea` (dữ liệu người bệnh) chỉ admin và `service_role` đọc được (`sql/advisor_20261231.sql`, SPEC-029).
 - `ahp_submissions`: trigger `trg_validate_ahp` (`sql/ahp_server_validation_20261211.sql`) kiểm phía server: ma trận vuông, đường chéo = 1, nghịch đảo, giá trị trong [1/9, 9], tự tính lại trọng số/CR và **từ chối CR > 0,10**; không tin kết quả do trình duyệt gửi.
 - `water_reports`: bỏ chính sách cho mọi tài khoản đăng nhập chèn dữ liệu của đơn vị bất kỳ; người dùng thường chỉ ghi dữ liệu đơn vị mình.
 - Chưa xử lý: Edge Function `hcdc-chatbot` dùng `service_role` mà chưa kiểm JWT người gọi; quyền admin ở giao diện kiểm phía trình duyệt (RLS mới là lớp chặn thật); Pyodide tải từ CDN chưa có SRI.

@@ -1,6 +1,6 @@
 # 00 — Các nguyên tắc bất biến của hệ thống
 
-Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2026-12-13 (sau commit `a26a3d3`).
+Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2026-12-31 (SPEC-029).
 
 Đây là các ràng buộc mà **mọi thay đổi phải giữ nguyên**. Muốn đổi một bất biến: lập spec riêng (`specs/TEMPLATE.md`), nêu lý do, được duyệt, rồi sửa tài liệu này **trong cùng đợt**. Mỗi bất biến có mã `INV-xx`, cách kiểm và nguồn để agent đối chiếu nhanh.
 
@@ -31,9 +31,9 @@ Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2026-12-13 (sau comm
 ## B. Dữ liệu và quyền
 
 ### INV-05. RLS là lớp chặn thật; kiểm tra phía server
-- **Mọi bảng `public` do ứng dụng tạo đều bật RLS** (ngoại lệ duy nhất hiện có: `spatial_ref_sys` của PostGIS; sự kiện `rls_auto_enable` tự bật RLS cho bảng mới). Dữ liệu nghiên cứu (`monitoring_points`, `point_attributes`, `analysis_runs`, `delphi_responses`, `criteria_weights` ghi, các bảng kế hoạch Module 6...) chỉ **admin** đọc/ghi. Mẫu chính sách: `(select role from profiles where id = auth.uid())::text = 'admin'`.
+- **Mọi bảng `public` do ứng dụng tạo đều bật RLS** (ngoại lệ duy nhất hiện có: `spatial_ref_sys` của PostGIS, chặn ghi từ `anon`/`authenticated` bằng trigger `trg_chan_ghi`; sự kiện `rls_auto_enable` tự bật RLS cho bảng mới). Dữ liệu nghiên cứu (`monitoring_points`, `point_attributes`, `analysis_runs`, `delphi_responses`, `criteria_weights` ghi, các bảng kế hoạch Module 6...) chỉ **admin** đọc/ghi. Mẫu chính sách: `(select role from public.profiles where id = (select auth.uid()))::text = 'admin'`; mỗi bảng chỉ một chính sách cho mỗi vai và lệnh (SPEC-029). Dữ liệu người bệnh (`epidemic_diarrhea`) chỉ admin đọc.
 - Kiểm tra quyền ở giao diện (ẩn nút `admin-only`) chỉ là tiện ích; **không được dựa vào nó để bảo vệ dữ liệu**.
-- Dữ liệu từ chuyên gia ngoài hệ thống đăng nhập (AHP, Delphi vòng 2) đi qua RPC `SECURITY DEFINER` kiểm **mã bí mật theo từng chuyên gia**; ràng buộc nghiệp vụ được kiểm phía server (trigger `trg_validate_ahp`: ma trận vuông, đường chéo 1, nghịch đảo, giá trị trong [1/9, 9]).
+- Dữ liệu từ chuyên gia ngoài hệ thống đăng nhập (AHP, Delphi vòng 2) đi qua RPC kiểm **mã bí mật theo từng chuyên gia** (thân `SECURITY DEFINER` ở lược đồ `private`, hàm trung gian cùng tên ở `public`, SPEC-030); ràng buộc nghiệp vụ được kiểm phía server (trigger `trg_validate_ahp`: ma trận vuông, đường chéo 1, nghịch đảo, giá trị trong [1/9, 9]).
 - RPC chỉ đọc dùng `security invoker`, tự kiểm `role = 'admin'` bên trong, giới hạn kích thước đầu vào (ví dụ ≤ 1000 điểm), và thu hồi quyền `public`/`anon` (`revoke ... from public, anon`).
 - **Chủ đích công khai (đã xác nhận):** địa chỉ và tọa độ điểm giám sát (`water_reports` cho `anon` đọc) được công khai theo yêu cầu của TT 52/2024/TT-BYT (xác nhận của chủ đề tài; chưa đối chiếu nguyên văn Thông tư). Đây **không** phải lỗ hổng; đừng "siết" mà không có spec. Dữ liệu cá nhân hộ dân (tên người) thì **không** được đưa vào các bảng này.
 - Cách kiểm: mọi migration có test SQL trong giao dịch `ROLLBACK` (xem `test/sql/`).
@@ -91,7 +91,8 @@ Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2026-12-13 (sau comm
 |---|---|---|
 | `app.js` | Tệp đơn khối ~330 KB chứa Module 1–5 | Tách dần theo từng spec; không refactor lớn ngoài spec |
 | `get_optimized_sampling_points_v5`, `rpc_v6.sql` | Chức năng "Tối ưu vị trí" cũ: điểm ngẫu nhiên, không dùng R | Legacy; thay bằng Module 6 khi ổn định |
-| `ai_daily_insights` | Vẫn cho ghi (INSERT/UPDATE) vì pipeline AI hằng ngày ghi bằng khóa ngoài | Việc cần làm: chuyển sang `service_role` (README, mục Bảo mật) |
+| Nộp mẫu qua web của tài khoản thường | Web không gửi `unit_id` nên tài khoản thường chưa nhập được Excel; quyền xem đã theo mã đơn vị (SPEC-031) | Cần spec riêng nếu muốn mở |
+| Cảnh báo Supabase Advisor giữ lại | 8 mục PostGIS, 1 mục mật khẩu lộ | Lý do ở SPEC-029 mục 4.3 |
 | Edge Function `hcdc-chatbot` | Dùng `service_role` mà chưa kiểm JWT người gọi | README, mục Bảo mật |
 | `test/kamet_test.js` | Thoát lỗi vì thiếu `_kamet_test_data_utf8.json` (không còn trong repo) | Đã hỏng từ trước; `kamet_rules_test.js` là test thay thế đang chạy |
 | N = 1.297 (đề cương) so với 1.330 (dữ liệu) | Chưa thống nhất | Chủ đề tài quyết định |

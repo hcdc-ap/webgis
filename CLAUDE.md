@@ -13,7 +13,7 @@ Tài liệu này **bắt buộc** với mọi AI Agent làm việc trong kho mã
 
 Với **mọi thay đổi hành vi, lược đồ CSDL, RLS/phân quyền, công thức tính điểm, hoặc thêm tệp tĩnh**:
 
-1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-029`).
+1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-032`).
 2. **Dừng lại và chờ người dùng duyệt spec.** Không viết mã, không chạy migration, không sửa DB trước khi có chữ "duyệt" (hoặc tương đương) cho đúng spec đó. Duyệt spec này không có nghĩa là duyệt spec khác.
 3. Viết mã **đúng phạm vi spec**. Phát sinh ngoài phạm vi thì cập nhật spec và xin duyệt lại, không tự mở rộng.
 4. Khi xong: ghi vào spec mục "Trạng thái triển khai" (commit, kết quả test, việc còn mở) và, nếu bất biến hoặc đặc tả nền thay đổi, cập nhật `00`/`01`/`02` **trong cùng đợt**.
@@ -35,6 +35,7 @@ Với **mọi thay đổi hành vi, lược đồ CSDL, RLS/phân quyền, công
 - Mọi migration/RLS/RPC mới **phải có test SQL** trong `test/sql/` theo mẫu `run_sampling_plan_test.sh` + `sampling_plan_test.sql`: áp migration và test trong **một giao dịch rồi `ROLLBACK`** (`supabase db query --linked -f ...`). Test phải kiểm: admin được, người dùng thường bị chặn, `anon` bị chặn, giới hạn đầu vào, ràng buộc `check`.
 - **Chỉ áp migration thật (commit) lên Supabase khi người dùng cho phép rõ cho đợt đó**, sau khi test `ROLLBACK` đạt. Không `DROP`/`DELETE`/`TRUNCATE` dữ liệu có sẵn khi chưa được duyệt riêng.
 - Test thủ công trên DB thật chỉ ghi vào bảng mới của tính năng, và **phải dọn sạch ngay sau khi test**; kiểm tra số dòng trước/sau.
+- Migration có `create or replace` một trong 22 hàm `ahp_*`, `delphi_*`, `research_*` ở `public`: chạy lại `sql/boc_ham_definer_20261231.sql` ngay sau đó (SPEC-030).
 - Hàm SQL xử lý lô lớn: dùng UTM 48N (EPSG:32648) cho khoảng cách, lọc tọa độ rác, đo thời gian trên dữ liệu thật (role `authenticated` có giới hạn thời gian ~8 giây).
 
 ## 4. Tệp tĩnh, phiên bản cache và triển khai
@@ -78,6 +79,9 @@ bash test/sql/run_delphi_tu_dong_test.sh  # SPEC-019: khóa kênh, phiếu form,
 bash test/sql/run_research_protocol_test.sh   # SPEC-018 đợt 2, 3: bộ dữ liệu, đồng bộ, khóa, lớp ranh, mở kết cục (ROLLBACK)
 bash test/sql/run_research_mo_ta_test.sh  # SPEC-027: mô tả 2026, phần có kết quả chỉ ra sau khi đã mở (ROLLBACK)
 bash test/sql/run_kamet_commit_test.sh    # SPEC-025: chốt KAMET một giao dịch (ROLLBACK)
+bash test/sql/run_boc_ham_definer_test.sh # SPEC-030: 22 hàm bọc qua private cho kết quả y hệt, chặn tự duyệt mẫu (ROLLBACK)
+bash test/sql/run_xem_mau_theo_don_vi_test.sh # SPEC-031: mọi tài khoản thấy đúng mẫu đơn vị mình (ROLLBACK)
+bash test/sql/run_advisor_test.sh         # SPEC-029: ma trận quyền ba vai, quay lui (ROLLBACK)
 node test/sim/quy_trinh_db_rollback.js    # toàn quy trình Delphi -> kiểm chứng, giao dịch ROLLBACK, so dấu vết DB trước/sau
 node test/sim/nghien_cuu_2026_db_rollback.js   # bộ 2026 giả 462 điểm: khóa -> mở kết cục -> kiểm chứng, tính lại độc lập (ROLLBACK)
 node test/module5_test.js                 # chỉ đọc; kỳ vọng số liệu nền 2025 (xem 02)
