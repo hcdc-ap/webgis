@@ -31,6 +31,7 @@ Trình duyệt (GitHub Pages, file tĩnh, chi phí 0đ)
  ├─ ahp-core.js        lõi AHP (trung bình nhân, trọng số, CR) và quy tắc KAMET (Bảng 1.3 đề cương)
  ├─ scoring-core.js    lõi gộp mẫu → điểm, chuẩn hóa, điểm R, tứ phân vị (độ phủ tiêu chí tối thiểu 50%)
  ├─ stata-core.js      trình bày kết quả kiểm chứng 2026 theo bố cục Stata (không tính thống kê)
+ ├─ mota-core.js       Bảng 3.1–3.5 và Sơ đồ 3.1: mô tả thực trạng ngoại kiểm 2026 (SPEC-027)
  ├─ stats-worker.js + stats_core.py   kiểm chứng thống kê + phân tích độ nhạy, chạy NGAY TRONG TRÌNH DUYỆT (Pyodide)
  └─ gọi trực tiếp ──► Supabase (project HCDC_Water_GIS)
                        ├─ Postgres + RLS    dữ liệu và phân quyền
@@ -110,7 +111,7 @@ Các test không cần DB: `node test/idw_core_test.js`, `kriging_core_test.js`,
 
 Chỉ các file giao diện được đẩy lên GitHub Pages (nhánh `main`):
 
-`index.html`, `app.js`, `style.css`, `sw.js`, `manifest.json`, `huong-dan.html`; Module 1–2: `ahp.html`, `ahp.js`, `ahp-core.js`, `delphi.html`, `delphi.js`, `delphi-import-core.js`, `pipeline.js`, `pipeline-core.js`; Module 3: `water-value-core.js` (SPEC-016), `scoring-core.js`, `idw-core.js`, `kriging-core.js`, `idw-blind.js`; Module 4: `stats-worker.js`, `stats_core.py`, **`stata-core.js`** (SPEC-026: khối kết quả theo bố cục Stata; máy chạy local phải thêm `'/stata-core.js': 'stata-core.js'` vào `STATIC_FILES` của `server.js`); **Module 6: `init-core.js`, `planner-core.js`, `plan-ui.js`**; **SPEC-022: `report-core.js`** (báo cáo Mẫu số 03; máy chạy local phải thêm `'/report-core.js': 'report-core.js'` vào `STATIC_FILES` của `server.js`); **SPEC-013: `csccn-core.js`** (lọc/gắn nhãn cơ sở cấp nước hoạt động; máy chạy local phải thêm `'/csccn-core.js': 'csccn-core.js'` vào `STATIC_FILES` của `server.js`, tệp này không vào git); thư mục `vendor/` và `icons/`, `README.md` và các file hướng dẫn, `CLAUDE.md`, thư mục `specs/`.
+`index.html`, `app.js`, `style.css`, `sw.js`, `manifest.json`, `huong-dan.html`; Module 1–2: `ahp.html`, `ahp.js`, `ahp-core.js`, `delphi.html`, `delphi.js`, `delphi-import-core.js`, `pipeline.js`, `pipeline-core.js`; Module 3: `water-value-core.js` (SPEC-016), `scoring-core.js`, `idw-core.js`, `kriging-core.js`, `idw-blind.js`; Module 4: `stats-worker.js`, `stats_core.py`, **`stata-core.js`** (SPEC-026: khối kết quả theo bố cục Stata; máy chạy local phải thêm `'/stata-core.js': 'stata-core.js'` vào `STATIC_FILES` của `server.js`); **Module 5: `mota-core.js`** (SPEC-027; máy chạy local phải thêm `'/mota-core.js': 'mota-core.js'` vào `STATIC_FILES` của `server.js`); **Module 6: `init-core.js`, `planner-core.js`, `plan-ui.js`**; **SPEC-022: `report-core.js`** (báo cáo Mẫu số 03; máy chạy local phải thêm `'/report-core.js': 'report-core.js'` vào `STATIC_FILES` của `server.js`); **SPEC-013: `csccn-core.js`** (lọc/gắn nhãn cơ sở cấp nước hoạt động; máy chạy local phải thêm `'/csccn-core.js': 'csccn-core.js'` vào `STATIC_FILES` của `server.js`, tệp này không vào git); thư mục `vendor/` và `icons/`, `README.md` và các file hướng dẫn, `CLAUDE.md`, thư mục `specs/`.
 
 > **SPEC-016:** `water-value-core.js` là tệp tĩnh mới; thêm `'/water-value-core.js': 'water-value-core.js'` vào `STATIC_FILES` của `server.js` trên máy chạy local. Migration `sql/view_danh_gia_20261224.sql` đã áp lên DB ngày 24/12/2026 (view `view_report_results` thêm nhãn `Chưa đánh giá`).
 

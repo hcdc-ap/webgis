@@ -4657,19 +4657,7 @@ async function executeImport() {
         let tab2Chart = null;
         let validationRunTime = null; // run_time đã lưu của kết quả đang hiện ở Tab 3 (không phải lần chạy mới nhất trong DB)
 
-        /**
-         * Wilson score interval cho 1 tỷ lệ — công thức toán học tiêu chuẩn
-         * (không phải suy luận mô hình, chỉ là khoảng tin cậy mô tả tỷ lệ).
-         * z=1.96 cho 95%.
-         */
-        function wilsonCI(successes, n, z = 1.96) {
-          if (!n || n === 0) return [null, null];
-          const p = successes / n;
-          const denom = 1 + (z * z) / n;
-          const center = p + (z * z) / (2 * n);
-          const margin = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
-          return [(center - margin) / denom, (center + margin) / denom];
-        }
+        const wilsonCI = MoTaCore.wilson; // KTC 95% Wilson, dùng chung với bộ 2026
 
         function pct(v, digits = 1) {
           return v === null || v === undefined ? '—' : (v * 100).toFixed(digits) + '%';
@@ -4688,12 +4676,83 @@ async function executeImport() {
          * không suy ra từ .length của mảng đã tải (dễ sai nếu logic tải
          * thay đổi sau này). Luôn TẢI LẠI MỚI mỗi lần gọi (không cache).
          */
+        // SPEC-027: Tab 1 có hai bộ. Bộ 2026 là của đề tài; phần có kết quả đạt/không đạt chỉ gọi khi kết quả đã được mở.
+        let tab1Bo = '2026';
+        function chonBoTab1(bo) {
+          tab1Bo = bo;
+          // nối vào lượt tải đang chạy để PDF chờ đúng nội dung của bộ vừa chọn
+          researchTai = Promise.resolve(researchTai).then(async (r) => [r && r[0], await loadResearchTab1(), r && r[2]]);
+        }
+        async function loadMoTa2026(container) {
+          try {
+            const { data: a, error } = await supabaseClient.rpc('research_mo_ta_a', { p_dataset: NC_BO });
+            if (error) throw error;
+            let b = null, loiB = null; // phần B lỗi thì vẫn hiện phần A, nhưng không cho xuất PDF thiếu bảng
+            if (a.da_mo) {
+              try {
+                const kq = await supabaseClient.rpc('research_mo_ta_b', { p_dataset: NC_BO });
+                if (kq.error) throw kq.error;
+                b = { ...MoTaCore.moTaB(a.mau, kq.data.ket_qua, kq.data.nguong, kq.data.nhom_a), bo_sung: kq.data.bo_sung };
+              } catch (err) {
+                loiB = err.message;
+              }
+            }
+            const A = MoTaCore.moTaA(a.mau, a.xa);
+            container.innerHTML = htmlMoTa(A, b, loiB);
+            veBanDoMoTa(a.xa, A.theo_xa, b && b.khong_dat_theo_xa);
+            return !loiB || undefined;
+          } catch (err) {
+            console.error('Lỗi tải mô tả 2026:', err);
+            container.innerHTML = `<p class="text-danger p-3">Lỗi: ${escapeHtml(err.message)}</p>`;
+          }
+        }
+        function htmlMoTa(A, B, loiB) {
+          const so = (n) => n.toLocaleString('vi-VN'), tl = (k, n) => (n ? ((k / n) * 100).toFixed(1).replace('.', ',') : '—');
+          const LH = [['tong', 'Tổng'], ['dinh_ky', 'Định kỳ'], ['dot_xuat', 'Đột xuất']];
+          const bang = (ma, ten, donVi, dau, than) => `<h6 class="mt-3">${ten}</h6><p class="tab1-table-subtitle">Đơn vị: ${donVi}. <button class="btn-secondary mt-csv" onclick="exportTableCSV('mt-${ma}', '${ma}_2026')"><i class="fa-solid fa-file-csv"></i> CSV</button></p>
+            <div class="mt-cuon"><table id="mt-${ma}" class="table table-sm table-bordered"><thead><tr>${dau.map((d) => `<th>${d}</th>`).join('')}</tr></thead><tbody>${than}</tbody></table></div>`;
+          const dong = (o) => `<tr>${o.map((x) => `<td>${escapeHtml(x)}</td>`).join('')}</tr>`;
+          const s = A.so_do, cb = A.canh_bao.concat(B ? B.canh_bao : []);
+          const nPt = LH.flatMap(([, t]) => [`${t}: n`, `${t}: %`]);
+          const oTyLe = (r) => [so(r.n) + (r.chua ? ` (${so(r.chua)} chưa xác định)` : ''), so(r.k), r.n ? `${tl(r.k, r.n)} (${tl(r.ci[0], 1)}–${tl(r.ci[1], 1)})` : '—'];
+          const chua = B ? B.b32[0].dong[0].tong.chua : 0;
+          return `${cb.length ? `<ul class="mt-canh-bao">${cb.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>` : ''}
+            <h6>Dòng mẫu đưa vào phân tích (Sơ đồ 3.1)</h6>
+            <p>${so(s.tong)} mẫu → loại <b>${so(s.loai_muc3)}</b> mẫu định vị Mức 3 → <b>${so(s.hop_le)}</b> mẫu hợp lệ → <b>${so(s.diem)}</b> điểm giám sát. Các bảng dưới đây chỉ dùng mẫu hợp lệ.</p>
+            ${bang('bang_3_1', 'Bảng 3.1. Phân bố điểm giám sát ngoại kiểm năm 2026', 'điểm', ['Đặc điểm', 'Phân nhóm', ...nPt], A.b31.map((g) => g.dong.map((d) => dong([g.ten, d.ten, ...LH.flatMap(([k]) => [so(d[k]), tl(d[k], A.so_diem[k])])])).join('')).join(''))}
+            <h6 class="mt-3">Bảng 3.2. Tỷ lệ mẫu không đạt theo nhóm thông số và khu vực</h6>
+            ${B ? `${B.bo_sung ? '<p><b>Phân tích bổ sung:</b> kết quả đã từng được mở ở một bản khóa trước.</p>' : ''}${bang('bang_3_2', '', `mẫu; KTC 95% Wilson; mẫu chưa có kết luận không vào mẫu số (${so(chua)} mẫu)`, ['Đặc điểm', 'Phân nhóm', ...LH.flatMap(([, t]) => [`${t}: N`, `${t}: không đạt`, `${t}: % (KTC 95%)`])], B.b32.map((g) => g.dong.map((d) => dong([g.ten, d.ten, ...LH.flatMap(([k]) => oTyLe(d[k]))])).join('')).join(''))}
+            <p>Tỷ lệ <b>điểm</b> không đạt (có ít nhất 1 mẫu không đạt): ${LH.map(([k, t]) => { const r = B.diem[k]; return `${t.toLowerCase()} ${so(r.k)}/${so(r.n)}${r.n ? ` (${tl(r.k, r.n)}%, KTC 95% ${tl(r.ci[0], 1)}–${tl(r.ci[1], 1)})` : ''}`; }).join('; ')}.</p>` : loiB ? `<p class="text-danger">Không tải được phần kết quả: ${escapeHtml(loiB)}</p>` : '<p class="mt-chua-mo"><i class="fa-solid fa-lock"></i> Phần này có kết quả đạt/không đạt. Xem được sau khi khóa tiêu chí và mở kết quả ở <b>Chấm điểm nguy cơ</b>.</p>'}
+            ${bang('bang_3_3', 'Bảng 3.3. Đặc điểm ba khu vực', 'mẫu, điểm; cơ cấu loại mẫu n (%)', ['Khu vực', 'Số mẫu', 'Định kỳ', 'Đột xuất', 'Số điểm', ...A.b33[0].loai.map((l) => l.ten)], A.b33.map((d) => dong([d.ten, so(d.so_mau), so(d.dinh_ky), so(d.dot_xuat), so(d.so_diem), ...d.loai.map((l) => `${so(l.n)} (${tl(l.n, d.so_mau)})`)])).join(''))}
+            ${bang('bang_3_4', 'Bảng 3.4. Số lần lấy mẫu mỗi điểm giám sát', 'điểm', ['Số lần lấy mẫu/điểm', ...nPt], A.b34.map((d) => dong([d.ten, ...LH.flatMap(([k]) => [so(d[k]), tl(d[k], A.so_diem[k])])])).join(''))}
+            ${bang('bang_3_5', 'Bảng 3.5. Độ bao phủ của điểm giám sát theo khu vực và loại hình', 'phường/xã', ['Đặc điểm', 'Phân nhóm', 'Số phường/xã', 'Số phường/xã có ≥ 1 điểm', 'Tỷ lệ bao phủ (%)'], A.b35.map((g) => g.dong.map((d) => dong([g.ten, d.ten, so(d.so_xa), so(d.co_diem), tl(d.co_diem, d.so_xa)])).join('')).join(''))}
+            <h6 class="mt-3">Bản đồ phân bố theo phường/xã</h6><p class="tab1-table-subtitle">Vòng tròn đặt ở tâm phường/xã, càng lớn càng nhiều điểm giám sát; không phải vị trí lấy mẫu. ${B ? 'Vòng viền đậm màu cam: phường/xã có mẫu không đạt; bấm để xem số.' : 'Bấm để xem số điểm.'}</p>
+            <div id="tab1-map-container" style="height: 450px; width: 100%; border-radius: 10px; overflow: hidden"></div>`;
+        }
+        function veBanDoMoTa(xa, theoXa, khongDat) {
+          if (tab1Map) tab1Map.remove();
+          tab1Map = L.map('tab1-map-container', { preferCanvas: true }).setView([10.78, 106.7], 10);
+          L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(tab1Map);
+          drawTab1BoundaryOverlay();
+          // _clusterGroup: exportResearchFullPDF canh khung bản đồ theo lớp này
+          tab1Map._clusterGroup = L.featureGroup(xa.filter((x) => theoXa[x.ma]).map((x) => {
+            const n = theoXa[x.ma], k = (khongDat && khongDat[x.ma]) || 0;
+            return L.circleMarker([x.lat, x.lng], { radius: 3 + 2 * Math.sqrt(n), color: k ? '#c94a14' : '#00656f', weight: k ? 4 : 1, fillColor: '#008b99', fillOpacity: 0.55 })
+              .bindPopup(`<b>${escapeHtml(x.ten)}</b><br>${n} điểm giám sát${khongDat ? `<br>${k} mẫu không đạt` : ''}`);
+          })).addTo(tab1Map);
+          const m = tab1Map;
+          setTimeout(() => { if (m !== tab1Map) return; m.invalidateSize(); const b = m._clusterGroup.getBounds(); if (b.isValid()) m.fitBounds(b, { padding: [20, 20] }); }, 200);
+        }
+
         async function loadResearchTab1() {
           const container = document.getElementById('tab1-content');
           if (!container) return;
+          document.querySelectorAll('.tab1-bo').forEach((n) => { const c = n.dataset.bo === tab1Bo; n.classList.toggle('active', c); n.setAttribute('aria-pressed', String(c)); });
+          document.getElementById('tab1-dau-2025').style.display = tab1Bo === '2025' ? '' : 'none';
           container.innerHTML = '<p class="text-muted p-3"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải...</p>';
 
           try {
+            if (tab1Bo === '2026') return await loadMoTa2026(container);
             const waterFilter = (q) =>
               q
                 .gte('sampling_date', '2025-01-01')
@@ -4809,7 +4868,7 @@ async function executeImport() {
           const csv = rows
             .map((row) =>
               Array.from(row.querySelectorAll('th,td'))
-                .map((cell) => `"${cell.innerText.replace(/"/g, '""')}"`)
+                .map((cell) => `"${cell.innerText.trim().replace(/^[=+@]|^-(?!\d)/, "'$&").replace(/"/g, '""')}"`) // không để Excel hiểu là công thức
                 .join(',')
             )
             .join('\n');
@@ -5398,6 +5457,7 @@ async function executeImport() {
             'kiemchung';
           const bia = document.createElement('div');
 
+          let khungTab1 = null;
           try {
             const luot = researchTai;
             const [[, ok1, ok2]] = await Promise.all([luot, loadLib('jspdf'), loadLib('html2canvas'), loadLib('chartjs')]); // không có thư viện biểu đồ thì không xuất hình trống
@@ -5419,7 +5479,7 @@ async function executeImport() {
             await pdfThemKhoi(pdf, bia, 'BÁO CÁO KẾT QUẢ NGHIÊN CỨU', false);
 
             const tabsToCapture = [
-              { id: 'research-tab-thuctrang', key: 'thuctrang', title: 'TAB 1: THỰC TRẠNG NGOẠI KIỂM 2025' },
+              { id: 'research-tab-thuctrang', key: 'thuctrang', title: tab1Bo === '2026' ? 'TAB 1: THỰC TRẠNG NGOẠI KIỂM 2026' : 'TAB 1: THỰC TRẠNG NGOẠI KIỂM 2025 (BỘ NỀN)' },
               { id: 'research-tab-tieuchi', key: 'tieuchi', title: 'TAB 2: BỘ TIÊU CHÍ & TRỌNG SỐ' },
               { id: 'research-tab-kiemchung', key: 'kiemchung', title: 'TAB 3: KIỂM CHỨNG & BẢN ĐỒ ƯU TIÊN' },
             ];
@@ -5427,6 +5487,9 @@ async function executeImport() {
             for (const tab of tabsToCapture) {
               switchResearchTab(tab.key);
               if (tab.key === 'thuctrang' && tab1Map && tab1Map._clusterGroup) {
+                // bảng cuộn ngang: nới khung cho đủ cột, nếu không ảnh chụp bị cắt bên phải
+                khungTab1 = document.getElementById(tab.id);
+                khungTab1.style.minWidth = Math.max(0, ...[...khungTab1.querySelectorAll('.mt-cuon')].map((x) => x.scrollWidth)) + 'px';
                 // bản đồ tạo lúc tab ẩn có kích thước 0: tính lại rồi canh khung theo các điểm
                 tab1Map.invalidateSize({ animate: false });
                 const b = tab1Map._clusterGroup.getBounds();
@@ -5446,6 +5509,7 @@ async function executeImport() {
             showToast('error', 'Lỗi khi xuất báo cáo: ' + err.message);
           } finally {
             bia.remove();
+            if (khungTab1) khungTab1.style.minWidth = '';
             switchResearchTab(originalActiveTab);
           }
         }
@@ -5508,7 +5572,7 @@ async function executeImport() {
 
         function switchResearchTab(tabName) {
           document
-            .querySelectorAll('#modal-research .tab-button')
+            .querySelectorAll('#modal-research .tab-button[data-research-tab]')
             .forEach((btn) => btn.classList.remove('active'));
           const activeBtn = document.querySelector(
             `#modal-research .tab-button[data-research-tab="${tabName}"]`

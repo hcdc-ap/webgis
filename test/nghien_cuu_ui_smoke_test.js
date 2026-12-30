@@ -88,10 +88,10 @@ async function pdfDungLan() {
   const pts = Array.from({ length: 20 }, (_, i) => ({ point_code: 'P' + i, khong_dat: i % 2, diem_r: 0.5, nhom_uu_tien: 'Thấp', n_mau: 1 })), moi = '2030-01-01T00:00:00.000Z';
   const e = {}, chan = [], bia = [], luuPdf = [], ghi = [], bao = []; let hien = null, loiLuu = null, loiBang = null, lan = 0, giuaChung = null;
   const kq = (d) => { const o = {}; ['select', 'order', 'eq', 'in', 'like', 'limit'].forEach((k) => { o[k] = () => o; }); o.then = (r) => r(d); return o; };
-  const g2 = chay('let lastValidationResult = null, validationRunTime = null, researchTai = null, latestAnalysisRun = null, tab1Map = null;' + ['runStatisticalValidation', 'saveValidationAnalysisRun', 'loadLatestAnalysisRunBadge', 'pdfChanTrang', ...(src.includes('function pdfKiemLanChay') ? ['pdfKiemLanChay'] : []), 'exportValidationPDF', 'exportResearchFullPDF', 'openResearchModal', 'loadResearchTab1', 'loadResearchTab2'].map(ham).join('\n') + ';this.kq=()=>lastValidationResult;', {
+  const g2 = chay('let lastValidationResult = null, validationRunTime = null, researchTai = null, latestAnalysisRun = null, tab1Map = null, tab1Bo = "2025";' + ['runStatisticalValidation', 'saveValidationAnalysisRun', 'loadLatestAnalysisRunBadge', 'pdfChanTrang', ...(src.includes('function pdfKiemLanChay') ? ['pdfKiemLanChay'] : []), 'exportValidationPDF', 'exportResearchFullPDF', 'openResearchModal', 'loadResearchTab1', 'loadResearchTab2'].map(ham).join('\n') + ';this.kq=()=>lastValidationResult;', {
     console: { log() {}, error() {}, warn() {} }, setTimeout: (f) => f(), Date, escapeHtml: String, stableStringify: JSON.stringify, sha256Hex: async () => 'h', ScoringCore: g.ScoringCore, RESEARCH_GROUP_LABEL_TO_CODE: {}, showToast: (t, m) => bao.push([t, m]), loadLib: async () => {}, switchResearchTab() {}, countRows: async () => 1, renderTab1() {}, renderTab2() {},
     window: { userRole: 'admin', jspdf: { jsPDF: class { constructor() { this.internal = { getNumberOfPages: () => 1, pageSize: { getHeight: () => 297 } }; } setPage() {} setFontSize() {} setTextColor() {} text(t) { chan.push(t); } save(t) { luuPdf.push(t); } } } },
-    document: { getElementById: (i) => (e[i] = e[i] || { style: {} }), querySelector: () => null, createElement: () => ({ style: {}, remove() {} }), body: { appendChild: (x) => bia.push(x.innerHTML) } }, pdfThemKhoi: async () => { if (giuaChung) { const f = giuaChung; giuaChung = null; await f(); } },
+    document: { getElementById: (i) => (e[i] = e[i] || { style: {} }), querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ style: {}, remove() {} }), body: { appendChild: (x) => bia.push(x.innerHTML) } }, pdfThemKhoi: async () => { if (giuaChung) { const f = giuaChung; giuaChung = null; await f(); } },
     fetchAllRows: async (b) => { if (b === loiBang) throw new Error('mang'); return b === 'monitoring_points' ? pts : []; }, runStatsInBrowser: async () => ({ lan: ++lan, metadata: { n_points: 20, n_khong_dat: 10 } }), renderValidationResult: (r) => { hien = r.lan; },
     supabaseClient: { auth: { getUser: async () => ({ data: { user: { email: 'a@b' } } }) }, from: (b) => Object.assign(kq({ data: b === 'analysis_runs' ? [{ run_time: moi }] : [] }), { insert: async (o) => { if (loiLuu) return { error: { message: loiLuu } }; ghi.push(o.run_time); return {}; } }) } });
   const tong = async () => { g2.openResearchModal(); await g2.exportResearchFullPDF(); };
@@ -104,8 +104,27 @@ async function pdfDungLan() {
   loiLuu = null; for (const xuat of [tong, () => g2.exportValidationPDF()]) { await new Promise((r) => setTimeout(r, 3)); giuaChung = () => g2.runStatisticalValidation(); await xuat(); assert.strictEqual(luuPdf.length, n + 1, 'doi lan chay giua chung thi khong luu'); assert.match(bao.pop()[1], /vừa đổi trong lúc xuất/); }
   giuaChung = async () => { loiBang = 'delphi_responses'; g2.openResearchModal(); }; await tong(); assert.strictEqual(luuPdf.length, n + 1, 'mo lai cua so giua chung thi khong luu'); assert.match(bao.pop()[1], /vừa được mở lại/);
 }
+// SPEC-027: Tab 1 bộ 2026: chưa mở kết quả thì không gọi hàm B; đã mở thì có Bảng 3.2
+async function moTa2026() {
+  const e = {}, goi = [], tron = []; let mo = false, loi = null, loiB = null; global.WaterValueCore = require('../water-value-core.js');
+  const mau = [1, 2, 3].map((i) => ({ stt: i, diem_id: 'P' + i, loai_hinh: 'dinh_ky', khu_vuc: 'KHUVUC1', loai_mau: 'NMN', vi_tri_mang: null, ma_xa: '70101001', muc: i === 3 ? 3 : 1, vung_cap_nuoc: 'sawaco' }));
+  const lop = { addTo() { return this; }, bindPopup(h) { tron.push(h); return this; }, setView() { return this; }, invalidateSize() {}, fitBounds() {}, remove() {}, getBounds: () => ({ isValid: () => true }) };
+  const g3 = chay('let researchTai = null, tab1Map = null; const NC_BO = "nk2026"; let tab1Bo = "2026";' + ['loadMoTa2026', 'htmlMoTa', 'veBanDoMoTa', 'loadResearchTab1', 'chonBoTab1'].map(ham).join('\n') + ';this.cho=()=>researchTai;', {
+    console: { log() {}, error() {}, warn() {} }, setTimeout: (f) => f(), MoTaCore: require('../mota-core.js'), drawTab1BoundaryOverlay() {}, escapeHtml: (v) => String(v ?? '').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    L: { map: () => lop, tileLayer: () => lop, featureGroup: () => lop, circleMarker: () => lop }, countRows: async () => { goi.push('2025'); throw new Error('dung o day'); },
+    document: { getElementById: (i) => (e[i] = e[i] || { style: {} }), querySelectorAll: () => [] },
+    supabaseClient: { rpc: async (h) => { goi.push(h); if (loiB && h === 'research_mo_ta_b') return { error: { message: loiB } }; return loi ? { error: { message: loi } } : { data: h === 'research_mo_ta_a' ? { mau, xa: [{ ma: '70101001', ten: '<b>X', lat: 10.7, lng: 106.7 }], da_mo: mo } : { bo_sung: true, nhom_a: ['ecoli'], nguong: [{ param_code: 'ecoli', limit_min: null, limit_max: 0 }], ket_qua: [1, 2, 3].map((i) => ({ stt: i, diem_id: 'P' + i, hl: i === 1 ? 'K' : 'Đ', vs: i === 2 ? null : 'Đ', xn: 'Đ', mt: 'Đ', gt: { ecoli: i === 1 ? 2 : 0 } })) } }; } } });
+  const trang = () => e['tab1-content'].innerHTML;
+  assert.strictEqual(await g3.loadResearchTab1(), true, trang()); assert.deepStrictEqual(goi, ['research_mo_ta_a']); assert.match(trang(), /Xem được sau khi khóa tiêu chí/); assert.ok(!/id="mt-bang_3_2"|NaN|undefined|khong_dat/.test(trang()));
+  assert.match(trang(), /loại <b>1<\/b> mẫu định vị Mức 3 → <b>2<\/b> mẫu hợp lệ/); assert.ok(tron.length === 1 && /&lt;b&gt;X/.test(tron[0]) && !/không đạt/.test(tron[0]), tron[0]);
+  mo = true; goi.length = 0; assert.strictEqual(await g3.loadResearchTab1(), true, trang()); assert.deepStrictEqual(goi, ['research_mo_ta_a', 'research_mo_ta_b']); assert.match(trang(), /id="mt-bang_3_2"[\s\S]*Phân tích bổ sung|Phân tích bổ sung[\s\S]*id="mt-bang_3_2"/); assert.match(trang(), /<td>50,0 \(9,5–90,5\)<\/td>/); assert.match(trang(), /1 \(1 chưa xác định\)/); assert.match(tron.pop(), /1 mẫu không đạt/); assert.ok(!/NaN|undefined/.test(trang()));
+  loiB = 'rớt <mạng>'; assert.strictEqual(await g3.loadResearchTab1(), undefined, 'thieu phan B thi khong xuat PDF'); assert.match(trang(), /id="mt-bang_3_1"[\s\S]*Không tải được phần kết quả: rớt &lt;mạng/); loiB = null;
+  loi = '<mang>'; assert.strictEqual(await g3.loadResearchTab1(), undefined, 'loi thi PDF phai bi chan'); assert.match(trang(), /&lt;mang/); loi = null;
+  g3.chonBoTab1('2025'); await g3.cho(); assert.ok(goi.includes('2025') && !goi.includes('research_mo_ta_a', goi.indexOf('2025')));
+}
 const nghi = () => new Promise((r) => setTimeout(r, 5));
 (async () => {
+  await moTa2026();
   await g.ncHienKhoa(); assert.match(el['nc-ket-qua'].innerHTML, /Chưa khóa/);
   await g.ncKhoa(); assert.match(bao.pop()[1], /chấm thử/); assert.strictEqual(rpc.length, 0);
   await g.ncChamThu(); assert.match(el['nc-ket-qua'].innerHTML, /<b>10\/10<\/b>/); assert.match(el['nc-ket-qua'].innerHTML, /XR01/); assert.ok(!/KN01|NaN|undefined/.test(el['nc-ket-qua'].innerHTML));

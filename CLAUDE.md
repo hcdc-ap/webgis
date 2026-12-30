@@ -13,7 +13,7 @@ Tài liệu này **bắt buộc** với mọi AI Agent làm việc trong kho mã
 
 Với **mọi thay đổi hành vi, lược đồ CSDL, RLS/phân quyền, công thức tính điểm, hoặc thêm tệp tĩnh**:
 
-1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-027`).
+1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-028`).
 2. **Dừng lại và chờ người dùng duyệt spec.** Không viết mã, không chạy migration, không sửa DB trước khi có chữ "duyệt" (hoặc tương đương) cho đúng spec đó. Duyệt spec này không có nghĩa là duyệt spec khác.
 3. Viết mã **đúng phạm vi spec**. Phát sinh ngoài phạm vi thì cập nhật spec và xin duyệt lại, không tự mở rộng.
 4. Khi xong: ghi vào spec mục "Trạng thái triển khai" (commit, kết quả test, việc còn mở) và, nếu bất biến hoặc đặc tả nền thay đổi, cập nhật `00`/`01`/`02` **trong cùng đợt**.
@@ -65,6 +65,7 @@ node test/csccn_core_test.js && node test/csccn_history_test.js           # SPEC
 node test/ahp_ui_smoke_test.js                                            # SPEC-025: phiếu AHP cũ khôi phục theo mã tiêu chí
 python test/stats_research_test.py                                        # SPEC-018 đợt 3: kiểm chứng 2026 trên kết cục giả (cần scipy, statsmodels, sklearn)
 node test/stata_core_test.js                                              # SPEC-026: khối kết quả theo bố cục Stata, khớp ví dụ trong tài liệu Stata (cần Python)
+node test/mota_core_test.js                                               # SPEC-027: Bảng 3.1–3.5 mô tả thực trạng 2026 trên dữ liệu giả
 python test/doi_chieu_2026_test.py                                        # SPEC-026: sổ Excel tự động khớp webapp (cần Excel trên Windows, khoảng 1 phút)
 diff stats_core.py stats_service/stats_core.py                          # phải không có khác biệt
 ```
@@ -75,6 +76,7 @@ diff stats_core.py stats_service/stats_core.py                          # phải
 bash test/sql/run_sampling_plan_test.sh   # migration + test trong giao dịch ROLLBACK, không để lại gì
 bash test/sql/run_delphi_tu_dong_test.sh  # SPEC-019: khóa kênh, phiếu form, trạng thái gửi thư (ROLLBACK)
 bash test/sql/run_research_protocol_test.sh   # SPEC-018 đợt 2, 3: bộ dữ liệu, đồng bộ, khóa, lớp ranh, mở kết cục (ROLLBACK)
+bash test/sql/run_research_mo_ta_test.sh  # SPEC-027: mô tả 2026, phần có kết quả chỉ ra sau khi đã mở (ROLLBACK)
 bash test/sql/run_kamet_commit_test.sh    # SPEC-025: chốt KAMET một giao dịch (ROLLBACK)
 node test/sim/quy_trinh_db_rollback.js    # toàn quy trình Delphi -> kiểm chứng, giao dịch ROLLBACK, so dấu vết DB trước/sau
 node test/sim/nghien_cuu_2026_db_rollback.js   # bộ 2026 giả 462 điểm: khóa -> mở kết cục -> kiểm chứng, tính lại độc lập (ROLLBACK)

@@ -72,7 +72,7 @@
     <noscript>
       <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=20261225a" />
     </noscript>
-    <link rel="stylesheet" href="style.css?v=20261230c" />
+    <link rel="stylesheet" href="style.css?v=20261230e" />
   </head>
 
   <body>
@@ -979,7 +979,8 @@
       <script defer src="csccn-core.js?v=20261216a"></script>
       <script defer src="water-value-core.js?v=20261230a"></script>
       <script defer src="report-core.js?v=20261230a"></script>
-      <script defer src="app.js?v=20261230d"></script>
+      <script defer src="mota-core.js?v=20261230e"></script>
+      <script defer src="app.js?v=20261230e"></script>
       <script defer src="delphi-import-core.js?v=20261226a"></script>
       <script defer src="pipeline-core.js?v=20261230b"></script>
       <script defer src="pipeline.js?v=20261225b"></script>
@@ -1629,7 +1630,7 @@
           </div>
           <div class="tab-nav mb-3">
             <button class="tab-button" data-research-tab="thuctrang" onclick="switchResearchTab('thuctrang')">
-              <i class="fas fa-chart-pie"></i> Tab 1: Thực trạng 2025
+              <i class="fas fa-chart-pie"></i> Tab 1: Thực trạng
             </button>
             <button class="tab-button" data-research-tab="tieuchi" onclick="switchResearchTab('tieuchi')">
               <i class="fas fa-list-check"></i> Tab 2: Bộ tiêu chí & trọng số
@@ -1639,8 +1640,13 @@
             </button>
           </div>
 
-          <!-- TAB 1: THỰC TRẠNG 2025 (đơn vị = MẪU, n=2.515) -->
+          <!-- TAB 1: THỰC TRẠNG. Bộ nghiên cứu 2026 (SPEC-027) hoặc bộ nền 2025 -->
           <div id="research-tab-thuctrang" class="tab-panel">
+            <div class="tab-nav mb-3" role="group" aria-label="Chọn bộ dữ liệu">
+              <button class="tab-button tab1-bo active" data-bo="2026" aria-pressed="true" onclick="chonBoTab1('2026')">Nghiên cứu 2026</button>
+              <button class="tab-button tab1-bo" data-bo="2025" aria-pressed="false" onclick="chonBoTab1('2025')">Bộ nền 2025</button>
+            </div>
+            <div id="tab1-dau-2025" style="display: none">
             <p style="font-size: 12.5px; color: #666; margin-bottom: 10px">
               <i class="fa-solid fa-circle-info"></i>
               <b>Đơn vị phân tích: MẪU (n=2.515)</b>. Toàn bộ số liệu ở tab này
@@ -1659,9 +1665,10 @@
                 <i class="fa-solid fa-file-csv"></i> CSV: theo loại mẫu
               </button>
             </div>
+            </div>
             <div id="tab1-content">
               <p class="text-muted p-3">
-                <i class="fa-solid fa-spinner fa-spin"></i> Đang tải dữ liệu thực trạng 2025...
+                <i class="fa-solid fa-spinner fa-spin"></i> Đang tải dữ liệu thực trạng...
               </p>
             </div>
           </div>

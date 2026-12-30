@@ -2474,3 +2474,10 @@
       .stata-hinh pre { margin: 0; padding: 12px; background: #fff; color: #000; font: 13px/1.28 Consolas, 'Courier New', monospace; white-space: pre; }
       .stata-hinh svg { display: block; }
       .stata-nguon { padding: 4px 12px 8px; font: 11px Arial, sans-serif; color: #444; }
+      /* SPEC-027: mô tả thực trạng 2026 */
+      .mt-cuon { overflow-x: auto; }
+      #tab1-content h6 { font-size: 15px; font-weight: 600; margin: 20px 0 6px; }
+      #research-tab-thuctrang .tab-nav { margin: 12px 0 16px; }
+      #tab1-content .mt-csv { margin: 0 0 0 8px; padding: 4px 10px; }
+      .mt-canh-bao { background: #fff6ee; border: 1px solid #c94a14; border-radius: 6px; padding: 8px 12px 8px 28px; margin: 0 0 12px; }
+      .mt-chua-mo { background: #f1f5f9; border: 1px solid #9aa5ad; border-radius: 6px; padding: 10px 12px; }

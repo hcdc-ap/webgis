@@ -386,25 +386,26 @@ Bộ kiểm định thống kê đã được đối chiếu với kết quả c
 
 | Mục tiêu | Lấy ở đâu |
 |---|---|
-| Mô tả thực trạng 462 mẫu | **Webapp chưa có màn hình này.** Nhóm phụ trách mô tả tính riêng, trình bày tách 449 mẫu định kỳ và 13 mẫu đột xuất; người chấm điểm không xem trước khi khóa. Không dùng số của Tab 1 |
+| Mô tả thực trạng 462 mẫu | **Kết quả nghiên cứu** > Tab 1 > **Nghiên cứu 2026**: Sơ đồ 3.1, Bảng 3.1, 3.3, 3.4, 3.5 và bản đồ theo phường/xã xem được ngay. Bảng 3.2 và mọi tỷ lệ không đạt chỉ hiện sau khi khóa tiêu chí và mở kết quả ở **Chấm điểm nguy cơ** |
 | Bộ tiêu chí và trọng số | **Kết quả nghiên cứu** > Tab 2 (dùng chung, không theo năm) |
 | Điểm R, R_NC và kiểm chứng | **Chấm điểm nguy cơ** > khối 2026: hình, `.txt`, CSV đối chiếu (mục 4.1) |
 
-**Cửa sổ KẾT QUẢ NGHIÊN CỨU** có Tab 1 và Tab 3 thuộc bộ nền 2025:
+**Cửa sổ KẾT QUẢ NGHIÊN CỨU** có Tab 1 xem được cả hai bộ, còn Tab 3 thuộc bộ nền 2025:
 
 | Tab | Nội dung | Xuất |
 |---|---|---|
-| Tab 1: Thực trạng 2025 (bộ nền) | Thống kê **mô tả** trên mẫu (đơn vị = mẫu): đếm, tỷ lệ theo nhóm thông số, khu vực, loại mẫu. Không suy luận thống kê. | CSV theo nhóm thông số / khu vực / loại mẫu |
+| Tab 1: Thực trạng, bộ **Nghiên cứu 2026** (mở sẵn) | Bảng 3.1–3.5, Sơ đồ 3.1, tách Tổng / Định kỳ / Đột xuất, đã loại mẫu định vị Mức 3 và ghi rõ số đã loại. Khung cảnh báo ở đầu trang ghi những chỗ số còn tạm, ví dụ điểm chưa xếp mức định vị. Khu vực xếp theo nhóm đi lấy mẫu; đơn vị cấp nước xếp theo cơ sở phụ trách cấp nước của mẫu, không theo phường/xã; Bảng 3.5 xếp theo nơi đặt điểm. | CSV từng bảng |
+| Tab 1: Thực trạng, bộ nền 2025 | Thống kê **mô tả** trên mẫu (đơn vị = mẫu): đếm, tỷ lệ theo nhóm thông số, khu vực, loại mẫu. Không suy luận thống kê. | CSV theo nhóm thông số / khu vực / loại mẫu |
 | Tab 2: Bộ tiêu chí & trọng số | Kết quả KAMET và trọng số AHP (đơn vị = tiêu chí), đọc trực tiếp từ DB | CSV bảng KAMET / bảng trọng số AHP |
 | Tab 3: Kiểm chứng & bản đồ ưu tiên | Kết quả mục 4.2, bộ nền 2025 (đơn vị = điểm) | Export CSV, Export PDF |
 
-- **XUẤT BÁO CÁO TỔNG (PDF)**: gom toàn bộ kết quả thành một báo cáo nhiều trang. Báo cáo này chứa số liệu nền 2025, không phải báo cáo kết quả đề tài. Mất khoảng 20–30 giây; chờ xong rồi mới đóng cửa sổ. Thời điểm ghi ở chân trang là lần kiểm chứng đang hiện ở Tab 3. Một tab chưa tải được thì hệ thống báo lỗi và không xuất: đóng rồi mở lại cửa sổ. Chữ trong PDF là ảnh nên không chọn hay tìm được; cần số liệu thì dùng CSV.
+- **XUẤT BÁO CÁO TỔNG (PDF)**: gom toàn bộ kết quả thành một báo cáo nhiều trang. Tab 1 trong báo cáo là bộ đang chọn (2026 hoặc 2025); Tab 3 luôn là số liệu nền 2025, không đưa vào kết quả đề tài. Mất khoảng 20–30 giây; chờ xong rồi mới đóng cửa sổ. Thời điểm ghi ở chân trang là lần kiểm chứng đang hiện ở Tab 3. Một tab chưa tải được thì hệ thống báo lỗi và không xuất: đóng rồi mở lại cửa sổ. Chữ trong PDF là ảnh nên không chọn hay tìm được; cần số liệu thì dùng CSV.
 
 ### Lưu ý về đơn vị phân tích (tránh nhầm khi viết báo cáo)
 - Bộ nghiên cứu 2026: 462 mẫu ứng với 462 điểm; phân tích chính dùng điểm có mẫu định kỳ.
-- Tab 1: đơn vị là **mẫu** (n = 2.515, bộ nền 2025).
+- Tab 1, bộ 2026: mỗi bảng ghi đơn vị ngay dưới tên bảng (điểm, mẫu hoặc phường/xã). Tab 1, bộ nền 2025: đơn vị là **mẫu** (n = 2.515).
 - Tab 2: đơn vị là **tiêu chí**.
-- Tab 3 và mục 3.1–3.3, 4.2: đơn vị là **điểm giám sát** (N = 1.330, bộ nền 2025, trước khi loại điểm thiếu độ phủ). Một điểm "không đạt" nếu có ≥ 1 mẫu không đạt, nên tỷ lệ ở Tab 3 khác Tab 1.
+- Tab 3 và mục 3.1–3.3, 4.2: đơn vị là **điểm giám sát** (N = 1.330, bộ nền 2025, trước khi loại điểm thiếu độ phủ). Một điểm "không đạt" nếu có ≥ 1 mẫu không đạt, nên tỷ lệ ở Tab 3 khác Tab 1 (bộ nền 2025).
 
 ---
 
@@ -443,7 +444,7 @@ Bộ kiểm định thống kê đã được đối chiếu với kết quả c
 
 ## Danh mục kiểm tra trước khi công bố kết quả
 
-- [ ] Mọi số liệu trong báo cáo lấy từ bộ 2026 (462 mẫu, 462 điểm), không lẫn số của Tab 1, Tab 3 (bộ nền 2025).
+- [ ] Mọi số liệu trong báo cáo lấy từ bộ 2026 (462 mẫu, 462 điểm), không lẫn số của bộ nền 2025 (Tab 1 khi chọn **Bộ nền 2025**, và Tab 3).
 - [ ] Trang `Data_2026` đã được đơn vị cấp nước điền và rà; `Loi_dong_bo` không còn ô lỗi.
 - [ ] Bước 1: đã chốt vào `delphi_criteria`, không còn tiêu chí `vong_sau` ngoài kế hoạch.
 - [ ] Bước 2: CR tổng hợp ≤ 0,10 ở mọi ma trận, số chuyên gia đủ, đã lưu trọng số (tổng = 1).
