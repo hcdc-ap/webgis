@@ -27,7 +27,7 @@ Tổng `v_csccn`: 3.610.956 → **3.813.756** (87 cơ sở). Theo khu vực (34/
 `test/sql/csccn_active_test.sql` (cập nhật hằng số 3.813.756; thêm kiểm từng id, đồng bộ units/stations, Tân Hiệp = Tân Hiệp 2 = 300.000, 2 ngoại lệ). Chạy bằng `run_csccn_active_test.sh` (áp 2 migration SPEC-012 + migration này 2 lần rồi `ROLLBACK`): 0 lỗi.
 
 ## 6. Sao lưu và hoàn tác
-Bản sao 15+15 dòng trước khi sửa: `docs/HoidongNCKH/_workspace_5TV/_private_backups/cnat_capacity_before_20261224.json` (ngoài git; file gồm cả Uyên Hưng, Phước Vĩnh để tham chiếu). Hoàn tác = `update` lại từ tệp này.
+Bản sao 15+15 dòng trước khi sửa: `docs/HoidongNCKH/_workspace_5TV/_private_backups/cnat_capacity_before_20261224.json` (ngoài git; chủ đề tài cho xóa ngày 30/12/2026; file gồm cả Uyên Hưng, Phước Vĩnh để tham chiếu). Hoàn tác = `update` lại từ tệp này.
 
 ## 7. Trạng thái triển khai
 Chủ đề tài chốt 2026-12-24: giữ nguyên Uyên Hưng 26.000 (lộ trình 2027 đã được đơn vị xác nhận; CNAT tự mâu thuẫn 20.000/37.000/40.000) và Phước Vĩnh 3.500 (giấy phép mới, công suất KH 2027 = 3.500; CNAT ghi 2.000). Review chéo: Codex (sửa `pg_temp`, thêm kiểm từng id; ghi chú Phước Vĩnh dẫn tới ngoại lệ), agy: không có phát hiện. Áp DB thật 2026-12-24: `v_csccn` 87 cơ sở, tổng 3.813.756; 0 dòng lệch units/stations; Tân Hiệp = Tân Hiệp 2 = 300.000. Việc còn mở: xác minh giấy phép Tân Hiệp với SAWACO; hỏi lại đơn vị về Dĩ An, Khu Liên Hợp, Kênh Đông, Thủ Đức, Tóc Tiên II (dòng riêng chưa có).
