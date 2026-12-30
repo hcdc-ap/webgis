@@ -35,4 +35,10 @@ assert.strictEqual(S.getRawValue({ gan_o_nhiem: true, xam_nhap_man: null }, C.KN
 assert.strictEqual(S.getRawValue({ gan_o_nhiem: false, xam_nhap_man: false }, C.KN08), false);
 // làm tròn biên: 10.000065 và 10.00007 phải cùng một điểm
 assert.strictEqual(S.makePointCode(10.000065, 106.1), S.makePointCode(10.00007, 106.1));
+// SPEC-025 (5.9): R bằng nhau thì phá thế theo point_code; mọi lệnh tải theo trang phải có thứ tự cố định
+const hang = (ds) => S.rankAndGroupByQuartile(ds.map((c) => ({ point_code: c, R: c === 'C' ? 0.9 : 0.5 }))).map((p) => p.point_code + p.xep_hang).sort().join();
+assert.strictEqual(hang(['B', 'A', 'C']), 'A2,B3,C1'); assert.strictEqual(hang(['C', 'A', 'B']), 'A2,B3,C1');
+const app = require('fs').readFileSync(__dirname + '/../app.js', 'utf8'), goi = app.split(/fetchAllRows\(\s*'/).slice(1).map((x) => x.slice(0, 400).split(/\n\s*\);|\)\),|\)\);/)[0]);
+assert.ok(goi.length >= 8); goi.forEach((x) => assert.ok(/\.order\(/.test(x), 'thiếu order: ' + x));
+assert.match(app, /'lat, lng, hl_vs, maphuong_temp, sampling_date, status'[\s\S]{0,400}\.order\('id'\)\s*\.range\(/, 'gộp mẫu thiếu order');
 console.log('✅ review_fixes_test: tất cả khớp');

@@ -661,7 +661,8 @@ def _auc_cum(y, s, cum, n_boot, seed):
         if mau > 0:
             kq.append((c @ A @ c) / mau)
     ci = [safe_float(np.percentile(kq, 2.5)), safe_float(np.percentile(kq, 97.5))] if kq else [None, None]
-    return {"auc": safe_float(roc_auc_score(y, s)), "ci95": ci, "n_lap_hop_le": len(kq), "n_cum": int(len(uniq))}
+    a = roc_auc_score(y, s)
+    return {"auc": safe_float(a), "ci95": ci, "n_lap_hop_le": len(kq), "n_cum": int(len(uniq)), "lech_boot": safe_float(np.mean(kq) - a) if kq else None, "se_boot": safe_float(np.std(kq, ddof=1)) if len(kq) > 1 else None}
 
 
 def _fisher_3x2(obs):
@@ -683,6 +684,47 @@ def _phat_hien_top(y, s, ty_le=0.2):
     return float((y[tren].sum() + y[bang].sum() * (k - tren.sum()) / bang.sum()) / y.sum()), k
 
 
+def _ranksum_chinh_xac(y, s):
+    """p hai phía từ phân phối hoán vị đầy đủ của tổng hạng (kể cả khi trùng hạng)."""
+    h = np.rint(2 * st.rankdata(s)).astype(int); k = int(min(y.sum(), len(y) - y.sum())); nho = y == (1 if y.sum() == k else 0)
+    dp = np.zeros((k + 1, int(np.sort(h)[-k:].sum()) + 1)); dp[0, 0] = 1
+    for v in h:
+        dp[1:, v:] += dp[:-1, :dp.shape[1] - v].copy()
+    e = k * (len(y) + 1); lech = np.abs(np.arange(dp.shape[1]) - e)
+    return float(min(1.0, dp[k][lech >= abs(h[nho].sum() - e)].sum() / dp[k].sum()))
+
+
+def _bang_stata(chinh, h, cot, co_hoi_quy):
+    """Các đại lượng mà lệnh Stata in ra nhưng kết quả hiện có chưa có (SPEC-026). Trình bày ở stata-core.js."""
+    y, s = chinh["y"].values.astype(int), chinh["s"].values.astype(float); n, k = len(y), int(y.sum()); ra = {"n": n, "n_khong_dat": k}
+    obs = np.array([[int(((chinh["nhom"] == g) & (y == v)).sum()) for v in (0, 1)] for g in NHOM3]); ra["bang"] = obs.tolist()
+    if not 0 < k < n:
+        return ra
+    co = obs.sum(1) > 0
+    if co.sum() > 1:
+        chi2, p, df, _ = st.chi2_contingency(obs[co], correction=False)
+        diem = np.arange(1.0, 4) - (np.arange(1.0, 4) * obs.sum(1)).sum() / n; sxx = (obs.sum(1) * diem ** 2).sum()
+        b = (diem * obs[:, 1]).sum() / sxx; se = np.sqrt(k / n * (1 - k / n) / sxx); lech = max(0.0, chi2 - (b / se) ** 2)
+        ra["chi2"] = {"chi2": safe_float(chi2), "df": int(df), "p": safe_float(p)}
+        ra["xu_huong"] = {"thong_ke": safe_float(b), "se": safe_float(se), "z": safe_float(b / se), "p": safe_float(2 * st.norm.sf(abs(b / se))), "lech_chi2": safe_float(lech), "lech_df": int(df) - 1, "lech_p": safe_float(st.chi2.sf(lech, df - 1)) if df > 1 else None}
+    hang = st.rankdata(s); t = np.unique(s, return_counts=True)[1].astype(float); v0 = (n - k) * k * (n + 1) / 12; dc = -(n - k) * k * (t ** 3 - t).sum() / (12 * n * (n - 1))
+    ra["ranksum"] = {"tong_0": safe_float(hang[y == 0].sum()), "tong_1": safe_float(hang[y == 1].sum()), "var": safe_float(v0), "trung": safe_float(dc)}
+    if v0 + dc > 0:
+        z = (hang[y == 0].sum() - (n - k) * (n + 1) / 2) / np.sqrt(v0 + dc)
+        ra["ranksum"].update({"z": safe_float(z), "p": safe_float(2 * st.norm.sf(abs(z))), "p_chinh_xac": safe_float(_ranksum_chinh_xac(y, s)) if n <= 200 else None})
+    if min(k, n - k) > 1:   # sai số chuẩn DeLong
+        c = s[y == 1][:, None] - s[y == 0][None, :]; c = (c > 0) + 0.5 * (c == 0); se = np.sqrt(c.mean(1).var(ddof=1) / k + c.mean(0).var(ddof=1) / (n - k))
+        ra["roctab"] = {"auc": safe_float(c.mean()), "se": safe_float(se), "ci95": [safe_float(max(0.0, c.mean() - st.norm.ppf(0.975) * se)), safe_float(min(1.0, c.mean() + st.norm.ppf(0.975) * se))]}
+    ra["nguong"] = [[float(c), float((s[y == 1] >= c).mean()), float((s[y == 0] < c).mean()), float(((s >= c) == (y == 1)).mean())] for c in np.unique(s)]   # ngưỡng, độ nhạy, độ đặc hiệu, tỷ lệ xếp đúng
+    if co_hoi_quy:
+        m, _ = _fit_logit_safe(h["khong_dat"].astype(int), sm.add_constant(h[cot].astype(float)))
+        if m is not None:
+            ci = m.conf_int()
+            ra["logistic"] = {"n": int(m.nobs), "ll": safe_float(m.llf), "lr": safe_float(m.llr), "df": int(m.df_model), "p": safe_float(m.llr_pvalue), "r2": safe_float(m.prsquared),
+                              "bien": [[c] + [safe_float(v) for v in (np.exp(m.params[c]), np.exp(m.params[c]) * m.bse[c], m.tvalues[c], m.pvalues[c], np.exp(ci.loc[c, 0]), np.exp(ci.loc[c, 1]))] for c in cot + ["const"]]}
+    return ra
+
+
 def _nghien_cuu_phu(d, n_boot, seed):
     y, s = d["y"].values.astype(int), d["s"].values.astype(float)
     ra = {}
@@ -697,11 +739,14 @@ def _nghien_cuu_phu(d, n_boot, seed):
         ra["so_sanh_nhom"] = {"phep": "Fisher–Freeman–Halton" if it and len(co) > 2 else "Fisher" if it else "χ²", "thong_ke": None if it else safe_float(chi2),
                               "p": safe_float(p), "p_hien": format_p(p), "ky_vong_nho_nhat": safe_float(ky_vong.min())}
         x = Table(obs, shift_zeros=False).test_ordinal_association(row_scores=np.array([NHOM3.index(g) + 1.0 for g in co]), col_scores=np.array([0.0, 1.0]))
-        ra["xu_huong"] = {"z": safe_float(x.zscore), "p": safe_float(x.pvalue), "p_hien": format_p(x.pvalue)}
+        z = x.zscore * np.sqrt(obs.sum() / (obs.sum() - 1)); p = 2 * st.norm.sf(abs(z))   # SPEC-026: phương sai chia N như nptrend của Stata; statsmodels chia N - 1
+        ra["xu_huong"] = {"z": safe_float(z), "p": safe_float(p), "p_hien": format_p(p)}
     if len(np.unique(y)) < 2:
         return ra
-    u, p = st.mannwhitneyu(s[y == 1], s[y == 0], alternative="two-sided")
-    ra["mann_whitney"] = {"u": safe_float(u), "p": safe_float(p), "p_hien": format_p(p), "trung_vi_khong_dat": safe_float(np.median(s[y == 1])), "trung_vi_dat": safe_float(np.median(s[y == 0]))}
+    # SPEC-026: không hiệu chỉnh liên tục; từ 200 điểm trở xuống dùng p chính xác, như ranksum của Stata
+    u, xx = st.mannwhitneyu(s[y == 1], s[y == 0], alternative="two-sided", method="asymptotic", use_continuity=False)
+    cx = _ranksum_chinh_xac(y, s) if len(y) <= 200 else None; p = xx if cx is None else cx
+    ra["mann_whitney"] = {"u": safe_float(u), "p": safe_float(p), "p_hien": format_p(p), "p_xap_xi": safe_float(xx), "p_chinh_xac": safe_float(cx), "trung_vi_khong_dat": safe_float(np.median(s[y == 1])), "trung_vi_dat": safe_float(np.median(s[y == 0]))}
     f, t, _ = roc_curve(y, s)
     ra["roc"] = {"fpr": f.tolist(), "tpr": t.tolist()}
     cat = _finite_youden_cut(y, s)
@@ -789,7 +834,8 @@ def run_research_validation(points: list, phuong_an: list, bootstrap_n: int = 20
         hoi_quy.update({"ket_qua": m} if m["result"] else {"ly_do": "; ".join(m["warnings"]) or "mô hình không hội tụ"})
     else:
         hoi_quy["ly_do"] = "dưới 10 điểm không đạt cho mỗi biến"
-    return {"loai": "nghien_cuu_2026", "chinh": pc, "phu": phu, "do_nhay": do_nhay,
+    stata = _bang_stata(chinh, du, cot, "ket_qua" in hoi_quy) if len(chinh) else None
+    return {"loai": "nghien_cuu_2026", "stata": stata, "chinh": pc, "phu": phu, "do_nhay": do_nhay,
             "trong_so": [{"muc": m, "auc_thap": min(x)[0], "auc_cao": max(x)[0], "n": len(x)} for m, x in sorted(muc.items())], "hoi_quy": hoi_quy,
             "metadata": {"n_points": len(df), "n_khong_dat": k, "bootstrap_n": bootstrap_n, "random_state": random_state, "elapsed_seconds": round(time.time() - t0, 3), "library_versions": library_versions()}}
 

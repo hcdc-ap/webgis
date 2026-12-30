@@ -2465,3 +2465,12 @@
       #plan-quota tfoot td { position: sticky; bottom: 0; background: #f8fafc; font-weight: 600; box-shadow: 0 -1px 0 #cbd5e1; }
       #modal-plan .gis-modal-footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
       #modal-plan .gis-modal-footer .btn-cancel { margin-left: auto; }
+      /* SPEC-026: kết quả kiểm định theo bố cục Stata */
+      .stata-khoi { border: 1px solid #9aa5ad; margin: 0 0 14px; max-width: 760px; }
+      .stata-dau { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #e8ecef; border-bottom: 1px solid #9aa5ad; padding: 4px 10px; }
+      .stata-dau button { margin: 0; }
+      .stata-cuon { overflow-x: auto; }
+      .stata-hinh { display: inline-block; vertical-align: top; background: #fff; color: #000; }
+      .stata-hinh pre { margin: 0; padding: 12px; background: #fff; color: #000; font: 13px/1.28 Consolas, 'Courier New', monospace; white-space: pre; }
+      .stata-hinh svg { display: block; }
+      .stata-nguon { padding: 4px 12px 8px; font: 11px Arial, sans-serif; color: #444; }

@@ -286,7 +286,7 @@
       return 'Thấp';
     }
 
-    var sorted = [...withR].sort(function (a, b) { return b.R - a.R; });
+    var sorted = [...withR].sort(function (a, b) { return b.R - a.R || (a.point_code < b.point_code ? -1 : 1); }); // INV-08
     var rankMap = {};
     sorted.forEach(function (p, idx) { rankMap[p.point_code] = idx + 1; });
 

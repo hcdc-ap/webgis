@@ -312,7 +312,13 @@ async function loadExistingSubmissions() {
     if (!state) return; // ma trận này không còn tồn tại trong hierarchy hiện tại
 
     // Khôi phục lại các lựa chọn dropdown từ ma trận đã lưu
-    const savedMatrix = row.matrix;
+    // Xếp lại theo MÃ tiêu chí: bộ tiêu chí đã đổi thì để trống, không gán điểm cũ sang cặp khác
+    const savedMatrix = AHPCore.xepLaiMaTran(row, state.items.map((it) => it.ma_tieu_chi));
+    if (!savedMatrix) {
+      document.getElementById(`cr-box-${row.ma_tran_key}`).innerHTML =
+        '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Bộ tiêu chí đã thay đổi, xin so sánh lại phần này.';
+      return;
+    }
     for (let i = 0; i < state.n; i++) {
       for (let j = i + 1; j < state.n; j++) {
         if (savedMatrix && savedMatrix[i] && savedMatrix[i][j] !== undefined) {

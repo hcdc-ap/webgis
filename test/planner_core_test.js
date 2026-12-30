@@ -743,5 +743,45 @@ t('SPEC-014: bỏ trạm của cơ sở đã loại làm đổi phân loại Đ�
   assert.notStrictEqual(a.join(), b.join());
 });
 
+// ---------- SPEC-025 (5.5): hoán đổi tính tăng dần phải giống hệt cách kiểm lại toàn bộ ----------
+function hoanDoiCu(plan, pool, Q, opt) { // cách tính trước SPEC-025, chỉ dùng để đối chiếu
+  const EPS = 1e-9, la = opt.lambda || 0, th = opt.threshold, o = { dMinM: opt.dMinM, threshold: th };
+  const key = (p) => (p.R === null ? -Infinity : p.R + la * (p.khong_dat_nam_truoc === 1 ? 1 : 0)), cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const xau = (a, b) => ['shortage', 'dev'].some((t) => Object.keys(b[t]).some((k) => b[t][k] > (a[t][k] || 0))), duoi = (p) => p.R === null || p.R < th - EPS;
+  let cur = plan.slice(); const swaps = [];
+  let cand = pool.filter((c) => c.R !== null && c.unit_code && c.do_tin_cay_toa_do !== 'khong_tim_thay' && !plan.some((p) => p.point_code === c.point_code))
+    .sort((a, b) => { const d = key(b) - key(a); return Math.abs(d) > EPS ? d : cmp(a.point_code, b.point_code); });
+  for (let s = 0; s < opt.maxSwaps; s++) {
+    const base = P.checkPlan(cur, Q, o), inv = {}; let best = null;
+    base.violations.forEach((v) => { if (v.type === 'khoang_cach') { inv[v.a] = inv[v.b] = true; }
+      if ((v.type === 'lech_dinh_muc' && v.co > v.can) || v.type === 'thieu_vi_tri') cur.forEach((p) => { if (p.unit_code === v.unit_code) inv[p.point_code] = true; }); });
+    cur.filter((p) => inv[p.point_code] || duoi(p) || !p.unit_code).forEach((p) => cand.forEach((c) => {
+      const n = P.checkPlan(cur.filter((x) => x.point_code !== p.point_code).concat([c]), Q, o); if (xau(base, n)) return;
+      const dh = base.hard - n.hard, dk = key(c) - key(p);
+      if (!(dh > 0 || (dh === 0 && dk > EPS)) || (dh === 0 && !duoi(p) && p.unit_code) || (dh === 0 && !(c.R - (p.R || 0) > EPS || p.R === null))) return;
+      const hoa = best && (dk === best.dk || Math.abs(dk - best.dk) <= EPS);
+      if (!best || dh > best.dh || (dh === best.dh && ((!hoa && dk > best.dk) || (hoa && cmp(p.point_code + '|' + c.point_code, best.p.point_code + '|' + best.c.point_code) < 0)))) best = { p, c, dh, dk };
+    }));
+    if (!best) break;
+    cur = cur.filter((x) => x.point_code !== best.p.point_code).concat([best.c]); cand = cand.filter((c) => c !== best.c);
+    swaps.push([best.p.point_code, best.c.point_code, best.dh]);
+  }
+  return { swaps, final: cur.map((x) => x.point_code) };
+}
+t('SPEC-025: hoán đổi giống hệt cách kiểm lại toàn bộ trên 150 bộ ngẫu nhiên', () => {
+  let s = 20261230, tong = 0, cung = 0; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, chon = (a) => a[Math.floor(r() * a.length)];
+  const tao = (k) => pt(k, 10.7 + r() * 0.02, 106.6 + r() * 0.02, chon(['A', 'B', 'C', 'D', null]), chon(['Đầu', 'Giữa', 'Cuối', 'Cuối', null]), r() < 0.1 ? null : Math.round(r() * 10) / 10,
+    { do_tin_cay_toa_do: chon(['goc', 'goc', 'goc', 'thap', 'khong_tim_thay']), khong_dat_nam_truoc: r() < 0.3 ? 1 : 0 });
+  for (let i = 0; i < 150; i++) {
+    const plan = Array.from({ length: 10 }, (_, k) => tao('p' + k)), px = Array.from({ length: 22 }, (_, k) => tao('c' + k));
+    if (i % 5 === 0) plan.push(Object.assign({}, plan[0], { unit_code: 'B' })); // mã bị lặp
+    const Q = ['A', 'B', 'C'].map((u) => ({ unit_code: u, tong_mau_dinh_muc: Math.floor(r() * 6), min_dau: Math.floor(r() * 2), min_giua: Math.floor(r() * 2), min_cuoi: Math.floor(r() * 3) }));
+    const opt = { dMinM: chon([0, 300, 700]), threshold: chon([0.3, 0.6]), lambda: chon([0, 0.3]), maxSwaps: 5 }, moi = P.proposeSwapsB(plan, px, Q, opt);
+    const cu = hoanDoiCu(plan, px, Q, opt); assert.deepStrictEqual({ swaps: moi.swaps.map((x) => [x.bo, x.them, x.giam_vi_pham_cung]), final: moi.final.map((x) => x.point_code) }, cu, 'bộ ' + i);
+    tong += cu.swaps.length; cung += cu.swaps.filter((x) => x[2] > 0).length;
+  }
+  assert.ok(tong > 200 && cung > 100, 'dữ liệu thử phải sinh đủ hoán đổi: ' + tong + '/' + cung);
+});
+
 console.log('\n' + (fail === 0 ? '✅ TẤT CẢ ĐẠT' : '❌ CÓ LỖI') + ` — ${pass} đạt, ${fail} lỗi`);
 process.exit(fail === 0 ? 0 : 1);

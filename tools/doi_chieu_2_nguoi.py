@@ -1,4 +1,9 @@
-"""Đối chiếu hai người tính độc lập cho Delphi (KAMET, I-CVI) và AHP (SPEC-018; đề cương: lệch tuyệt đối <= 0,001).
+"""Đối chiếu hai lần tính độc lập: Delphi (KAMET, I-CVI), AHP, điểm R và R_NC, kiểm chứng (SPEC-018, 026; đề cương: lệch tuyệt đối <= 0,001).
+
+Tự động (cần Excel trên Windows): tạo sổ công thức, cho Excel tính, so sánh, ghi biên bản.
+  python tools/doi_chieu_2_nguoi.py tu-dong TEP --nguoi-2 "Người chạy webapp" [--ra thu_muc]
+TEP là doi_chieu_*.json (Delphi, AHP), doi_chieu_diem_nguy_co_*.csv (R, R_NC) hoặc kiem_chung_2026_*.csv (kiểm định).
+Chưa có --nguoi-1 thì biên bản ghi CHỜ NGƯỜI THỨ HAI KIỂM CHỨNG. Người đó tự mở sổ, kiểm tra, Lưu, rồi chạy `so-sanh` với tên mình.
 
 Người 2 (công cụ web): bấm "Xuất đối chiếu" -> doi_chieu_*.json (phiếu thô chỉ có mã chuyên gia + kết quả của công cụ).
 Người 1 (Excel):
@@ -8,11 +13,14 @@ So sánh:
   python tools/doi_chieu_2_nguoi.py so-sanh nguoi1.xlsx doi_chieu.json --nguoi-1 MA1 --nguoi-2 MA2 [--ra thu_muc]
       Ghi bang_doi_chieu.csv và bien_ban_doi_chieu.md; mã thoát 1 nếu có chỉ số lệch hoặc thiếu.
 """
-import argparse, csv, hashlib, json, os, sys
+import argparse, csv, hashlib, json, os, subprocess, sys
 from datetime import datetime
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter as L
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from doi_chieu_2026 import so_lieu_csv, tao_excel_csv
 
 NGUONG_LECH = 0.001
 RI = [0, 0, 0.58, 0.90, 1.12, 1.24, 1.32, 1.41, 1.45, 1.49, 1.51]
@@ -37,6 +45,8 @@ def nhom_ahp(criteria):
 
 
 def tao_excel(src, out):
+    if src.lower().endswith(".csv"):
+        return tao_excel_csv(src, out)
     goi, sha = doc(src)
     d = goi["du_lieu"]
     crit, resp = d["criteria"], d["responses"]
@@ -171,10 +181,13 @@ def ket_qua_web(goi):
 
 
 def so_sanh(xlsx, src, nguoi1, nguoi2, ra):
-    if nguoi1.strip().lower() == nguoi2.strip().lower():
+    if (nguoi1 or "").strip().lower() == nguoi2.strip().lower():
         raise SystemExit("Người 1 và người 2 phải là hai người khác nhau.")
-    goi, sha = doc(src)
-    a, b = ket_qua_excel(xlsx, sha), ket_qua_web(goi)
+    chua = []
+    if src.lower().endswith(".csv"):
+        a, b, chua, sha = so_lieu_csv(xlsx, src)
+    else:
+        goi, sha = doc(src); a, b = ket_qua_excel(xlsx, sha), ket_qua_web(goi)
     dong, lech = [], 0
     for ten in sorted(set(a) | set(b)):
         x, y = a.get(ten), b.get(ten)
@@ -188,15 +201,25 @@ def so_sanh(xlsx, src, nguoi1, nguoi2, ra):
         csv.writer(f).writerows([["chi_so", "nguoi_1_excel", "nguoi_2_cong_cu", "chenh_lech", "ket_luan"]] + dong)
     lon = max((r[3] for r in dong if r[3] is not None), default=0)
     with open(os.path.join(ra, "bien_ban_doi_chieu.md"), "w", encoding="utf-8") as f:
-        f.write(f"# Biên bản đối chiếu hai lần tính (Delphi, AHP)\n\n- Thời điểm: {datetime.now():%d/%m/%Y %H:%M}\n"
-                f"- Người 1 (Excel): {nguoi1}\n- Người 2 (công cụ tính): {nguoi2}\n- SHA-256 dữ liệu: `{sha}`\n"
+        f.write(f"# Biên bản đối chiếu hai lần tính\n\n- Tệp dữ liệu: {os.path.basename(src)}\n- Thời điểm: {datetime.now():%d/%m/%Y %H:%M}\n"
+                + (f"- Người 1 (kiểm chứng bằng Excel): {nguoi1}\n" if nguoi1 else f"- Sổ Excel: {nguoi2} cho chạy tự động\n- **CHỜ NGƯỜI THỨ HAI KIỂM CHỨNG**: chưa có ai khác kiểm tra độc lập\n")
+                + f"- Người 2 (HCDC-Sentinel): {nguoi2}\n- Công cụ: Microsoft Excel (công thức) và HCDC-Sentinel. Stata: không dùng\n- SHA-256 dữ liệu: `{sha}`\n"
                 f"- Số chỉ số so sánh: {len(dong)}; khớp: {len(dong)-lech}; lệch hoặc thiếu: {lech}\n"
                 f"- Chênh lệch tuyệt đối lớn nhất: {lon:.6f} (ngưỡng {NGUONG_LECH})\n- Kết luận: {'ĐẠT' if not lech else 'CHƯA ĐẠT, phải giải thích và xử lý trước khi báo cáo'}\n")
         if lech:
             f.write("\n| Chỉ số | Người 1 | Người 2 |\n|---|---|---|\n" + "".join(f"| {r[0]} | {r[1]} | {r[2]} |\n" for r in dong if r[4] == "LỆCH"))
+        if chua: f.write("\n**Chưa đối chiếu được bằng Excel:** " + "; ".join(chua) + ".\n")
         f.write("\nNgười 1 ký: ....................    Người 2 ký: ....................\n")
     print(f"{len(dong)} chỉ số, {lech} lệch/thiếu, chênh lớn nhất {lon:.6f}. Kết quả ở {ra}")
     return 1 if lech else 0
+
+
+def tinh_excel(path):
+    """Mở sổ bằng Excel, tính lại toàn bộ rồi lưu. Đường dẫn truyền qua biến môi trường nên dấu nháy trong tên không thành lệnh."""
+    ps = ("$x=New-Object -ComObject Excel.Application;$x.DisplayAlerts=$false;try{$w=$x.Workbooks.Open($env:SO_EXCEL);$x.CalculateFull();$w.Save();$w.Close($false)}"
+          "finally{$x.Quit();[void][Runtime.InteropServices.Marshal]::ReleaseComObject($x)}")
+    if subprocess.run(["powershell", "-NoProfile", "-Command", "$ErrorActionPreference='Stop';" + ps], env={**os.environ, "SO_EXCEL": os.path.abspath(path)}).returncode:
+        raise SystemExit("Không cho Excel tính được: mở sổ bằng Excel, bấm Lưu, rồi chạy lệnh so-sanh.")
 
 
 def main(argv=None):
@@ -204,9 +227,15 @@ def main(argv=None):
     s = p.add_subparsers(dest="lenh", required=True)
     t = s.add_parser("tao-excel"); t.add_argument("du_lieu"); t.add_argument("xlsx")
     c = s.add_parser("so-sanh"); c.add_argument("xlsx"); c.add_argument("du_lieu")
-    c.add_argument("--nguoi-1", required=True); c.add_argument("--nguoi-2", required=True); c.add_argument("--ra", default="doi_chieu")
+    c.add_argument("--nguoi-1"); c.add_argument("--nguoi-2", required=True); c.add_argument("--ra", default="doi_chieu")
+    d = s.add_parser("tu-dong"); d.add_argument("du_lieu"); d.add_argument("--nguoi-2", required=True); d.add_argument("--ra", default="doi_chieu")
     a = p.parse_args(argv)
     if a.lenh == "tao-excel": return tao_excel(a.du_lieu, a.xlsx)
+    if a.lenh == "tu-dong":
+        os.makedirs(a.ra, exist_ok=True); so = os.path.join(a.ra, "so_excel_" + os.path.splitext(os.path.basename(a.du_lieu))[0] + ".xlsx")
+        if os.path.exists(so): raise SystemExit(f"Đã có {so}: có thể là bản người khác đã kiểm. Chọn --ra khác hoặc tự chuyển tệp đi.")
+        tao_excel(a.du_lieu, so); tinh_excel(so)
+        return so_sanh(so, a.du_lieu, None, a.nguoi_2, a.ra)
     return so_sanh(a.xlsx, a.du_lieu, a.nguoi_1, a.nguoi_2, a.ra)
 
 

@@ -3192,6 +3192,7 @@ async function executeImport() {
         // Công thức và quy tắc: AHPCore.phanTichDelphi (Bảng 1.3 và mục 2.4.2 đề cương, SPEC-018).
         // ================================================================
         let kametAnalysisResult = []; // Cache kết quả tính toán gần nhất (chưa commit)
+        let kametPhieu = []; // phiếu đã dùng để tính: máy chủ so lại khi chốt
         let kametCoverage = { r1: 0, r2: 0 }; // số chuyên gia đã nộp vòng 1 / vòng 2 (cảnh báo chốt khi thiếu phiếu vòng 2)
 
         function kametBadge(status) {
@@ -3242,6 +3243,7 @@ async function executeImport() {
             if (errCrit) throw errCrit;
 
             kametAnalysisResult = AHPCore.phanTichDelphi(criteria || [], responses);
+            kametPhieu = responses;
             const coverOf = (v) => new Set(responses.filter((r) => r.vong === v).map((r) => r.ma_chuyen_gia)).size;
             kametCoverage = { r1: coverOf(1), r2: coverOf(2) };
 
@@ -3386,43 +3388,29 @@ async function executeImport() {
           }
 
           try {
-            const updates = kametAnalysisResult.map((r) =>
-              supabaseClient
-                .from('delphi_criteria')
-                .update({
-                  trang_thai: r.de_xuat,
-                  mdqi: r.mdqi,
-                  mqi: r.mqi,
-                  qqi: r.qqi,
-                  vqi: r.vqi,
-                  doi_toi_da: r.doi_toi_da,
-                  icvi: r.icvi,
-                  mqi_kha_thi: r.mqi_kha_thi,
-                  ty_le_chua_co_dl: r.ty_le_chua_co_dl,
-                })
-                .eq('ma_tieu_chi', r.ma_tieu_chi)
-            );
-
-            const results = await Promise.all(updates);
-            const failed = results.filter((res) => res.error);
-
-            if (failed.length > 0) {
-              console.error('Lỗi khi chốt một số tiêu chí:', failed);
-              showToast(
-                'error',
-                `Có ${failed.length} tiêu chí lưu thất bại (kiểm tra quyền Admin / RLS).`
-              );
-            } else {
-              showToast(
-                'success',
-                `Đã chốt trạng thái cho ${kametAnalysisResult.length} tiêu chí.`
-              );
-            }
+            // Một giao dịch: ghi đủ hoặc không ghi gì; máy chủ từ chối nếu phiếu đã khác phiếu dùng để tính
+            const { data: n, error } = await supabaseClient.rpc('commit_kamet', {
+              p_rows: kametAnalysisResult.map((r) => ({
+                ma_tieu_chi: r.ma_tieu_chi,
+                trang_thai: r.de_xuat,
+                mdqi: r.mdqi,
+                mqi: r.mqi,
+                qqi: r.qqi,
+                vqi: r.vqi,
+                doi_toi_da: r.doi_toi_da,
+                icvi: r.icvi,
+                mqi_kha_thi: r.mqi_kha_thi,
+                ty_le_chua_co_dl: r.ty_le_chua_co_dl,
+              })),
+              p_phieu: kametPhieu,
+            });
+            if (error) throw error;
+            showToast('success', `Đã chốt trạng thái cho ${n} tiêu chí.`);
 
             await loadKametAnalysis(); // Tải lại để phản ánh trạng thái mới
           } catch (err) {
             console.error('❌ Lỗi chốt KAMET:', err);
-            showToast('error', 'Lỗi khi chốt kết quả: ' + err.message);
+            showToast('error', 'Chưa chốt được: ' + err.message);
           } finally {
             if (btn) {
               btn.disabled = false;
@@ -3992,18 +3980,25 @@ async function executeImport() {
           });
         }
 
-        async function ncChayKiemChung(mo) {
+        // Tính lại phải trùng bản khóa, nếu không thì dữ liệu hoặc công thức đã đổi. Không đọc kết cục: gọi TRƯỚC khi mở.
+        async function ncDoiChieuKhoa(lockId) {
           const [points, { data: l, error }] = await Promise.all([
             fetchAllRows('research_points', '*', (q) => q.eq('dataset_id', NC_BO).order('diem_id')),
-            supabaseClient.from('research_locks').select('payload').eq('id', mo.lock_id).maybeSingle(),
+            supabaseClient.from('research_locks').select('payload').eq('id', lockId).maybeSingle(),
           ]);
           if (error) throw error;
-          const khoa = l.payload.payload, theo = {}, daKhoa = {}, S = ScoringCore;
-          mo.diem.forEach((d) => { theo[d.diem_id] = d; }); l.payload.diem.forEach((d) => { daKhoa[d.diem_id] = d; });
-          const dn = S.phuongAnDoNhay(points, khoa);
-          // tính lại phải trùng bản khóa, nếu không thì dữ liệu hoặc công thức đã đổi
+          const khoa = l.payload.payload, daKhoa = {};
+          l.payload.diem.forEach((d) => { daKhoa[d.diem_id] = d; });
+          const dn = ScoringCore.phuongAnDoNhay(points, khoa);
           const lech = dn.goc.diem.filter((d) => { const k = daKhoa[d.diem_id]; return !k || (d.r_nc === null) !== (k.r_nc === null) || Math.abs(d.r_nc - k.r_nc) > 1e-6 || d.nhom_nc !== k.nhom_nc; });
-          if (lech.length || dn.goc.diem.length !== l.payload.diem.length || points.some((p) => !theo[p.diem_id])) throw new Error(`điểm tính lại không trùng bản khóa (${lech.length} điểm lệch). Không chạy kiểm chứng.`);
+          if (lech.length || dn.goc.diem.length !== l.payload.diem.length) throw new Error(`điểm tính lại không trùng bản khóa (${lech.length} điểm lệch). Không chạy kiểm chứng.`);
+          return { points, khoa, dn };
+        }
+
+        async function ncChayKiemChung(mo, { points, khoa, dn }) {
+          const theo = {}, S = ScoringCore;
+          mo.diem.forEach((d) => { theo[d.diem_id] = d; });
+          if (points.some((p) => !theo[p.diem_id])) throw new Error('kết cục trả về thiếu điểm của bộ dữ liệu. Không chạy kiểm chứng.');
           const cb = S.chuanBiDiem(points), codes = Object.keys(khoa.trong_so).filter((c) => /^(KN|HQ)/.test(c)).sort();
           const vao = points.map((p, i) => {
             const k = theo[p.diem_id], bien = {};
@@ -4024,6 +4019,34 @@ async function executeImport() {
           khong_ket_luan: 'Dưới 10 điểm không đạt: báo cáo số liệu nhưng <b>không kết luận</b> về khả năng phân biệt từ bộ dữ liệu này.',
           tham_do: 'Từ 10 điểm không đạt: kết luận ở mức <b>thăm dò</b>.',
         };
+        // SPEC-026: khối kết quả theo bố cục Stata. Dòng nguồn nằm trong khung được chụp để hình chép đi vẫn ghi đúng công cụ.
+        function ncHtmlStata(kq) {
+          const nguon = `<div class="stata-nguon">${escapeHtml(StataCore.nguon(kq))}</div>`, roc = StataCore.rocSvg(kq);
+          const khung = (ma, ten, than) => `<div class="stata-khoi"><div class="stata-dau"><b>${escapeHtml(ten)}</b><button class="btn-secondary" onclick="ncTaiHinhStata('${ma}', this)"><i class="fa-solid fa-image"></i> Tải hình</button></div><div class="stata-cuon" tabindex="0" role="region" aria-label="${escapeHtml(ten)}"><div class="stata-hinh" id="stata-${ma}">${than}${nguon}</div></div></div>`;
+          const ds = StataCore.khoi(kq).map((k) => khung(k.ma, k.ten, `<pre>${k.dong.map((d) => (d.startsWith('. ') ? `<b>${escapeHtml(d)}</b>` : escapeHtml(d))).join('\n')}</pre>`));
+          if (!ds.length) return '';
+          return `<h5>Kết quả kiểm định, trình bày theo bố cục Stata</h5><p><button class="btn-secondary" onclick="ncChepStata()"><i class="fa-solid fa-copy"></i> Sao chép tất cả</button> <button class="btn-secondary" onclick="ncTaiStata()"><i class="fa-solid fa-file-lines"></i> Tải tệp .txt</button></p>${ds.join('')}${roc ? khung('roc', 'Đường cong ROC', roc) : ''}`;
+        }
+        function ncTaiTep(blob, ten, duoi) {
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob); link.download = `hcdc-sentinel_${ten}_${new Date().toISOString().slice(0, 10)}.${duoi}`; link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+        }
+        async function ncTaiHinhStata(ma, nut) {
+          nut.disabled = true;
+          try {
+            await loadLib('html2canvas');
+            const o = document.getElementById('stata-' + ma), c = await html2canvas(o, { scale: 3, backgroundColor: '#ffffff', width: o.scrollWidth, windowWidth: Math.max(document.documentElement.clientWidth, o.scrollWidth + 40) });
+            const b = await new Promise((r) => c.toBlob(r, 'image/png'));
+            if (!b) throw new Error('trình duyệt không tạo được ảnh');
+            ncTaiTep(b, ma, 'png');
+          } catch (e) { showToast('error', 'Không tải được hình: ' + e.message); } finally { nut.disabled = false; }
+        }
+        async function ncChepStata() {
+          try { await navigator.clipboard.writeText(StataCore.vanBan(ncKiem.kq)); showToast('success', 'Đã sao chép.'); } catch (e) { showToast('error', 'Trình duyệt không cho sao chép: dùng nút Tải tệp .txt.'); }
+        }
+        function ncTaiStata() { ncTaiTep(new Blob(['\ufeff' + StataCore.vanBan(ncKiem.kq).replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }), 'kiem_dinh_2026', 'txt'); }
+
         function ncBangKiem({ kq, points, dn }) {
           const kc = (c, f = ncSo) => (c && c[0] !== null ? `${f(c[0])} đến ${f(c[1])}` : 'không tính được'), c = kq.chinh, p = kq.phu;
           const dongAuc = (x) => `<tr><td>${escapeHtml(x.ten)}</td>${x.ly_do ? `<td colspan="4">${x.n === undefined ? 'Chưa chạy được' : 'Không tính được'}: ${escapeHtml(x.ly_do)}</td>` : `<td>${x.n}</td><td>${x.n_khong_dat}</td><td>${x.auc === undefined ? `OR ${ncSo(x.or_r_nc_moi_0_1, 2)} mỗi 0,1` : ncSo(x.auc)}</td><td>${kc(x.ci95)}</td>`}</tr>`;
@@ -4038,7 +4061,7 @@ async function executeImport() {
             <h5>Phân tích chính: AUC của R_NC, mẫu định kỳ</h5>
             <p>${c.auc === undefined ? '' : `<b>AUC ${ncSo(c.auc)}</b>, khoảng tin cậy 95% ${kc(c.ci95)} (bootstrap theo ${c.n_cum} phường/xã, ${c.n_lap_hop_le} lần lặp hợp lệ).<br>`}${c.n} điểm, <b>${c.n_khong_dat}</b> điểm không đạt; ${c.n_khong_co_ket_cuc} điểm không có kết cục định kỳ; ${c.n_khong_co_diem} điểm thiếu R_NC; ${c.n_muc_3} điểm định vị Mức 3 bị loại.<br>${NC_KET_LUAN[c.ket_luan]}
             ${kq.xr08_khong_xet_man ? '<br>XR08 chưa xét xâm nhập mặn.' : ''}</p>
-            ${p.roc ? `<svg viewBox="0 0 110 110" width="260" role="img" aria-label="Đường cong ROC của R_NC"><rect x="8" y="2" width="100" height="100" fill="none" stroke="#999"/><line x1="8" y1="102" x2="108" y2="2" stroke="#bbb" stroke-dasharray="3"/><polyline fill="none" stroke="#00695c" stroke-width="1.5" points="${p.roc.fpr.map((x, i) => `${(8 + 100 * x).toFixed(2)},${(102 - 100 * p.roc.tpr[i]).toFixed(2)}`).join(' ')}"/><text x="58" y="109" font-size="6" text-anchor="middle">1 − độ đặc hiệu</text><text x="5" y="52" font-size="6" text-anchor="middle" transform="rotate(-90 5 52)">Độ nhạy</text></svg>` : ''}
+            ${ncHtmlStata(kq)}
             <h5>Phân tích phụ</h5>${bang(['Nhóm R_NC', 'Số điểm', 'Không đạt', 'Tỷ lệ', 'Khoảng tin cậy 95%'], (p.nhom || []).map((g) => `<tr><td>${g.nhom}</td><td>${g.n}</td><td>${g.khong_dat}</td><td>${ncPt(g.ty_le)}</td><td>${kc(g.ci95, ncPt)}</td></tr>`).join(''))}
             <ul>${phu.map((x) => `<li>${x}</li>`).join('')}</ul>
             <h5>Độ nhạy</h5>${bang(['Phương án', 'Số điểm', 'Không đạt', 'AUC', 'Khoảng tin cậy 95%'], (p.auc_kn ? [p.auc_kn] : []).concat(kq.do_nhay).map(dongAuc).join(''))}
@@ -4056,13 +4079,14 @@ async function executeImport() {
             const { data: k, error } = await supabaseClient.from('research_locks').select('id, outcome_opened_at').eq('dataset_id', NC_BO).is('huy_luc', null).maybeSingle();
             if (error) throw error;
             if (!k) throw new Error('phải khóa tiêu chí và trọng số trước khi mở kết quả');
+            const doiChieu = await ncDoiChieuKhoa(k.id);
             if (!k.outcome_opened_at) {
               const h = await Swal.fire({ icon: 'warning', title: 'Mở kết quả đạt/không đạt?', input: 'text', inputLabel: 'Thời điểm mở được ghi vĩnh viễn. Từ đây mọi thay đổi tiêu chí hoặc trọng số đều thành phân tích bổ sung. Gõ MO KET QUA để xác nhận:', showCancelButton: true, confirmButtonText: 'Mở và kiểm chứng', cancelButtonText: 'Để sau',
                 inputValidator: (v) => (v.trim().toUpperCase() !== 'MO KET QUA' ? 'Gõ đúng: MO KET QUA' : undefined) });
               if (!h.isConfirmed) return;
             }
             ncKiem = null;
-            const x = await ncChayKiemChung(await ncRpc('research_open_outcome', { p_dataset: NC_BO, p_lock: k.id }));
+            const x = await ncChayKiemChung(await ncRpc('research_open_outcome', { p_dataset: NC_BO, p_lock: k.id }), doiChieu);
             const { data: { user } } = await supabaseClient.auth.getUser();
             const { error: e2 } = await supabaseClient.from('analysis_runs').insert({ run_time: new Date().toISOString(), nguoi_thuc_hien: (user && user.email) || 'admin', mo_ta: 'Nghiên cứu 2026 - Kiểm chứng R_NC' + (x.kq.bo_sung ? ' (phân tích bổ sung)' : ''),
               data_checksum: await sha256Hex(stableStringify(x.vao)), n_diem: x.kq.chinh.n, n_khong_dat: x.kq.chinh.n_khong_dat, ket_qua_kiem_dinh: x.kq, phien_ban_thu_vien: x.kq.metadata.library_versions });
@@ -4111,6 +4135,7 @@ async function executeImport() {
                 .eq('status', 'approved')
                 .not('lat', 'is', null)
                 .not('lng', 'is', null)
+                .order('id')
                 .range(from, from + pageSize - 1);
 
               if (error) throw error;
@@ -4238,7 +4263,8 @@ async function executeImport() {
             // cắt còn 1000 dòng — monitoring_points hiện có ~1.219 điểm.
             const points = await fetchAllRows(
               'monitoring_points',
-              'point_code, lat, lng, khu_vuc, n_mau, khong_dat, ty_le_khong_dat'
+              'point_code, lat, lng, khu_vuc, n_mau, khong_dat, ty_le_khong_dat',
+              (q) => q.order('point_code')
             );
             console.log(`📊 [Module 3] Đã tải ${points.length} điểm từ monitoring_points (phân trang, không giới hạn 1000).`);
 
@@ -4275,8 +4301,7 @@ async function executeImport() {
               return;
             }
 
-            await runRiskScoringCore(points, attrRows, weightRows, weightsVersion);
-            return true;
+            return await runRiskScoringCore(points, attrRows, weightRows, weightsVersion);
           } catch (err) {
             console.error('❌ Lỗi chấm điểm nguy cơ:', err);
             setScoringProgress(`<i class="fa-solid fa-xmark ic-no"></i> Lỗi: ${err.message}`);
@@ -4364,7 +4389,7 @@ async function executeImport() {
               '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> <b>Chưa đủ dữ liệu thuộc tính để chấm điểm</b>: không điểm nào có đủ ít nhất 1 tiêu chí khớp dữ liệu trong point_attributes.'
             );
             showToast('warning', 'Không đủ dữ liệu thuộc tính hợp lệ để tính R.');
-            return;
+            return false;
           }
 
           // Ghi 1 analysis_run bất biến làm bằng chứng (checksum + N + trọng số dùng)
@@ -4410,17 +4435,24 @@ async function executeImport() {
           const { error: runErr } = await supabaseClient
             .from('analysis_runs')
             .insert(runPayload);
-          if (runErr) console.warn('⚠️ Không thể ghi analysis_run:', runErr.message);
 
           lastScoringRunResult = { ranked, normParams, weightRows, weightsVersion, dataChecksum };
 
           renderScoringSummary(ranked, normParams, weightsVersion);
           renderScoringTable(ranked);
 
+          if (runErr) {
+            console.error('Không ghi được analysis_run:', runErr);
+            setScoringProgress(`<i class="fa-solid fa-xmark ic-no"></i> R đã lưu nhưng chưa có bằng chứng (${escapeHtml(runErr.message)}). Hãy chạy lại Bước 2.`);
+            showToast('error', 'R đã lưu nhưng chưa có bằng chứng, hãy chạy lại.');
+            return false;
+          }
+
           setScoringProgress(
             `<i class="fa-solid fa-check-circle ic-ok"></i> Hoàn tất Bước 2: đã tính R cho <b>${withR.length}/${ranked.length}</b> điểm. Đã lưu vào monitoring_points và ghi 1 analysis_run.`
           );
           showToast('success', `Đã chấm điểm nguy cơ cho ${withR.length} điểm.`);
+          return true;
         }
 
         function renderScoringSummary(ranked, normParams, weightsVersion) {
@@ -4529,7 +4561,7 @@ async function executeImport() {
             const points = await fetchAllRows(
               'monitoring_points',
               'point_code, lat, lng, khu_vuc, n_mau, khong_dat, diem_r, xep_hang, nhom_uu_tien',
-              (q) => q.not('diem_r', 'is', null)
+              (q) => q.not('diem_r', 'is', null).order('point_code')
             );
             console.log(`📊 [Tab 3 - Bản đồ ưu tiên] Đã tải ${points.length} điểm có diem_r.`);
 
@@ -4684,11 +4716,12 @@ async function executeImport() {
             const samples = await fetchAllRows(
               'water_reports',
               'hl_vs, vs, hl_xn, hl_mt, maquan, loaimau_id, sampling_date',
-              waterFilter
+              (q) => waterFilter(q).order('id')
             );
             const points = await fetchAllRows(
               'monitoring_points',
-              'point_code, lat, lng, khong_dat, n_mau, ty_le_khong_dat'
+              'point_code, lat, lng, khong_dat, n_mau, ty_le_khong_dat',
+              (q) => q.order('point_code')
             );
             console.log(
               `📊 [Tab 1] Đã tải đủ (phân trang) — samples.length=${samples.length} (kỳ vọng=${nMauCount}) · points.length=${points.length} (kỳ vọng=${nDiemCount})`
@@ -4979,7 +5012,8 @@ async function executeImport() {
             tab1Map.remove();
             tab1Map = null;
           }
-          tab1Map = L.map('tab1-map-container').setView([10.78, 106.7], 10);
+          tab1Map = L.map('tab1-map-container', { preferCanvas: true }).setView([10.78, 106.7], 10);
+          // preferCanvas: html2canvas vẽ lệch lớp SVG của Leaflet khi xuất PDF
           L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(tab1Map);
 
           drawTab1BoundaryOverlay();
@@ -5123,24 +5157,25 @@ async function executeImport() {
           container.innerHTML = '<p class="text-muted p-3"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải...</p>';
 
           try {
-            const [{ data: criteria, error: cErr }, { data: weights, error: wErr }, { data: submissions, error: sErr }] =
+            const [{ data: criteria, error: cErr }, { data: weights, error: wErr }, { data: submissions, error: sErr }, vong1] =
               await Promise.all([
                 supabaseClient.from('delphi_criteria').select('*').order('thu_tu', { ascending: true }),
                 supabaseClient.from('criteria_weights').select('*'),
-                supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, cr'),
+                supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, matrix'),
+                fetchAllRows('delphi_responses', 'ma_chuyen_gia', (q) => q.eq('vong', 1).order('id')),
               ]);
             if (cErr) throw cErr;
             if (wErr) throw wErr;
             if (sErr) throw sErr;
 
-            renderTab2(criteria || [], weights || [], submissions || []);
+            renderTab2(criteria || [], weights || [], submissions || [], vong1.map((r) => r.ma_chuyen_gia));
           } catch (err) {
             console.error('Lỗi tải Tab 2:', err);
             container.innerHTML = `<p class="text-danger p-3">Lỗi: ${err.message}</p>`;
           }
         }
 
-        function renderTab2(criteria, weights, submissions) {
+        function renderTab2(criteria, weights, submissions, hoiDong) {
           const container = document.getElementById('tab2-content');
 
           const kametRows = criteria
@@ -5173,36 +5208,32 @@ async function executeImport() {
             )
             .join('');
 
-          const crByMatrix = {};
-          submissions.forEach((s) => {
-            if (!crByMatrix[s.ma_tran_key]) crByMatrix[s.ma_tran_key] = [];
-            crByMatrix[s.ma_tran_key].push(Number(s.cr));
-          });
-          const crRows = Object.keys(crByMatrix)
-            .map((key) => {
-              const crs = crByMatrix[key];
-              const avgCr = crs.reduce((s, v) => s + v, 0) / crs.length;
-              const crOk = avgCr <= 0.1;
-              return `<tr><td>${key}</td><td>${crs.length}</td><td class="${
+          // cùng cách tính với Module 2: CR của ma trận gộp, chỉ gồm chuyên gia hợp lệ
+          const giu = criteria.filter((c) => c.trang_thai === 'giu_lai');
+          const ahp = giu.length ? AHPCore.tongHopAhp(AHPCore.buildAhpHierarchy(giu), submissions, hoiDong) : { matrixResults: {}, hop_le: [], so_bo: false };
+          const crRows = Object.entries(ahp.matrixResults)
+            .map(([key, m]) => {
+              const crOk = m.cr <= AHPCore.NGUONG.cr;
+              return `<tr><td>${escapeHtml(key)}</td><td>${m.nExperts}</td><td class="${
                 crOk ? '' : 'kamet-diff-flag'
-              }">${avgCr.toFixed(4)} ${crOk ? '<i class="fa-solid fa-check-circle ic-ok"></i>' : '<i class="fa-solid fa-triangle-exclamation ic-warn"></i>'}</td></tr>`;
+              }">${m.cr.toFixed(4)} ${crOk ? '<i class="fa-solid fa-check-circle ic-ok"></i>' : '<i class="fa-solid fa-triangle-exclamation ic-warn"></i>'}</td></tr>`;
             })
             .join('');
+          const nBoQua = new Set(submissions.map((s) => s.ma_chuyen_gia)).size - ahp.hop_le.length;
+          const ahpText = `${ahp.hop_le.length} chuyên gia AHP hợp lệ${ahp.so_bo ? ' (sơ bộ)' : ''}${nBoQua ? ` · ${nBoQua} người nộp không được tính` : ''}`;
 
-          const nExpertsAhp = new Set(submissions.map((s) => s.ma_chuyen_gia)).size;
-
-          container.innerHTML = buildTab2Html(criteria, weights, kametRows, weightRows, crRows, sumW, sumOk, nExpertsAhp);
+          container.innerHTML = buildTab2Html(criteria, weights, kametRows, weightRows, crRows, sumW, sumOk, ahpText);
           drawTab2Chart(weights);
         }
 
-        function buildTab2Html(criteria, weights, kametRows, weightRows, crRows, sumW, sumOk, nExpertsAhp) {
+        function buildTab2Html(criteria, weights, kametRows, weightRows, crRows, sumW, sumOk, ahpText) {
           return `
             <div class="kamet-summary-bar">
               <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">
                 ${criteria.length} tiêu chí ứng viên · ${criteria.filter((c) => c.trang_thai === 'giu_lai').length} tiêu chí giữ lại
               </span>
               <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">
-                ${nExpertsAhp} chuyên gia tham gia AHP
+                ${ahpText}
               </span>
               <span class="kamet-summary-chip ${sumOk ? 'kamet-chip-giu' : 'kamet-chip-loai'}">
                 Tổng trọng số toàn cục: ${sumW.toFixed(4)} ${
@@ -5234,8 +5265,8 @@ async function executeImport() {
               <div style="flex:1;min-width:280px">
                 <h6>CR tổng hợp theo ma trận AHP</h6>
                 <table class="table table-sm table-bordered">
-                  <thead><tr><th>Ma trận</th><th>N chuyên gia</th><th>CR trung bình</th></tr></thead>
-                  <tbody>${crRows || '<tr><td colspan="3" class="text-muted">Chưa có lượt nộp AHP</td></tr>'}</tbody>
+                  <thead><tr><th>Ma trận</th><th>N chuyên gia</th><th>CR</th></tr></thead>
+                  <tbody>${crRows || '<tr><td colspan="3" class="text-muted">Chưa có phiếu AHP hợp lệ</td></tr>'}</tbody>
                 </table>
               </div>
             </div>
@@ -5303,6 +5334,53 @@ async function executeImport() {
           });
         }
 
+        /** Các vị trí cắt trang (px): cắt ở mép dưới của khối gần cuối trang nhất; không có mép nào thì cắt đúng cuối trang. */
+        function pdfChiaTrang(cao, caoTrang, mep) {
+          const cat = [0];
+          while (cao - cat[cat.length - 1] > caoTrang) {
+            const dau = cat[cat.length - 1], cuoi = dau + caoTrang;
+            // mép nằm quá sớm (dưới nửa trang) thì bỏ, để không sinh trang gần như trống
+            cat.push(Math.floor(Math.max(...mep.filter((m) => m > dau + caoTrang / 2 && m <= cuoi), 0)) || cuoi);
+          }
+          return cat.concat(cao);
+        }
+
+        /** Chụp một khối HTML vào PDF, chia nhiều trang nếu dài. Tiêu đề là HTML vì phông mặc định của jsPDF không có chữ Việt. */
+        async function pdfThemKhoi(pdf, element, tieuDe, trangMoi) {
+          const h = document.createElement('h4');
+          h.textContent = tieuDe;
+          element.prepend(h);
+          try {
+            const canvas = await html2canvas(element, { scale: 1.5, backgroundColor: '#ffffff', useCORS: true });
+            const khung = element.getBoundingClientRect(), tl = canvas.width / khung.width;
+            const mep = [...element.querySelectorAll('tr, p, li, h4, h5, h6, canvas, .leaflet-container')].map((e) => (e.getBoundingClientRect().bottom - khung.top) * tl);
+            const rong = pdf.internal.pageSize.getWidth() - 20, mm = rong / canvas.width;
+            const cat = pdfChiaTrang(canvas.height, Math.floor((pdf.internal.pageSize.getHeight() - 24) / mm), mep);
+            for (let i = 0; i < cat.length - 1; i++) {
+              const manh = document.createElement('canvas');
+              manh.width = canvas.width;
+              manh.height = cat[i + 1] - cat[i];
+              manh.getContext('2d').drawImage(canvas, 0, -cat[i]);
+              if (trangMoi || i) pdf.addPage();
+              pdf.addImage(manh.toDataURL('image/png'), 'PNG', 10, 10, rong, manh.height * mm, undefined, 'FAST'); // FAST: có nén
+            }
+          } finally {
+            h.remove();
+          }
+        }
+
+        /** Chân trang: chỉ chữ không dấu (phông mặc định của jsPDF). */
+        function pdfChanTrang(pdf) {
+          const n = pdf.internal.getNumberOfPages();
+          const run = latestAnalysisRun ? `Run: ${new Date(latestAnalysisRun.run_time).toISOString()}` : 'Chua co analysis_run';
+          for (let i = 1; i <= n; i++) {
+            pdf.setPage(i);
+            pdf.setFontSize(8);
+            pdf.setTextColor(120);
+            pdf.text(`${run} - Trang ${i}/${n}`, 10, pdf.internal.pageSize.getHeight() - 6);
+          }
+        }
+
         /**
          * Xuất báo cáo tổng PDF: gộp trang bìa + Tab 1 + Tab 2 + Tab 3.
          */
@@ -5311,31 +5389,23 @@ async function executeImport() {
           const originalActiveTab =
             document.querySelector('#modal-research .tab-button.active')?.getAttribute('data-research-tab') ||
             'kiemchung';
+          const bia = document.createElement('div');
 
           try {
-            await Promise.all([loadLib('jspdf'), loadLib('html2canvas')]);
+            await Promise.all([loadLib('jspdf'), loadLib('html2canvas'), researchTai]);
             const { jsPDF } = window.jspdf;
             const pdf = new jsPDF('p', 'mm', 'a4');
-            const pageWidth = pdf.internal.pageSize.getWidth();
-            const pageHeight = pdf.internal.pageSize.getHeight();
 
             const {
               data: { user },
             } = await supabaseClient.auth.getUser();
-            pdf.setFontSize(18);
-            pdf.text('BÁO CÁO KẾT QUẢ NGHIÊN CỨU', pageWidth / 2, 40, { align: 'center' });
-            pdf.setFontSize(13);
-            pdf.text('Bộ tiêu chí xác định vị trí điểm lấy mẫu giám sát ngoại kiểm', pageWidth / 2, 50, {
-              align: 'center',
-            });
-            pdf.setFontSize(11);
-            pdf.text(`Ngày xuất: ${new Date().toLocaleString('vi-VN')}`, pageWidth / 2, 70, { align: 'center' });
-            pdf.text(`Người xuất: ${(user && user.email) || 'admin'}`, pageWidth / 2, 78, { align: 'center' });
-            if (latestAnalysisRun) {
-              pdf.text(`Run: ${new Date(latestAnalysisRun.run_time).toLocaleString('vi-VN')}`, pageWidth / 2, 86, {
-                align: 'center',
-              });
-            }
+            bia.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;padding:120px 40px 40px;background:#fff;color:#000;text-align:center';
+            bia.innerHTML = `<p>Bộ tiêu chí xác định vị trí điểm lấy mẫu giám sát ngoại kiểm</p>
+              <p>Ngày xuất: ${new Date().toLocaleString('vi-VN')}<br>Người xuất: ${escapeHtml((user && user.email) || 'admin')}${
+              latestAnalysisRun ? `<br>Lần chạy: ${new Date(latestAnalysisRun.run_time).toLocaleString('vi-VN')}` : ''
+            }</p>`;
+            document.body.appendChild(bia);
+            await pdfThemKhoi(pdf, bia, 'BÁO CÁO KẾT QUẢ NGHIÊN CỨU', false);
 
             const tabsToCapture = [
               { id: 'research-tab-thuctrang', key: 'thuctrang', title: 'TAB 1: THỰC TRẠNG NGOẠI KIỂM 2025' },
@@ -5345,103 +5415,33 @@ async function executeImport() {
 
             for (const tab of tabsToCapture) {
               switchResearchTab(tab.key);
-              await new Promise((r) => setTimeout(r, 400));
-              const element = document.getElementById(tab.id);
-              const canvas = await html2canvas(element, { scale: 1.3, backgroundColor: '#ffffff' });
-              const imgData = canvas.toDataURL('image/png');
-              const imgHeight = (canvas.height * pageWidth) / canvas.width;
-
-              pdf.addPage();
-              pdf.setFontSize(13);
-              pdf.text(tab.title, 10, 12);
-              pdf.addImage(imgData, 'PNG', 0, 18, pageWidth, Math.min(imgHeight, pageHeight - 25));
+              if (tab.key === 'thuctrang' && tab1Map && tab1Map._clusterGroup) {
+                // bản đồ tạo lúc tab ẩn có kích thước 0: tính lại rồi canh khung theo các điểm
+                tab1Map.invalidateSize({ animate: false });
+                const b = tab1Map._clusterGroup.getBounds();
+                if (b.isValid()) tab1Map.fitBounds(b, { animate: false });
+              }
+              await new Promise((r) => setTimeout(r, 1500)); // chờ biểu đồ vẽ xong và nền bản đồ tải
+              await pdfThemKhoi(pdf, document.getElementById(tab.id), tab.title, true);
             }
 
-            const totalPages = pdf.internal.getNumberOfPages();
-            const runLabel = latestAnalysisRun
-              ? `Run: ${new Date(latestAnalysisRun.run_time).toISOString()}`
-              : 'Chưa có analysis_run';
-            for (let i = 1; i <= totalPages; i++) {
-              pdf.setPage(i);
-              pdf.setFontSize(8);
-              pdf.setTextColor(120);
-              pdf.text(`${runLabel} · Trang ${i}/${totalPages}`, 10, pageHeight - 6);
-            }
-
+            pdfChanTrang(pdf);
             pdf.save(`Bao_cao_ket_qua_nghien_cuu_${new Date().toISOString().slice(0, 10)}.pdf`);
             showToast('success', 'Đã xuất báo cáo tổng PDF.');
           } catch (err) {
             console.error('Lỗi xuất báo cáo tổng:', err);
             showToast('error', 'Lỗi khi xuất báo cáo: ' + err.message);
           } finally {
+            bia.remove();
             switchResearchTab(originalActiveTab);
           }
         }
 
-        // ----------------------------------------------------------------
-        // 5.4 (TÙY CHỌN) — Diễn giải bằng lời có kiểm soát (Gemini AI)
-        // Mặc định ẨN theo cờ cấu hình. Bật bằng enableResearchAiExplain()
-        // từ console nếu cần demo (không tự động bật để tránh gọi AI ngoài ý muốn).
-        // ----------------------------------------------------------------
-        const RESEARCH_AI_EXPLAIN_ENABLED = false;
-
-        function enableResearchAiExplain() {
-          const btn = document.getElementById('btn-ai-explain');
-          if (btn) btn.style.display = 'inline-block';
-        }
-        if (RESEARCH_AI_EXPLAIN_ENABLED) {
-          document.addEventListener('DOMContentLoaded', enableResearchAiExplain);
-        }
-
-        /**
-         * Gửi các con số ĐÃ TÍNH SẴN (Module 4) cho Gemini, yêu cầu CHỈ viết
-         * diễn giải bằng lời — cấm bịa/tính lại số. Kết quả gắn nhãn rõ ràng
-         * và KHÔNG tự động đưa vào PDF.
-         */
-        async function generateAiExplanation() {
-          if (!lastValidationResult) {
-            return showToast('warning', 'Chưa có kết quả kiểm chứng (Tab 3) để diễn giải.');
-          }
-          const box = document.getElementById('ai-explanation-box');
-          box.style.display = 'block';
-          box.innerHTML =
-            '<p class="text-muted"><i class="fa-solid fa-spinner fa-spin"></i> Đang tạo diễn giải...</p>';
-
-          const r = lastValidationResult;
-          const summaryNumbers = {
-            n_diem: r.metadata.n_points,
-            ty_le_khong_dat: r.metadata.ty_le_khong_dat,
-            chi_square_p: r.group_comparison.test ? r.group_comparison.test.p_value : null,
-            OR_don_bien: r.logistic_univariate.result ? r.logistic_univariate.result.OR : null,
-            AUC: r.roc_auc.auc ? r.roc_auc.auc.value : null,
-          };
-
-          const prompt = `Bạn là trợ lý viết báo cáo khoa học. Dưới đây là các con số ĐÃ ĐƯỢC TÍNH SẴN (không được tính lại, không được bịa thêm số liệu khác): ${JSON.stringify(
-            summaryNumbers
-          )}. Hãy viết 1 đoạn diễn giải ngắn (3-5 câu) bằng tiếng Việt, chỉ dùng lời văn mô tả ý nghĩa của các con số này, không thêm số liệu nào khác ngoài những gì đã cho.`;
-
-          try {
-            const { data, error: fnErr } = await supabaseClient.functions.invoke('gemini-proxy', {
-              body: { payload: { contents: [{ parts: [{ text: prompt }] }] } },
-            });
-            if (fnErr) throw fnErr;
-            const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Không nhận được phản hồi từ AI.';
-            box.innerHTML = `
-              <div class="ahp-single-note">
-                <b><i class="fa-solid fa-robot"></i> Nội dung do AI hỗ trợ soạn — cần nghiên cứu viên kiểm chứng:</b>
-                <p style="margin-top:8px">${String(text).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</p>
-              </div>`;
-          } catch (err) {
-            box.innerHTML = `<p class="text-danger">Lỗi khi gọi AI: ${err.message}</p>`;
-          }
-        }
-
+        let researchTai = null; // chờ các tab tải xong rồi mới chụp PDF
         function openResearchModal() {
           const modal = document.getElementById('modal-research');
           if (modal) modal.style.display = 'block';
-          loadLatestAnalysisRunBadge();
-          loadResearchTab1();
-          loadResearchTab2();
+          researchTai = Promise.all([loadLatestAnalysisRunBadge(), loadResearchTab1(), loadResearchTab2()]);
         }
 
         function closeResearchModal() {
@@ -5532,7 +5532,7 @@ async function executeImport() {
             const points = await fetchAllRows(
               'monitoring_points',
               'point_code, khong_dat, diem_r, nhom_uu_tien, n_mau',
-              (q) => q.not('diem_r', 'is', null)
+              (q) => q.not('diem_r', 'is', null).order('point_code')
             );
             console.log(`📊 [Module 4] Đã tải ${points.length} điểm có diem_r để kiểm chứng thống kê.`);
 
@@ -5542,9 +5542,10 @@ async function executeImport() {
               return;
             }
 
-            const { data: weightRows } = await supabaseClient
+            const { data: weightRows, error: wErr } = await supabaseClient
               .from('criteria_weights')
               .select('ma_tieu_chi');
+            if (wErr) throw wErr; // lỗi mạng không phải là thiếu dữ liệu: dừng, không lưu bằng chứng
             const featureCodes = (weightRows || []).map((w) => w.ma_tieu_chi);
 
             let attrByCode = {};
@@ -5553,10 +5554,11 @@ async function executeImport() {
               let attrRows = [];
               const CHUNK = 300;
               for (let i = 0; i < pointCodes.length; i += CHUNK) {
-                const { data } = await supabaseClient
+                const { data, error } = await supabaseClient
                   .from('point_attributes')
                   .select('*')
                   .in('point_code', pointCodes.slice(i, i + CHUNK));
+                if (error) throw error;
                 attrRows = attrRows.concat(data || []);
               }
               attrRows.forEach((a) => (attrByCode[a.point_code] = a));
@@ -5664,6 +5666,7 @@ async function executeImport() {
             phien_ban_thu_vien: result.metadata.library_versions,
           });
           if (error) throw new Error('Không lưu được bằng chứng vào analysis_runs: ' + error.message);
+          await loadLatestAnalysisRunBadge(); // nhãn và chân trang PDF phải theo lần vừa chạy
         }
 
         function fmtOR(v) {
@@ -5923,18 +5926,10 @@ async function executeImport() {
           showToast('info', 'Đang tạo file PDF...');
           try {
             await Promise.all([loadLib('jspdf'), loadLib('html2canvas')]);
-            const element = document.getElementById('research-tab-kiemchung');
-            const canvas = await html2canvas(element, { scale: 1.5, backgroundColor: '#ffffff' });
-            const imgData = canvas.toDataURL('image/png');
-
             const { jsPDF } = window.jspdf;
             const pdf = new jsPDF('p', 'mm', 'a4');
-            const pageWidth = pdf.internal.pageSize.getWidth();
-            const imgHeight = (canvas.height * pageWidth) / canvas.width;
-
-            pdf.setFontSize(14);
-            pdf.text('Kết quả kiểm chứng thống kê - Module 4', 10, 12);
-            pdf.addImage(imgData, 'PNG', 0, 18, pageWidth, imgHeight);
+            await pdfThemKhoi(pdf, document.getElementById('research-tab-kiemchung'), 'Kết quả kiểm chứng thống kê - Module 4', false);
+            pdfChanTrang(pdf);
             pdf.save(`Kiem_chung_thong_ke_${new Date().toISOString().slice(0, 10)}.pdf`);
             showToast('success', 'Đã xuất file PDF.');
           } catch (err) {

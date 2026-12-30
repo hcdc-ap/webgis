@@ -367,6 +367,7 @@
   }
 
   return {
+    xepLaiMaTran: xepLaiMaTran,
     goiDoiChieu: goiDoiChieu,
     NGUONG: NGUONG,
     percentileLinear: percentileLinear,

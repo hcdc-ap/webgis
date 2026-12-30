@@ -94,6 +94,7 @@ Lưu ý đã quan sát (chưa kết luận lỗi, cần spec mới nếu muốn 
 | `ahp_context(p_expert, p_token)` | DEFINER | có | có | Trả ngữ cảnh khảo sát AHP; **kiểm mã bí mật** trong hàm |
 | `ahp_submit(p_expert, p_token, p_rows jsonb)` | DEFINER | có | có | Ghi ma trận AHP; kiểm mã bí mật; trigger kiểm ma trận |
 | `delphi_r2_context(p_expert, p_token)` / `delphi_r2_submit(..., p_answers jsonb)` | DEFINER | có | có | Delphi vòng 2 qua link riêng + mã bí mật |
+| `commit_kamet(p_rows, p_phieu)` | INVOKER | — | có | Admin chốt KAMET trong một giao dịch: đủ đúng bộ tiêu chí, từ chối nếu phiếu Delphi khác phiếu đã dùng để tính (SPEC-025) |
 | `save_criteria_weights(p_rows, p_so_phieu, p_phieu_moi_nhat)` | INVOKER | — | có | Admin lưu trọng số trong một giao dịch: đúng bộ `giu_lai`, tổng 1 ± 0,001, từ chối nếu phiếu AHP đã đổi; xóa trọng số của tiêu chí không còn giữ |
 | `delphi_form_submit(p_khoa, p_rows, p_thu)` | DEFINER | có (cần khóa kênh) | có (cần khóa kênh) | Một phiếu vòng 1 đủ tiêu chí của một chuyên gia đang bật; từ chối khi vòng 1 đã đóng; `p_thu` thì ghi rồi hoàn tác |
 | `delphi_kenh_trang_thai(p_khoa)` | DEFINER | có (cần khóa kênh) | có (cần khóa kênh) | Giai đoạn, danh mục tiêu chí, chuyên gia đang bật (mã, mã bí mật, đã nộp); không trả họ tên hay điểm |

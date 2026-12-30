@@ -12,7 +12,7 @@
   var uniq = function (a) { return Array.from(new Set(a || [])); };
   var has = function (c, st) { return c.some(function (x) { return x.trang_thai === st; }); };
 
-  var TOI_THIEU_AHP = (typeof module === 'object' && module.exports ? require('./ahp-core.js') : self.AHPCore).NGUONG.toiThieuChuyenGiaAhp;
+  var NGUONG = (typeof module === 'object' && module.exports ? require('./ahp-core.js') : self.AHPCore).NGUONG, TOI_THIEU_AHP = NGUONG.toiThieuChuyenGiaAhp;
 
   /** Ma trận AHP bắt buộc theo cấu trúc tiêu chí 'giu_lai' hiện tại: {GROUP:[nhóm...], KN:[mã...], ...} (đồng bộ với ahp.js/AHPCore). */
   function requiredAhp(crit) {
@@ -50,15 +50,17 @@
     var r2Need = secondCrit.length * nPanel, r2Have = 0;
     secondCrit.forEach(function (c) { r1.forEach(function (e) { if (cells[e + '|' + c.ma]) r2Have++; }); });
     var r2Done = nPanel > 0 && secondCrit.length > 0 && r2Have === r2Need;
+    // mọi tiêu chí đủ số câu trả lời tối thiểu thì cho chốt, không phải chờ cả hội đồng
+    var r2DuToiThieu = secondCrit.length > 0 && secondCrit.every(function (c) { return r1.filter(function (e) { return cells[e + '|' + c.ma]; }).length >= NGUONG.toiThieuTraLoi; });
     var decidedAfterR2 = secondCrit.length > 0 && secondCrit.every(function (x) { return x.vqi != null; });
     var kametDone = ok1 && !unjudged && !second;
     var kStatus, kDetail;
     if (!ok1) { kStatus = 'blocked'; kDetail = 'Cần dữ liệu vòng 1.'; }
     else if (unjudged) { kStatus = 'gate'; kDetail = 'Đã có ' + nPanel + '/' + expected + ' phiếu; chốt sẽ ĐÓNG vòng 1, không nhận thêm phiếu. Tính thống kê vòng 1 và chờ bạn bấm chốt để mở vòng 2 cho mọi tiêu chí (vòng 1 không giữ hay loại).'; }
     else if (second && !r2Have) { kStatus = 'waiting'; kDetail = secondCrit.length + ' tiêu chí chuyển vòng sau: gửi link vòng 2 cho chuyên gia.'; }
-    else if (second && !r2Done) { kStatus = 'waiting'; kDetail = 'Vòng 2: ' + r2Have + '/' + r2Need + ' phiếu (chuyên gia × tiêu chí vòng 2). Chờ đủ phiếu mới chốt (tránh chốt khi thiếu phiếu).'; }
+    else if (second && !r2Done && !r2DuToiThieu) { kStatus = 'waiting'; kDetail = 'Vòng 2: ' + r2Have + '/' + r2Need + ' phiếu (chuyên gia × tiêu chí vòng 2). Chờ mỗi tiêu chí có ít nhất ' + NGUONG.toiThieuTraLoi + ' câu trả lời.'; }
     else if (second && decidedAfterR2) { kStatus = 'blocked'; kDetail = 'Sau vòng 2 vẫn còn ' + secondCrit.length + ' tiêu chí chưa kết luận được. Kiểm tra mã chuyên gia ở hai vòng rồi tính lại KAMET.'; }
-    else if (second) { kStatus = 'gate'; kDetail = 'Đủ phiếu vòng 2. Tính lại KAMET và chốt.'; }
+    else if (second) { kStatus = 'gate'; kDetail = r2Done ? 'Đủ phiếu vòng 2. Tính lại KAMET và chốt.' : 'Vòng 2: ' + r2Have + '/' + r2Need + ' phiếu, mỗi tiêu chí đã có ít nhất ' + NGUONG.toiThieuTraLoi + ' câu trả lời. Có thể chờ thêm; chốt sẽ ĐÓNG vòng 2.'; }
     else { kStatus = 'done'; kDetail = crit.filter(function (x) { return x.trang_thai === 'giu_lai'; }).length + ' tiêu chí giữ lại, ' + crit.filter(function (x) { return x.trang_thai === 'loai'; }).length + ' loại, ' + crit.filter(function (x) { return x.trang_thai === 'khong_dong_thuan'; }).length + ' không đồng thuận, ' + crit.filter(function (x) { return x.trang_thai === 'du_tru'; }).length + ' dự trữ.'; }
     add('kamet', '2. KAMET duyệt tiêu chí' + (second || r2.length ? ' (gồm vòng 2)' : ''), kStatus, kDetail);
 

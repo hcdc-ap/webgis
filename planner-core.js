@@ -618,12 +618,16 @@
     var before = checkPlan(cur, quotaRows, chkOpt);
     var swaps = [];
 
-    function worsens(a, b) {
-      var k;
-      for (k in b.shortage) if (b.shortage[k] > (a.shortage[k] || 0)) return true;
-      for (k in b.dev) if (b.dev[k] > (a.dev[k] || 0)) return true;
-      return false;
+    // Đổi 1 điểm chỉ làm đổi số đếm của tối đa hai đơn vị và các cặp gần điểm đó: chỉ tính phần thay đổi.
+    // Quy tắc vi phạm phải khớp checkPlan (test so với cách kiểm lại toàn bộ).
+    var Q = quotaMap(quotaRows), VT = [['Đầu', 'min_dau'], ['Giữa', 'min_giua'], ['Cuối', 'min_cuoi']], KHONG = { n: 0, vt: {} };
+    function doi(t, x, d) { var vt = Object.assign({}, t.vt); vt[x.vi_tri_mang] = (vt[x.vi_tri_mang] || 0) + d; return { n: t.n + d, vt: vt }; }
+    function lech(u, t) { // [lệch định mức, thiếu Đầu, thiếu Giữa, thiếu Cuối]
+      var q = Q[u]; if (!q) return [0, 0, 0, 0];
+      return [Math.abs(t.n - q.tong_mau_dinh_muc)].concat(VT.map(function (v) { var h = t.vt[v[0]] || 0; return h < q[v[1]] ? q[v[1]] - h : 0; }));
     }
+    function tong(l) { return l[0] + l[1] + l[2] + l[3]; }
+    function xauHon(goc, moi) { return moi.some(function (v, i) { return v > goc[i]; }); }
     function best_dk_or(b) { return b ? b.dk : NaN; }
     function belowTh(p) { return th !== null && th !== undefined && (p.R === null || p.R === undefined || Number(p.R) < th - EPS); }
 
@@ -641,12 +645,31 @@
       });
       var removable = cur.filter(function (p) { return involved[p.point_code] || belowTh(p) || !p.unit_code; });
 
+      var dem = {}, soCap = {}, goc = {};
+      cur.forEach(function (x) { if (x.unit_code) dem[x.unit_code] = doi(dem[x.unit_code] || KHONG, x, 1); });
+      base.violations.forEach(function (v) {
+        if (v.type !== 'khoang_cach') return;
+        soCap[v.a] = (soCap[v.a] || 0) + 1;
+        if (v.b !== v.a) soCap[v.b] = (soCap[v.b] || 0) + 1;
+      });
+      var gan = cand.map(function (c) { // mã các điểm trong kế hoạch gần ứng viên hơn d_min
+        if (!(opt.dMinM > 0) || isCoarse(c)) return [];
+        return cur.filter(function (x) { return !isCoarse(x) && haversineM(c.lat, c.lng, x.lat, x.lng) < opt.dMinM; }).map(function (x) { return x.point_code; });
+      });
+
       removable.forEach(function (p) {
-        cand.forEach(function (c) {
-          var next = cur.filter(function (x) { return x.point_code !== p.point_code; }).concat([c]);
-          var nchk = checkPlan(next, quotaRows, chkOpt);
-          if (worsens(base, nchk)) return; // không làm xấu bất kỳ định mức đơn vị hay chỗ đầu/giữa/cuối nào
-          var h = nchk.hard;
+        var con = {}, hCon = base.hard - (soCap[p.point_code] || 0), xau = [];
+        cur.forEach(function (x) { if (x.point_code === p.point_code && x.unit_code) con[x.unit_code] = doi(con[x.unit_code] || dem[x.unit_code], x, -1); });
+        Object.keys(con).forEach(function (u) {
+          var a = lech(u, dem[u]), b = lech(u, con[u]);
+          hCon += tong(b) - tong(a);
+          if (xauHon(a, b)) xau.push(u);
+        });
+        cand.forEach(function (c, ic) {
+          var u = c.unit_code, t = con[u] || dem[u] || KHONG, moi = lech(u, doi(t, c, 1));
+          // không làm xấu bất kỳ định mức đơn vị hay chỗ đầu/giữa/cuối nào
+          if (xau.some(function (x) { return x !== u; }) || xauHon(goc[u] = goc[u] || lech(u, dem[u] || KHONG), moi)) return;
+          var h = hCon + tong(moi) - tong(lech(u, t)) + gan[ic].filter(function (m) { return m !== p.point_code; }).length;
           var dh = base.hard - h;
           var dk = keyOf(c, lambda) - keyOf(p, lambda);
           if (!(dh > 0 || (dh === 0 && dk > EPS))) return;

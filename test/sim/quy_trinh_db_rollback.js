@@ -54,11 +54,10 @@ const kep = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
   const diemR = ranked.map((p) => ({ point_code: p.point_code, diem_r: p.R, xep_hang: p.xep_hang, nhom_uu_tien: p.nhom_uu_tien }));
 
   console.log('\n[2] Giao dịch trên Supabase thật (ROLLBACK)');
-  const mig = ['delphi_round2_20261212', 'ahp_server_validation_20261211', 'delphi_ahp_de_cuong_20261225', 'delphi_tu_dong_20261225', 'research_protocol_20261225', 'research_validation_20261225', 'research_bam_de_cuong_20261226'].map((f) => fs.readFileSync(path.join(ROOT, 'sql', f + '.sql'), 'utf8')).join('\n');
+  const mig = ['delphi_round2_20261212', 'ahp_server_validation_20261211', 'delphi_ahp_de_cuong_20261225', 'delphi_tu_dong_20261225', 'research_protocol_20261225', 'research_validation_20261225', 'research_bam_de_cuong_20261226', 'kamet_commit_20261230'].map((f) => fs.readFileSync(path.join(ROOT, 'sql', f + '.sql'), 'utf8')).join('\n');
   const admin = `set local role authenticated; select set_config('request.jwt.claims', json_build_object('sub', ad, 'role', 'authenticated')::text, true) from _id;`, anon = `set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', true);`;
-  const chot = (k) => `do $$ declare n int; begin update delphi_criteria c set trang_thai = x.de_xuat, mdqi = x.mdqi, mqi = x.mqi, qqi = x.qqi, vqi = x.vqi, doi_toi_da = x.doi_toi_da, icvi = x.icvi, mqi_kha_thi = x.mqi_kha_thi, ty_le_chua_co_dl = x.ty_le_chua_co_dl
-    from jsonb_to_recordset(${J(k)}) x(ma_tieu_chi text, de_xuat text, mdqi numeric, mqi numeric, qqi numeric, vqi numeric, doi_toi_da int, icvi numeric, mqi_kha_thi numeric, ty_le_chua_co_dl numeric) where c.ma_tieu_chi = x.ma_tieu_chi;
-    get diagnostics n = row_count; assert n = ${crit.length}, 'chot KAMET'; end $$;`;
+  // chốt đúng như giao diện: RPC commit_kamet kèm nội dung phiếu đã dùng để tính (SPEC-025)
+  const chot = (k, phieuDung) => `do $$ begin assert commit_kamet(${J(k.map((r) => Object.assign({}, r, { trang_thai: r.de_xuat })))}, ${J(phieuDung)}) = ${crit.length}, 'chot KAMET'; end $$;`;
   const x = sql(`begin; set local lock_timeout = '5s';
 ${mig}
 create temp table _id as select (select id from public.profiles where role::text = 'admin' limit 1) as ad; grant select on _id to authenticated, anon;
@@ -71,11 +70,11 @@ ${anon}
 ${CG.map((cg) => `do $$ begin assert (delphi_form_submit(repeat('k', 40), ${J(imp.records.filter((r) => r.ma_chuyen_gia === cg))})->>'n')::int = ${crit.length}, 'phieu form'; end $$;`).join('\n')}
 do $$ begin assert (delphi_kenh_trang_thai(repeat('k', 40)) #>> '{chuyen_gia,9,da_nop}')::boolean, 'kenh: da nop du'; end $$;
 reset role; ${admin}
-${chot(k1)}
+${chot(k1, imp.records)}
 reset role; ${anon}
 ${CG.map((cg) => `do $$ begin assert jsonb_array_length(delphi_r2_context('${cg}', '${tok[cg]}')->'criteria') = ${crit.length}, 'mo vong 2'; assert (delphi_r2_submit('${cg}', '${tok[cg]}', ${J(tl2[cg])})->>'n')::int = ${crit.length}, 'nop vong 2'; end $$;`).join('\n')}
 reset role; ${admin}
-${chot(k2)}
+${chot(k2, imp.records.concat(r2))}
 reset role; ${anon}
 ${CG.map((cg) => `do $$ begin assert jsonb_array_length(ahp_context('${cg}', '${tok[cg]}')->'criteria') = ${giu.length}, 'mo AHP'; assert ahp_submit('${cg}', '${tok[cg]}', ${J(nop[cg])}) = ${nop[CG[0]].length}, 'nop AHP'; end $$;`).join('\n')}
 reset role; ${admin}
@@ -88,7 +87,7 @@ create temp table _kq as select json_build_object('resp', (select json_agg(r) fr
   'w', (select json_agg(w) from criteria_weights w), 'mp', (select json_agg(m) from monitoring_points m)) as x;
 reset role; select x from _kq;
 rollback;`);
-  ok(true, '7 migration, 10 phiếu vòng 1 qua kênh form (anon), 10 phiếu vòng 2 (anon), chốt, 10 phiếu AHP (anon), lưu trọng số, lưu R: không lỗi, không vướng RLS');
+  ok(true, '8 migration, 10 phiếu vòng 1 qua kênh form (anon), 10 phiếu vòng 2 (anon), chốt, 10 phiếu AHP (anon), lưu trọng số, lưu R: không lỗi, không vướng RLS');
 
   console.log('\n[3] Tính lại từ dữ liệu ĐỌC NGƯỢC khỏi DB');
   const dem = {}; x.crit.forEach((c) => { dem[c.trang_thai] = (dem[c.trang_thai] || 0) + 1; });

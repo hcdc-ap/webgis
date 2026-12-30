@@ -72,7 +72,7 @@
     <noscript>
       <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css?v=20261225a" />
     </noscript>
-    <link rel="stylesheet" href="style.css?v=20261225a" />
+    <link rel="stylesheet" href="style.css?v=20261230c" />
   </head>
 
   <body>
@@ -971,21 +971,22 @@
       <script defer src="https://unpkg.com/leaflet.browser.print@2.0.2/dist/leaflet.browser.print.min.js" integrity="sha384-Ew157ulXB/iD4kg1NWyrQ1RU/ROFfBNeg5eSj6phTDE9xIbsbHSJboOcyC0R14IO" crossorigin="anonymous"></script>
       <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js" integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2" crossorigin="anonymous"></script>
       <!-- MODULE 2: lõi tính toán AHP dùng chung (đã kiểm định qua test/ahp_test.js) -->
-      <script defer src="ahp-core.js?v=20261225a"></script>
+      <script defer src="ahp-core.js?v=20261230b"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
-      <script defer src="scoring-core.js?v=20261226a"></script>
+      <script defer src="scoring-core.js?v=20261230b"></script>
+      <script defer src="stata-core.js?v=20261230c"></script>
       <script defer src="init-core.js?v=20261228a"></script>
       <script defer src="csccn-core.js?v=20261216a"></script>
       <script defer src="water-value-core.js?v=20261230a"></script>
       <script defer src="report-core.js?v=20261230a"></script>
-      <script defer src="app.js?v=20261230a"></script>
+      <script defer src="app.js?v=20261230c"></script>
       <script defer src="delphi-import-core.js?v=20261226a"></script>
-      <script defer src="pipeline-core.js?v=20261225b"></script>
+      <script defer src="pipeline-core.js?v=20261230b"></script>
       <script defer src="pipeline.js?v=20261225b"></script>
       <script defer src="idw-core.js?v=20261212k"></script>
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
-      <script defer src="planner-core.js?v=20261216a"></script>
+      <script defer src="planner-core.js?v=20261230b"></script>
       <script defer src="plan-ui.js?v=20261216b"></script>
 
       <!-- Modal Nạp Dữ Liệu -->
@@ -1625,14 +1626,6 @@
             <button class="btn-execute" onclick="exportResearchFullPDF()">
               <i class="fa-solid fa-file-pdf"></i> Xuất báo cáo tổng (PDF)
             </button>
-            <button
-              id="btn-ai-explain"
-              class="btn-stats"
-              style="width: auto; margin: 0; display: none"
-              onclick="generateAiExplanation()"
-            >
-              <i class="fa-solid fa-robot"></i> Tạo diễn giải (AI hỗ trợ)
-            </button>
           </div>
           <div class="tab-nav mb-3">
             <button class="tab-button" data-research-tab="thuctrang" onclick="switchResearchTab('thuctrang')">
@@ -1645,8 +1638,6 @@
               <i class="fas fa-vial"></i> Tab 3: Kiểm chứng & bản đồ ưu tiên
             </button>
           </div>
-
-          <div id="ai-explanation-box" style="display: none; margin-bottom: 14px"></div>
 
           <!-- TAB 1: THỰC TRẠNG 2025 (đơn vị = MẪU, n=2.515) -->
           <div id="research-tab-thuctrang" class="tab-panel">

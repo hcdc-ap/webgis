@@ -68,7 +68,6 @@ Chưa xong bước 5 mà bấm **Chấm thử** thì web báo "bộ trọng số
 2. **Chốt dữ liệu trước khi chạy** (mẫu 2025 đã duyệt, chuyên gia đã nộp đủ). Nếu dữ liệu đổi sau đó, phải chạy lại từ bước bị ảnh hưởng.
 3. **Ghi lại mỗi lần chạy.** Bước 3 và bước 4 tự lưu một dòng bất biến vào `analysis_runs` (kèm checksum dữ liệu, N, trọng số đã dùng). Ghi mã lần chạy vào sổ nghiên cứu.
 4. **Giữ nguyên tham số kiểm định**: α = 0,05; bootstrap = 2.000 lần; hạt giống ngẫu nhiên = 42. Giữ cố định thì chạy lại sẽ ra cùng kết quả.
-5. **Phần diễn giải do AI soạn chỉ là bản nháp**; nghiên cứu viên phải kiểm chứng trước khi đưa vào báo cáo.
 
 ---
 
@@ -134,7 +133,18 @@ Hai người khác nhau tính độc lập, chênh lệch tuyệt đối tối �
 2. Tạo sổ cho người 1: `python tools/doi_chieu_2_nguoi.py tao-excel doi_chieu_<ngày>.json nguoi1.xlsx`. Sổ chỉ có dữ liệu thô và công thức, **không** có kết quả của người 2. Người 1 mở bằng Excel, kiểm công thức, bấm Lưu.
 3. So sánh: `python tools/doi_chieu_2_nguoi.py so-sanh nguoi1.xlsx doi_chieu_<ngày>.json --nguoi-1 "..." --nguoi-2 "..."`. Lệnh ghi `bang_doi_chieu.csv` và `bien_ban_doi_chieu.md` (có mã băm, chỗ ký); có chỉ số lệch thì báo CHƯA ĐẠT.
 
-Xuất lại sau khi đã chốt KAMET và thu xong AHP để đối chiếu cả trọng số. Điểm nguy cơ và AUC chưa có trong công cụ này (SPEC-018 đợt 2, 3).
+Xuất lại sau khi đã chốt KAMET và thu xong AHP để đối chiếu cả trọng số.
+**Tự động hoàn toàn (cần Excel trên Windows):** một lệnh tạo sổ công thức, cho Excel tính, so sánh và ghi biên bản.
+
+`python tools/doi_chieu_2_nguoi.py tu-dong <tệp> --nguoi-2 "Người chạy webapp" --ra <thư mục mới>`
+
+| Nội dung | Tệp lấy từ webapp | Khi nào |
+|---|---|---|
+| Delphi, AHP | `doi_chieu_<ngày>.json` (nút **Xuất đối chiếu**) | Sau khi chốt và thu xong AHP |
+| R, R_NC, thứ hạng, nhóm | `doi_chieu_diem_nguy_co_<ngày>.csv` (nút **Xuất số liệu đối chiếu**) | Trước khi khóa |
+| χ²/Fisher, xu hướng, Mann–Whitney, AUC, Youden, tỷ lệ phát hiện 20% | `kiem_chung_2026_<ngày>.csv` (nút **Xuất kết quả để người thứ hai tính lại**) | Sau khi mở kết quả |
+
+Chưa có người thứ hai thì biên bản ghi **CHỜ NGƯỜI THỨ HAI KIỂM CHỨNG**. Thành viên kiểm chứng tự mở sổ Excel, xem công thức, bấm Lưu, rồi chạy lệnh `so-sanh` với `--nguoi-1` là tên mình; biên bản mới có đủ hai người để ký. Chỉ ghi tên người thật sự đã làm. Phần Excel không tính lại được (bootstrap, p chính xác, DeLong, hồi quy, vị trí ngưỡng Jenks, độ nhạy) được liệt kê trong biên bản. Biên bản ghi Stata không được dùng.
 
 ### Quy trình tự động (nút "QUY TRÌNH TỰ ĐỘNG", chỉ admin)
 
@@ -177,7 +187,7 @@ Thư có mã chuyên gia và nút mở phiếu; form vòng 1 được điền s�
 - **Hết lịch nhắc không có nghĩa là đóng vòng.** Vòng chỉ đóng khi bạn bấm chốt.
 - Đổi khoảng cách hoặc số thư: sửa `CACH_NGAY` (3) và `TOI_DA_GUI` (4, gồm cả thư mời) ở đầu tệp Apps Script.
 
-**Chuyển vòng do bạn bấm:** đủ phiếu vòng 1 thì chốt để đóng vòng 1, thư vòng 2 đi vào sáng hôm sau, chỉ cho người đã nộp vòng 1. Đủ phiếu vòng 2 thì chốt bộ tiêu chí, thư AHP đi vào sáng hôm sau. Có ít nhất 8 chuyên gia nộp đủ AHP thì lưu trọng số, hệ thống ngừng gửi thư. Nếu có người bỏ dở vòng 2, bảng điều phối vẫn báo chờ; bạn có thể tự mở phần KAMET để chốt, hệ thống sẽ cảnh báo phiếu chưa đủ.
+**Chuyển vòng do bạn bấm:** đủ phiếu vòng 1 thì chốt để đóng vòng 1, thư vòng 2 đi vào sáng hôm sau, chỉ cho người đã nộp vòng 1. Đủ phiếu vòng 2 thì chốt bộ tiêu chí, thư AHP đi vào sáng hôm sau. Có ít nhất 8 chuyên gia nộp đủ AHP thì lưu trọng số, hệ thống ngừng gửi thư. Nếu có người bỏ dở vòng 2, bảng điều phối vẫn cho bạn duyệt khi mỗi tiêu chí đã có ít nhất 6 câu trả lời, và ghi rõ còn thiếu bao nhiêu phiếu.
 
 Phiếu không vào được CSDL thì chủ form nhận email; sửa nguyên nhân rồi chạy `napLai`.
 
@@ -185,7 +195,7 @@ Trình tự trong bảng điều phối:
 
 1. **Thu phiếu vòng 1:** phiếu nộp trên form tự vào CSDL; nộp lại thì thay phiếu cũ, cho tới khi bạn chốt KAMET lần đầu (đóng vòng 1). Dự phòng khi kênh tự động hỏng: chọn file CSV tải từ Google Sheet (Tệp → Tải xuống → .csv). Hệ thống kiểm tra, hỏi xác nhận rồi ghi một lần. CSV có lỗi thì không ghi gì. Chỉ lưu mã chuyên gia và điểm. Nếu KAMET đã chốt trước đó, nhập lại sẽ đặt các tiêu chí về "ứng viên" (phiếu vòng 2 cũ vẫn còn, cần kiểm tra lại).
 2. **Tạo link chuyên gia:** nút "Hiện danh sách" cho link vòng 2 và AHP của từng người, kèm công tắc **Đang bật** (`active`). Link dạng `...#expert=CGxx&k=<mã bí mật>`; mã bí mật chỉ gửi riêng cho đúng người, không đăng công khai. Chỉ bật khi bắt đầu thu phiếu, tắt khi đóng.
-3. **Chạy tự động các bước tiếp theo:** hệ thống dừng ở **2 điểm cần bạn duyệt** (chốt KAMET, lưu trọng số) và khi **chờ chuyên gia nộp phiếu**. Nó không cho chốt KAMET khi vòng 2 chưa đủ phiếu (chuyên gia × tiêu chí vòng 2), và chỉ chuyển sang bước lưu trọng số khi có ít nhất 8 chuyên gia nộp đủ ma trận hợp lệ (hội đồng dưới 8 người thì cần đủ cả hội đồng, kết quả ghi "sơ bộ").
+3. **Chạy tự động các bước tiếp theo:** hệ thống dừng ở **2 điểm cần bạn duyệt** (chốt KAMET, lưu trọng số) và khi **chờ chuyên gia nộp phiếu**. Vòng 2 chỉ chuyển sang chờ duyệt khi mỗi tiêu chí có ít nhất 6 câu trả lời. Nếu có phiếu mới hoặc phiếu sửa sau khi tính, hệ thống từ chối chốt: bấm Tính lại rồi chốt. Hệ thống chỉ chuyển sang bước lưu trọng số khi có ít nhất 8 chuyên gia nộp đủ ma trận hợp lệ (hội đồng dưới 8 người thì cần đủ cả hội đồng, kết quả ghi "sơ bộ").
 4. Các bước còn lại (gộp mẫu, chấm điểm R, kiểm chứng thống kê) tự chạy ngay khi bạn mở bảng điều phối; bước cuối hướng dẫn mở tab Kết quả để xuất báo cáo.
 
 Lưu ý:
@@ -217,6 +227,7 @@ Lưu ý:
 2. Chuyên gia mở link, **không cần đăng nhập**, so sánh từng cặp tiêu chí trong bốn ma trận: **GROUP** (giữa các nhóm), **KN**, **HQ**, **DBP** (trong từng nhóm). Nếu chỉ còn một nhóm tiêu chí thì bỏ ma trận GROUP.
 3. Trang tự tính **CR (tỷ số nhất quán)** từng ma trận. **CR phải ≤ 0,10**; nếu cao hơn, chuyên gia cần xem lại các so sánh mâu thuẫn. Nút gửi chỉ mở khi mọi ma trận đạt.
 4. Chuyên gia bấm gửi. Nếu sửa và gửi lại, bản mới **ghi đè** bản cũ của chính chuyên gia đó (theo cặp chuyên gia + ma trận).
+5. Mở lại phiếu cũ sau khi bộ tiêu chí đã đổi: hệ thống khôi phục theo **mã tiêu chí**, không theo vị trí. Ma trận nào có tiêu chí thêm hoặc bớt thì không khôi phục: chuyên gia phải so sánh lại cả ma trận đó rồi mới gửi được.
 
 ### 2B. Admin tổng hợp
 
@@ -225,6 +236,8 @@ Lưu ý:
 3. Kiểm tra: **CR tổng hợp ≤ 0,10** ở mọi ma trận, và số chuyên gia đủ theo kế hoạch nghiên cứu.
 4. Bấm **TÍNH LẠI** nếu có chuyên gia nộp thêm. Hệ thống tính trọng số toàn cục = trọng số nhóm × trọng số cục bộ (tổng luôn = 1).
 5. Bấm **LƯU TRỌNG SỐ TOÀN CỤC** và xác nhận. Việc này **ghi đè** bảng `criteria_weights`. Nếu tổng trọng số lệch 1 quá 0,001 thì hệ thống từ chối lưu.
+
+Tab 2 của **KẾT QUẢ NGHIÊN CỨU** dùng cùng phép tổng hợp này nên CR và số chuyên gia hợp lệ ở hai nơi phải giống nhau.
 
 **Điều kiện chuyển bước:** `criteria_weights` có đầy đủ trọng số cho các tiêu chí đã giữ lại.
 
@@ -253,7 +266,9 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 3. **Chấm thử R và R_NC:** xem tỷ lệ có dữ liệu; tiêu chí bắt buộc dưới 70% tự chuyển sang tùy chọn. Chấm thử không lưu gì.
 4. **Xuất số liệu đối chiếu** cho người tính thứ hai làm lại bằng Excel; lệch quá 0,001 phải giải thích trước khi khóa.
 5. **Khóa tiêu chí và trọng số:** mọi điểm phải được xếp mức định vị trước: phần lớn tự nhận từ cột "Tọa độ hiện có đúng vị trí lấy mẫu không?" mà đơn vị cấp nước trả lời trên trang `Data_2026`. Bấm **Mức định vị** để xem số còn thiếu, nhận Mức 2 cho điểm khớp bản đồ và xử lý điểm cần xem; chỉ dùng tệp Excel cho điểm phải xếp riêng. Ghi người tham dự, hệ thống lưu mã băm. Sau đó không sửa được phiếu, tiêu chí, trọng số, thuộc tính. Hủy khóa phải ghi lý do và bản khóa cũ vẫn được giữ.
-6. **Mở kết quả và kiểm chứng:** chỉ chạy được khi đang khóa. Lần đầu phải gõ xác nhận; thời điểm mở được ghi vĩnh viễn. Nếu sau đó hủy khóa và khóa lại, mọi kết quả mới mang nhãn "phân tích bổ sung".
+6. **Mở kết quả và kiểm chứng:** chỉ chạy được khi đang khóa. Hệ thống tính lại điểm và so với bản khóa **trước khi hỏi mở**; lệch thì dừng và kết quả vẫn chưa bị mở. Lần đầu phải gõ xác nhận; thời điểm mở được ghi vĩnh viễn. Nếu sau đó hủy khóa và khóa lại, mọi kết quả mới mang nhãn "phân tích bổ sung".
+
+**Hình kiểu Stata:** kết quả hiện thành từng khối theo bố cục Stata (`tabulate`, `ci`, `nptrend`, `ranksum`, `roctab`, `bootstrap`, `logistic`) và đồ thị ROC. Bấm **Tải hình** để lấy PNG chèn vào Word, hoặc **Sao chép tất cả**, **Tải tệp .txt**. Số do webapp tính theo công thức của lệnh Stata tương ứng, không phải do phần mềm Stata chạy, nên hình có dòng "Nguồn: HCDC-Sentinel"; phần phương pháp của báo cáo phải ghi đúng như vậy.
 
 **Đọc kết quả kiểm chứng:** phân tích chính là AUC của R_NC trên mẫu định kỳ. Dưới 10 điểm không đạt thì không kết luận; từ 10 điểm thì kết luận ở mức thăm dò. Định vị Mức 3 và mẫu chưa có kết luận đạt/không đạt bị loại, không tính là đạt. Mỗi điểm chỉ có một mẫu nên phân tích "chỉ mẫu đầu tiên" trùng với phân tích chính. Nút xuất cuối trang cho người thứ hai đủ số liệu để tính lại.
 
@@ -268,8 +283,8 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. Làm lần lượt hai bước trong cửa s�
 ### 3.2. BƯỚC 2: CHẤM ĐIỂM NGUY CƠ
 1. Bấm **BƯỚC 2: CHẤM ĐIỂM NGUY CƠ**. Cần có `criteria_weights` (bước 2) và `point_attributes` (mục 0.4); thiếu trọng số thì hệ thống cảnh báo "hoàn tất Module 2 trước".
 2. Với mỗi điểm, hệ thống chuẩn hóa từng tiêu chí về thang 0–1 (min–max thuần theo đề cương cho biến liên tục, 0/1 cho biến nhị phân, quy đổi cho biến thứ hạng), rồi tính **R = Σ (trọng số × giá trị chuẩn hóa)**. Tiêu chí thiếu dữ liệu bị bỏ và trọng số được chia lại; **nếu tổng trọng số có dữ liệu của điểm < 50% thì điểm đó không có R** (không xếp hạng, không đưa vào kiểm chứng). Ngưỡng này (`MIN_CRITERIA_COVERAGE = 0,5`) và độ phủ trung bình được lưu trong bằng chứng của lần chạy.
-3. Hệ thống xếp hạng R giảm dần và chia **4 nhóm ưu tiên theo tứ phân vị**: *Ưu tiên cao* (R ≥ Q3), *Trung bình-cao*, *Trung bình*, *Thấp* (R < Q1).
-4. Kết quả lưu vào `monitoring_points` (`diem_r`, `xep_hang`, `nhom_uu_tien`) và một dòng bằng chứng vào `analysis_runs` (kèm checksum SHA-256 của điểm, trọng số, tham số chuẩn hóa và ngưỡng độ phủ). Điểm bị loại do độ phủ có `diem_r`, `xep_hang`, `nhom_uu_tien` = NULL.
+3. Hệ thống xếp hạng R giảm dần và chia **4 nhóm ưu tiên theo tứ phân vị**: *Ưu tiên cao* (R ≥ Q3), *Trung bình-cao*, *Trung bình*, *Thấp* (R < Q1). Điểm bằng R được xếp theo `point_code` để lần chấm nào cũng cho cùng thứ hạng.
+4. Kết quả lưu vào `monitoring_points` (`diem_r`, `xep_hang`, `nhom_uu_tien`) và một dòng bằng chứng vào `analysis_runs` (kèm checksum SHA-256 của điểm, trọng số, tham số chuẩn hóa và ngưỡng độ phủ). Điểm bị loại do độ phủ có `diem_r`, `xep_hang`, `nhom_uu_tien` = NULL. Nếu báo chưa ghi được bằng chứng thì lần chấm **chưa hoàn tất**: chấm lại.
 5. Bấm **MỞ BẢN ĐỒ ƯU TIÊN** để xem bản đồ các điểm theo nhóm ưu tiên.
 
 **Điều kiện chuyển bước:** phải có ít nhất **10 điểm có `diem_r`**.
@@ -334,6 +349,10 @@ Mã: `idw-core.js`, `kriging-core.js` (tính toán, test `node test/idw_core_tes
 ### Kiểm định công cụ (làm một lần khi cài đặt hoặc nâng cấp)
 Kiểm thử không ghi vào cơ sở dữ liệu: `node test/ahp_test.js` (khớp Bảng 2.2/2.3 đề cương), `node test/kamet_rules_test.js` (từng dòng Bảng 1.3), `node test/review_fixes_test.js`, và **giả lập end-to-end** `node test/sim/simulation_e2e.js` (sinh dữ liệu có đáp án biết trước, chạy qua mã thật KAMET → AHP → R → kiểm chứng; kiểm tra phục hồi đúng đáp án, dương tính giả ≈ 5% khi không có tín hiệu, tái lập).
 
+**Chạy thử toàn quy trình bằng dữ liệu giả** (cần `supabase` đã link; mọi thứ nằm trong giao dịch `ROLLBACK`, cuối lần chạy tự so số dòng và mã băm của các bảng trước và sau):
+- `node test/sim/quy_trinh_db_rollback.js`: 10 phiếu Delphi và AHP giả, từ nộp phiếu tới trọng số và điểm R.
+- `node test/sim/nghien_cuu_2026_db_rollback.js`: 462 điểm giả, từ đồng bộ thuộc tính, khóa, mở kết cục tới kiểm chứng; `doc_lap_2026.py` tính lại độc lập. Không đọc kết cục thật của bộ `nk2026`.
+
 Bộ kiểm định thống kê đã được đối chiếu với kết quả chuẩn của bộ dữ liệu cố định `stats_service/verify_dataset.csv` (300 điểm, OR thật ≈ 54,6). Nhóm kỹ thuật có thể chạy lại bằng `python verify.py` và `python independent_check.py` trong thư mục `stats_service`; bằng chứng nằm trong `stats_service/VERIFICATION.md`. Phiên bản chạy trên trình duyệt đã được so khớp với phiên bản native (404 giá trị so sánh, đã thống nhất cách tính VIF).
 
 ---
@@ -348,8 +367,7 @@ Trong modal **KẾT QUẢ NGHIÊN CỨU**:
 | Tab 2: Bộ tiêu chí & trọng số | Kết quả KAMET và trọng số AHP (đơn vị = tiêu chí), đọc trực tiếp từ DB | CSV bảng KAMET / bảng trọng số AHP |
 | Tab 3: Kiểm chứng & bản đồ ưu tiên | Kết quả bước 4 (đơn vị = điểm) | Export CSV, Export PDF |
 
-- **XUẤT BÁO CÁO TỔNG (PDF)**: gom toàn bộ kết quả thành một báo cáo.
-- **Tạo diễn giải (AI hỗ trợ)**: AI nhận **các con số đã tính sẵn** và viết đoạn diễn giải 3–5 câu. Nội dung hiển thị kèm nhắc "cần nghiên cứu viên kiểm chứng". Chỉ dùng làm bản nháp. Chức năng này yêu cầu đã đăng nhập.
+- **XUẤT BÁO CÁO TỔNG (PDF)**: gom toàn bộ kết quả thành một báo cáo nhiều trang. Mất khoảng 20–30 giây; chờ xong rồi mới đóng cửa sổ. Chữ trong PDF là ảnh nên không chọn hay tìm được; cần số liệu thì dùng CSV.
 
 ### Lưu ý về đơn vị phân tích (tránh nhầm khi viết báo cáo)
 - Tab 1: đơn vị là **mẫu** (n = 2.515 theo dữ liệu hiện tại).
@@ -401,7 +419,6 @@ Trong modal **KẾT QUẢ NGHIÊN CỨU**:
 - [ ] Đã đọc kết quả phân tích độ nhạy (mục Bước 4) và nêu hạn chế: dữ liệu một năm, các điểm không độc lập về không gian, tọa độ một phần ở mức phường/xã.
 - [ ] Bước 4: chạy trên đúng bộ trọng số vừa chốt; đã ghi mã lần chạy (analysis_runs), N và checksum; tham số α = 0,05, bootstrap = 2.000, seed = 42.
 - [ ] Đọc cả cảnh báo (VIF, separation) trước khi diễn giải OR.
-- [ ] Diễn giải AI đã được nghiên cứu viên kiểm chứng.
 - [ ] Đã xuất CSV/PDF và lưu cùng với mã lần chạy.
 - [ ] Bước 6 (nếu lập kế hoạch): đã đối chiếu bảng bậc công suất với nguyên văn TT 52/2024/TT-BYT, ghi rõ năm kế hoạch, ngưỡng đáp ứng đã dùng (Youden hay Q2) và mã kế hoạch trong `sampling_plans`.
 

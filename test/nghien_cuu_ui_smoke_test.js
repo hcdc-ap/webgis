@@ -9,7 +9,7 @@ const el = {}, bao = [], rpc = [], dvi = [{ diem_id: 'NK26-0', dia_chi: '=1', la
 const diem = Array.from({ length: 10 }, (_, i) => ({ diem_id: 'NK26-' + i, vi_tri_mang: ['Đầu', 'Giữa', 'Cuối'][i % 3], mat_do_dan_cu: i * 100, vung_mu: false, ma_xa: 'X' + (i % 5), muc_dinh_vi: 1, giap_ranh: i === 0, lat: 10.7, lng: 106.7, uoc_luong: [], cap_nhat: '2027-01-0' + (1 + i % 3) }));
 const bang = { criteria_weights: [['HQ01', 0.4], ['KN01', 0.6]].map(([ma_tieu_chi, w_toan_cuc]) => ({ ma_tieu_chi, w_toan_cuc })), delphi_criteria: [{ ma_tieu_chi: 'KN01', bat_buoc: true, trang_thai: 'giu_lai' }, { ma_tieu_chi: 'HQ01', bat_buoc: true, trang_thai: 'giu_lai' }, { ma_tieu_chi: 'KN02', bat_buoc: true, trang_thai: 'loai' }] };
 const q = (d) => { const o = { select: () => o, eq: () => o, is: () => o, order: () => o, maybeSingle: async () => ({ data: d }), then: (r) => r({ data: d }) }; return o; };
-const g = { console: { error() {} }, setTimeout, Date, Blob: class { constructor(x) { csv = x[0]; } }, URL: { createObjectURL: () => '' }, ScoringCore: require('../scoring-core.js'), AHPCore: require('../ahp-core.js'), PlannerCore: require('../planner-core.js'), escapeHtml: (x) => String(x).replace(/</g, '&lt;'), showToast: (t, m) => bao.push([t, m]),
+const g = { console: { error() {} }, setTimeout, Date, Blob: class { constructor(x) { csv = x[0]; } }, URL: { createObjectURL: () => '', revokeObjectURL() {} }, ScoringCore: require('../scoring-core.js'), StataCore: require('../stata-core.js'), AHPCore: require('../ahp-core.js'), PlannerCore: require('../planner-core.js'), escapeHtml: (x) => String(x).replace(/</g, '&lt;'), showToast: (t, m) => bao.push([t, m]),
   Swal: { fire: async (o) => { hoi.push(o); const v = swal.shift(); if (v === undefined) return { isConfirmed: false }; if (!o.input) return { isConfirmed: true }; const l = o.inputValidator(v); if (l) { bao.push(['chan', l]); return { isConfirmed: false }; } return { isConfirmed: true, value: v }; } },
   document: { getElementById: (i) => (el[i] = el[i] || {}), querySelectorAll: (s) => s === '.nc-td' || s === '.nc-lop' ? chon : [], createElement: () => ({ click() {} }) }, fetchAllRows: async () => diem, sha256Hex: async () => 'h', stableStringify: JSON.stringify, runStatsInBrowser: async (p) => { chayTk = p; return kqGia(p); },
   loadLib: async () => {}, XLSX: { utils: { json_to_sheet: (x) => { xuat = x; return {}; }, book_new: () => ({}), book_append_sheet() {}, sheet_to_json: () => nap }, writeFile() {}, read: () => ({ Sheets: { Muc_dinh_vi: {} } }) },
@@ -17,6 +17,72 @@ const g = { console: { error() {} }, setTimeout, Date, Blob: class { constructor
   supabaseClient: { auth: { getUser: async () => ({ data: { user: { email: 'a@b' } } }) }, from: (t) => t === 'analysis_runs' ? { insert: async (o) => { luu.push(o); return {}; } } : q(t === 'research_locks' ? khoa : t === 'research_datasets' ? boDL : bang[t]), rpc: async (h, p) => { if (h === 'research_toado_cho') return { data: cho }; if (h === 'research_dinh_vi_xem') return { data: dvi }; if (h === 'research_dinh_vi_ban_do') { rpc.push([h, p]); return { data: 1 }; } if (h === 'research_dinh_vi_nap') { rpc.push([h, p]); return { data: { doi: 1, con_trong: 1 } }; } if (h === 'research_lop_xem') return { data: lopXr }; if (h === 'research_open_outcome') { rpc.push([h, p]); return { data: moKq }; } rpc.push([h, p]); if (h === 'research_lock') khoa = { id: 'L', sha256: 'ab', nguoi_lap: '<b>x', nguoi_tham_du: 'Y', locked_at: '2027-01-01', nguong: p.p_payload.nguong }; if (h === 'research_unlock') khoa = null; return { data: { n: 10, BP01: 0 } }; } } };
 const kqGia = (p) => JSON.parse(require('child_process').execFileSync('python', ['-X', 'utf8', '-c', 'import sys,json;sys.path.insert(0,".");from stats_core import run_research_validation as r;d=json.load(sys.stdin);print(json.dumps(r(d["points"],d["phuong_an"],bootstrap_n=100)))'], { cwd: goc, input: JSON.stringify(p), encoding: 'utf8' }));
 vm.createContext(g); vm.runInContext(khoi + src.slice(b, kt), g);
+// lấy nguyên văn một hàm của app.js (kết thúc ở dấu } cùng mức thụt)
+const ham = (ten) => { const i = src.search(new RegExp('        (async )?function ' + ten + '\\(')); assert.ok(i > 0, ten); return src.slice(i, src.indexOf('\n        }\n', i) + 11); };
+const chay = (ma, g2) => { vm.createContext(g2); vm.runInContext(ma, g2); return g2; };
+
+// SPEC-025 (5.3): lỗi đọc ở bất kỳ lô nào thì dừng, không chạy thống kê, không lưu bằng chứng
+async function module4() {
+  const pts = Array.from({ length: 700 }, (_, i) => ({ point_code: 'P' + i, khong_dat: i % 7 ? 0 : 1, diem_r: 0.5, nhom_uu_tien: 'Thấp', n_mau: 1 }));
+  const thu = async (loiTs, loiLo) => {
+    const bao = []; let tk = 0, ghi = 0, lo = 0; const e = {};
+    const g2 = chay(ham('runStatisticalValidation') + ';this.f=runStatisticalValidation;', { console: { log() {}, error() {}, warn() {} }, ScoringCore: g.ScoringCore, RESEARCH_GROUP_LABEL_TO_CODE: {}, window: { userRole: 'admin' },
+      showToast: (t, m) => bao.push([t, m]), document: { getElementById: (i) => (e[i] = e[i] || {}) }, fetchAllRows: async () => pts, runStatsInBrowser: async () => { tk++; throw new Error('den thong ke'); },
+      supabaseClient: { from: (t) => ({ insert: async () => { ghi++; return {}; }, select: () => (t === 'criteria_weights' ? Promise.resolve(loiTs ? { error: { message: 'mat mang TS' } } : { data: [{ ma_tieu_chi: 'KN01' }] }) : { in: async () => (++lo === loiLo ? { error: { message: 'mat mang lo' } } : { data: [] }) }) }) } });
+    const kq = await g2.f(); return { kq, bao: bao.pop()[1], tk, ghi };
+  };
+  let r = await thu(true); assert.ok(r.kq === false && r.tk === 0 && r.ghi === 0 && /mat mang TS/.test(r.bao), JSON.stringify(r));
+  r = await thu(false, 2); assert.ok(r.kq === false && r.tk === 0 && r.ghi === 0 && /mat mang lo/.test(r.bao), JSON.stringify(r));
+  r = await thu(false, 0); assert.ok(r.tk === 1 && /den thong ke/.test(r.bao), 'khong loi thi phai chay toi thong ke: ' + JSON.stringify(r));
+}
+
+// SPEC-025 (5.4): chốt bằng một RPC, gửi kèm đúng phiếu đã dùng để tính
+async function kamet() {
+  const bao = [], goi = []; let loi = null, tai = 0;
+  const g2 = chay(ham('commitKametResults') + ';this.f=commitKametResults;', { console: { error() {} }, kametAnalysisResult: [{ ma_tieu_chi: 'KN01', de_xuat: 'giu_lai', mqi: 4.5, icvi: 1, n_chuyen_gia: 9 }], kametPhieu: [{ ma_chuyen_gia: 'CG01' }], kametCoverage: { r1: 9, r2: 9 },
+    Swal: { fire: async () => ({ isConfirmed: true }) }, document: { getElementById: () => ({}) }, showToast: (t, m) => bao.push([t, m]), loadKametAnalysis: async () => { tai++; },
+    supabaseClient: { rpc: async (h, p) => { goi.push([h, p]); return loi ? { error: { message: loi } } : { data: 1 }; } } });
+  await g2.f(); assert.strictEqual(goi.length, 1); const [h, p] = JSON.parse(JSON.stringify(goi[0])); assert.strictEqual(h, 'commit_kamet');
+  assert.deepStrictEqual(p, { p_rows: [{ ma_tieu_chi: 'KN01', trang_thai: 'giu_lai', mqi: 4.5, icvi: 1 }], p_phieu: [{ ma_chuyen_gia: 'CG01' }] }); assert.deepStrictEqual([bao.pop()[0], tai], ['success', 1]);
+  loi = 'Phiếu Delphi đã thay đổi'; await g2.f(); const b2 = bao.pop(); assert.ok(b2[0] === 'error' && /Phiếu Delphi đã thay đổi/.test(b2[1])); assert.strictEqual(tai, 1, 'bi tu choi thi giu bang cu de xem');
+}
+// SPEC-025 (5.7): không ghi được bằng chứng hoặc không điểm nào có R thì trả về false và không báo thành công
+async function chamDiem() {
+  const thu = async (loiGhi, attr) => {
+    const bao = []; let td = '';
+    const g2 = chay('const MIN_CRITERIA_COVERAGE = 0.5; let lastScoringRunResult;' + ham('runRiskScoringCore') + ';this.f=runRiskScoringCore;', { console: { log() {}, error() {}, warn() {} }, ScoringCore: g.ScoringCore, escapeHtml: String, setScoringProgress: (x) => { td = x; }, showToast: (t, m) => bao.push(t),
+      renderScoringSummary() {}, renderScoringTable() {}, sha256Hex: async () => 'h', stableStringify: JSON.stringify, supabaseClient: { auth: { getUser: async () => ({ data: {} }) }, from: () => ({ upsert: async () => ({}), insert: async () => (loiGhi ? { error: { message: 'tu choi' } } : {}) }) } });
+    const kq = await g2.f(['a', 'b'].map((c) => ({ point_code: c, khong_dat: 0, n_mau: 1 })), attr, [{ ma_tieu_chi: 'KN01', w_toan_cuc: 1 }], 'v'); return { kq, bao: bao.pop(), td };
+  };
+  const co = [{ point_code: 'a', vi_tri_mang: 'Đầu' }, { point_code: 'b', vi_tri_mang: 'Cuối' }];
+  let k = await thu(false, co); assert.deepStrictEqual([k.kq, k.bao], [true, 'success']); assert.match(k.td, /ghi 1 analysis_run/);
+  k = await thu(true, co); assert.deepStrictEqual([k.kq, k.bao], [false, 'error']); assert.match(k.td, /chưa có bằng chứng/);
+  k = await thu(false, [{ point_code: 'a' }]); assert.deepStrictEqual([k.kq, k.bao], [false, 'warning']);
+  assert.match(ham('runRiskScoring'), /return await runRiskScoringCore\(/);
+}
+
+// SPEC-025 (5.8): Tab 2 lấy CR ma trận gộp và số chuyên gia hợp lệ như Module 2
+function tab2() {
+  const o = {}, items = [{ ma_tieu_chi: 'KN01' }, { ma_tieu_chi: 'KN02' }, { ma_tieu_chi: 'KN03' }], tot = [[1, 3, 5], [1 / 3, 1, 2], [1 / 5, 1 / 2, 1]], xau = [[1, 9, 1 / 9], [1 / 9, 1, 9], [9, 1 / 9, 1]];
+  const g2 = chay(ham('renderTab2') + ham('buildTab2Html') + ';this.f=renderTab2;', { AHPCore: g.AHPCore, escapeHtml: String, kametBadge: String, RESEARCH_GROUP_LABEL_FULL: {}, renderAhpHierarchyTree: () => '', drawTab2Chart() {}, document: { getElementById: () => o } });
+  const crit = ['KN01', 'KN02', 'KN03'].map((m, i) => ({ ma_tieu_chi: m, ten_tieu_chi: m, nhom: 'KN', thu_tu: i, trang_thai: 'giu_lai', mdqi: null, mqi: null, qqi: null, vqi: null })), p = (ma, matrix, it) => ({ ma_chuyen_gia: ma, ma_tran_key: 'KN', items: it || items, matrix });
+  const sub = [p('CG01', tot), p('CG02', tot), p('CG03', xau), p('CG99', tot), p('CG04', tot, items.slice(0, 2).concat({ ma_tieu_chi: 'KN09' }))];
+  g2.f(crit, [], sub, ['CG01', 'CG02', 'CG03', 'CG04']); const cr = g.AHPCore.computeWeights(tot).cr.toFixed(4);
+  assert.ok(o.innerHTML.includes('2 chuyên gia AHP hợp lệ (sơ bộ) · 3 người nộp không được tính')); assert.ok(o.innerHTML.includes('<td>KN</td><td>2</td>') && o.innerHTML.includes(cr)); assert.ok(!/CG0|CG99|undefined|NaN/.test(o.innerHTML));
+  g2.f(crit.map((c) => ({ ...c, trang_thai: 'ung_vien' })), [], [], []); assert.match(o.innerHTML, /Chưa có phiếu AHP hợp lệ/);
+}
+
+// SPEC-025 (5.6): tab dài ra nhiều trang, không mất và không lặp nội dung; tiêu đề tạm được gỡ kể cả khi lỗi
+async function pdf() {
+  const anh = [], h = []; let loi = false; const mk = () => ({ getContext: () => ({ drawImage: (c, x, y) => anh.push([-y]) }), toDataURL: () => '', remove() { h.pop(); } });
+  const g2 = chay(ham('pdfChiaTrang') + ham('pdfThemKhoi') + ham('pdfChanTrang') + ';this.f=pdfThemKhoi;this.chia=pdfChiaTrang;this.chan=pdfChanTrang;', { latestAnalysisRun: null, document: { createElement: mk }, html2canvas: async () => { if (loi) throw new Error('chup'); return { width: 1000, height: 3000 }; } });
+  assert.deepStrictEqual([...g2.chia(2500, 1000, [900, 990, 1010, 1980])], [0, 990, 1980, 2500]); assert.deepStrictEqual([...g2.chia(2500, 1000, [100])], [0, 1000, 2000, 2500]); assert.deepStrictEqual([...g2.chia(800, 1000, [])], [0, 800]);
+  const them = [], chu = []; let trang = 1; const p = { internal: { pageSize: { getWidth: () => 210, getHeight: () => 297 }, getNumberOfPages: () => trang }, addPage() { trang++; }, addImage: (a, b, x, y, w, c) => them.push([w, c]), setPage() {}, setFontSize() {}, setTextColor() {}, text: (t) => chu.push(t) };
+  const e = { prepend: (x) => h.push(x), getBoundingClientRect: () => ({ width: 500, top: 0, bottom: 1500 }), querySelectorAll: () => [{ getBoundingClientRect: () => ({ bottom: 650 }) }] };
+  await g2.f(p, e, 'Tiêu đề', false); assert.strictEqual(trang, them.length); assert.strictEqual(anh[1][0], 1300, 'cat o mep dong bang'); assert.ok(them.every(([w, c]) => w === 190 && c <= 273.01)); assert.ok(Math.abs(them.reduce((s, x) => s + x[1], 0) - 3000 * 0.19) < 1e-6, 'du chieu cao, khong ep');
+  assert.strictEqual(h.length, 0); loi = true; await assert.rejects(() => g2.f(p, e, 'x', true)); assert.strictEqual(h.length, 0);
+  g2.chan(p); assert.ok(chu.length === trang && chu.every((x) => /^[\x20-\x7e]+$/.test(x)), 'chan trang chi chu khong dau');
+}
 const nghi = () => new Promise((r) => setTimeout(r, 5));
 (async () => {
   await g.ncHienKhoa(); assert.match(el['nc-ket-qua'].innerHTML, /Chưa khóa/);
@@ -60,12 +126,19 @@ const nghi = () => new Promise((r) => setTimeout(r, 5));
   const kq = g.ScoringCore.chamBoDuLieu(diem, bang.criteria_weights, ['KN01', 'HQ01']), { diem: dk, ...pl } = JSON.parse(JSON.stringify(kq));
   khoa = { id: 'L', outcome_opened_at: null, payload: { payload: pl, diem: dk } };
   moKq = { lock_id: 'L', sha256: 'ab', mo_luc: 'x', bo_sung: false, diem: diem.map((d, i) => ({ diem_id: d.diem_id, khong_dat: i === 9 ? null : Number(i === 8 || i === 2), khong_dat_gop_dot_xuat: Number(i > 7), khong_dat_mau_dau: Number(i === 8), khong_dat_nhom_a: null, n_mau: 1, du_nhom_a: null })) };
+  // SPEC-025 (5.2): dữ liệu lệch bản khóa thì dừng TRƯỚC khi hỏi và trước khi ghi thời điểm mở
+  dk[3].r_nc += 0.01; hoi.length = 0; swal = ['mo ket qua']; await g.ncKiemChung(); assert.match(bao.pop()[1], /không trùng bản khóa \(1 điểm/); assert.strictEqual(rpc.length, 0, 'lech thi khong mo'); assert.strictEqual(hoi.length, 0); dk[3].r_nc -= 0.01; swal = [];
+  const du = moKq.diem; moKq.diem = du.slice(1); khoa.outcome_opened_at = 'x'; await g.ncKiemChung(); assert.match(bao.pop()[1], /thiếu điểm/); assert.strictEqual(luu.length, 0); moKq.diem = du; khoa.outcome_opened_at = null; rpc.length = 0;
   await g.ncKiemChung(); swal = ['co']; await g.ncKiemChung(); assert.strictEqual(rpc.length, 0, 'khong xac nhan dung thi khong mo'); bao.length = 0;
   swal = ['mo ket qua']; await g.ncKiemChung(); assert.deepStrictEqual(bao.filter((x) => x[0] !== 'ghim'), []); assert.strictEqual(rpc[0][1].p_lock, 'L'); const h = el['nc-ket-qua'].innerHTML;
   assert.match(h, /<b>AUC 0,\d{3}<\/b>/); assert.match(h, /9 điểm, <b>2<\/b> điểm không đạt; 1 điểm không có kết cục/); assert.match(h, /không kết luận/); assert.match(h, /Fisher/); assert.match(h, /±20%/); assert.match(h, /Chưa chạy được: chưa có danh mục nhóm A/); assert.ok(!/undefined|NaN|null|KN0|bổ sung/.test(h), (/.{60}(undefined|NaN|null|KN0|bổ sung).{40}/.exec(h) || [])[0]);
   assert.strictEqual(bao.filter((x) => x[0] === 'ghim').length, 10); assert.ok(luu.length === 1 && luu[0].mo_ta.startsWith('Nghiên cứu 2026') && luu[0].ket_qua_kiem_dinh.khoa.id === 'L'); assert.ok(!/diem_id|"lat"/.test(JSON.stringify(chayTk.points)), 'khong gui ma diem, toa do vao bo tinh');
+  // SPEC-026: khối kiểu Stata có dòng nguồn trong từng khung chụp; tệp chữ tải về đủ khối và nguồn
+  const kh = h.split('class="stata-khoi"').slice(1); assert.ok(kh.length >= 6 && kh.every((x) => /class="stata-hinh"[\s\S]*Nguồn: HCDC-Sentinel\.[\s\S]*không kết luận/.test(x)), 'moi hinh phai co nguon'); assert.match(h, /<b>\. ranksum r_nc, by\(khong_dat\)<\/b>[\s\S]*Area under ROC curve/);
+  g.ncTaiStata(); assert.ok(/\. tabulate nhom khong_dat, row exact\r\n/.test(csv) && /Nguồn: HCDC-Sentinel/.test(csv) && !/undefined|NaN/.test(csv));
   g.ncXuatKiemChung(); const dg = csv.trim().split('\n'); assert.strictEqual(dg.filter((x) => /^"?NK26-/.test(x)).length, 10); assert.ok(dg.some((x) => /kq\.chinh\.auc,/.test(x)) && !/undefined|NaN|\[object/.test(csv) && dg.some((x) => /bien_XR01/.test(x)) && dg.some((x) => x.startsWith('# kq.seed,42')));
   moKq.bo_sung = true; khoa.outcome_opened_at = 'x'; await g.ncKiemChung(); assert.match(el['nc-ket-qua'].innerHTML, /Phân tích bổ sung/); assert.match(luu[1].mo_ta, /bổ sung/);
   khoa.payload.diem[3].r_nc += 0.01; bao.length = 0; await g.ncKiemChung(); assert.match(bao[0][1], /không trùng bản khóa \(1 điểm/); assert.strictEqual(luu.length, 2);
+  await module4(); await kamet(); await chamDiem(); tab2(); await pdf();
   console.log('✅ nghien_cuu_ui_smoke: tất cả đạt');
 })().catch((e) => { console.error(e); process.exit(1); });

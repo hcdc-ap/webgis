@@ -30,6 +30,7 @@ Trình duyệt (GitHub Pages, file tĩnh, chi phí 0đ)
  ├─ idw-core.js, kriging-core.js, idw-blind.js   dò vùng mù giám sát bằng IDW / Kriging thường (phụ trợ, chỉ đọc; vẽ trên bản đồ ưu tiên, không đụng nội suy của bản đồ chính)
  ├─ ahp-core.js        lõi AHP (trung bình nhân, trọng số, CR) và quy tắc KAMET (Bảng 1.3 đề cương)
  ├─ scoring-core.js    lõi gộp mẫu → điểm, chuẩn hóa, điểm R, tứ phân vị (độ phủ tiêu chí tối thiểu 50%)
+ ├─ stata-core.js      trình bày kết quả kiểm chứng 2026 theo bố cục Stata (không tính thống kê)
  ├─ stats-worker.js + stats_core.py   kiểm chứng thống kê + phân tích độ nhạy, chạy NGAY TRONG TRÌNH DUYỆT (Pyodide)
  └─ gọi trực tiếp ──► Supabase (project HCDC_Water_GIS)
                        ├─ Postgres + RLS    dữ liệu và phân quyền
@@ -72,6 +73,8 @@ Kiểm thử không ghi vào cơ sở dữ liệu:
 node test/ahp_test.js                 # AHP khớp Bảng 2.2/2.3 của đề cương
 node test/kamet_rules_test.js         # quy tắc KAMET, I-CVI từng dòng Bảng 1.3 và mọi biên
 python test/doi_chieu_2_nguoi_test.py  # sổ Excel người 1 khớp công cụ web (cần Excel trên Windows)
+python test/doi_chieu_2026_test.py     # sổ Excel cho R, R_NC, kiểm chứng 2026 (cần Excel trên Windows)
+node test/stata_core_test.js           # khối kết quả theo bố cục Stata
 node test/review_fixes_test.js        # chấm điểm: độ phủ, KN01/KN08, làm tròn tọa độ...
 node test/module5_test.js             # đối chiếu số liệu Tab 1/Tab 2 với DB (đọc, không ghi)
 node test/tab1_fail_count_test.js
@@ -100,13 +103,14 @@ Các test không cần DB: `node test/idw_core_test.js`, `kriging_core_test.js`,
 - **XR08 và kiểm chứng 2026 (SPEC-018 đợt 3):** `sql/research_validation_20261225.sql`, sau `research_protocol_20261225.sql` (chạy lại tệp đó thì phải chạy lại tệp này), rồi tệp nạp lớp ranh (tạo bằng script ngoại tuyến). **Áp SQL trước khi đưa web lên.** Không có tệp tĩnh mới. Ranh từ OpenStreetMap: © OpenStreetMap contributors, ODbL.
 - **Công cụ bám đề cương (SPEC-021):** `sql/research_bam_de_cuong_20261226.sql`, sau hai tệp `research_protocol_20261225.sql` và `research_validation_20261225.sql` (chạy lại một trong hai thì phải chạy lại tệp này). **Áp SQL trước khi đưa web lên và trước khi dán hai Apps Script mới:** CSDL từ chối script `Data_2026` bản cũ. `delphi.html` nạp thêm `delphi-import-core.js` (tệp đã có).
 - **Delphi – AHP theo đề cương (SPEC-018 đợt 1):** chạy lại `sql/delphi_round2_20261212.sql` và `sql/ahp_server_validation_20261211.sql` (đã sửa), rồi `sql/delphi_ahp_de_cuong_20261225.sql`. **Áp SQL trước, đưa tệp tĩnh lên sau** (giao diện mới gọi `save_criteria_weights` và ghi các cột mới). Test: `bash test/sql/run_delphi_ahp_de_cuong_test.sh` (giao dịch `ROLLBACK`). Đối chiếu hai người: nút **Xuất đối chiếu** rồi `python tools/doi_chieu_2_nguoi.py` (xem đầu tệp). Không thêm tệp tĩnh nên không cần sửa whitelist `server.js`.
+- **Chốt KAMET trong một giao dịch (SPEC-025):** `sql/kamet_commit_20261230.sql`, sau SPEC-018 đợt 1. **Áp SQL trước khi đưa web lên** (nút chốt KAMET gọi `commit_kamet`). Không có tệp tĩnh mới. Test: `bash test/sql/run_kamet_commit_test.sh`.
 - Thư mục `docs/` (file Excel gốc có tên hộ dân, đề cương, phiếu Delphi) **không đưa lên git**.
 
 ## Triển khai
 
 Chỉ các file giao diện được đẩy lên GitHub Pages (nhánh `main`):
 
-`index.html`, `app.js`, `style.css`, `sw.js`, `manifest.json`, `huong-dan.html`; Module 1–2: `ahp.html`, `ahp.js`, `ahp-core.js`, `delphi.html`, `delphi.js`, `delphi-import-core.js`, `pipeline.js`, `pipeline-core.js`; Module 3: `water-value-core.js` (SPEC-016), `scoring-core.js`, `idw-core.js`, `kriging-core.js`, `idw-blind.js`; Module 4: `stats-worker.js`, `stats_core.py`; **Module 6: `init-core.js`, `planner-core.js`, `plan-ui.js`**; **SPEC-022: `report-core.js`** (báo cáo Mẫu số 03; máy chạy local phải thêm `'/report-core.js': 'report-core.js'` vào `STATIC_FILES` của `server.js`); **SPEC-013: `csccn-core.js`** (lọc/gắn nhãn cơ sở cấp nước hoạt động; máy chạy local phải thêm `'/csccn-core.js': 'csccn-core.js'` vào `STATIC_FILES` của `server.js`, tệp này không vào git); thư mục `vendor/` và `icons/`, `README.md` và các file hướng dẫn, `CLAUDE.md`, thư mục `specs/`.
+`index.html`, `app.js`, `style.css`, `sw.js`, `manifest.json`, `huong-dan.html`; Module 1–2: `ahp.html`, `ahp.js`, `ahp-core.js`, `delphi.html`, `delphi.js`, `delphi-import-core.js`, `pipeline.js`, `pipeline-core.js`; Module 3: `water-value-core.js` (SPEC-016), `scoring-core.js`, `idw-core.js`, `kriging-core.js`, `idw-blind.js`; Module 4: `stats-worker.js`, `stats_core.py`, **`stata-core.js`** (SPEC-026: khối kết quả theo bố cục Stata; máy chạy local phải thêm `'/stata-core.js': 'stata-core.js'` vào `STATIC_FILES` của `server.js`); **Module 6: `init-core.js`, `planner-core.js`, `plan-ui.js`**; **SPEC-022: `report-core.js`** (báo cáo Mẫu số 03; máy chạy local phải thêm `'/report-core.js': 'report-core.js'` vào `STATIC_FILES` của `server.js`); **SPEC-013: `csccn-core.js`** (lọc/gắn nhãn cơ sở cấp nước hoạt động; máy chạy local phải thêm `'/csccn-core.js': 'csccn-core.js'` vào `STATIC_FILES` của `server.js`, tệp này không vào git); thư mục `vendor/` và `icons/`, `README.md` và các file hướng dẫn, `CLAUDE.md`, thư mục `specs/`.
 
 > **SPEC-016:** `water-value-core.js` là tệp tĩnh mới; thêm `'/water-value-core.js': 'water-value-core.js'` vào `STATIC_FILES` của `server.js` trên máy chạy local. Migration `sql/view_danh_gia_20261224.sql` đã áp lên DB ngày 24/12/2026 (view `view_report_results` thêm nhãn `Chưa đánh giá`).
 

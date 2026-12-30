@@ -31,12 +31,12 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 - Quy tắc cố định theo Bảng 1.3 và mục 2.4.2 đề cương sau rà soát (SPEC-018), xét theo thứ tự; bảng đầy đủ ở `HUONG_DAN_NGHIEN_CUU.md` Bước 1:
   dưới 6 câu trả lời vòng 2 → `du_tru`; chưa có Vqi → `vong_sau` (vòng 1 luôn vào đây); Qqi > 0,5 → `khong_dong_thuan`; Mqi < 3,5 → `loai`; Vqi ≥ 15% và có người đổi quá 1 mức → `khong_dong_thuan`; I-CVI < 0,78 → `loai`; khả thi < 3,5 hoặc trên 50% "chưa có dữ liệu" → `du_tru`; còn lại `giu_lai`, tối đa 7 mỗi nhóm.
 
-**Đầu ra:** `delphi_criteria.{mqi, mdqi, qqi, vqi, doi_toi_da, icvi, mqi_kha_thi, ty_le_chua_co_dl, trang_thai}` ghi khi admin bấm **CHỐT KẾT QUẢ VÀO delphi_criteria** (có xác nhận).
+**Đầu ra:** `delphi_criteria.{mqi, mdqi, qqi, vqi, doi_toi_da, icvi, mqi_kha_thi, ty_le_chua_co_dl, trang_thai}` ghi khi admin bấm **CHỐT KẾT QUẢ VÀO delphi_criteria** (có xác nhận), qua RPC `commit_kamet`: ghi đủ hoặc không ghi gì, từ chối nếu phiếu đã đổi (SPEC-025).
 
 **Bất biến:**
 - Mọi ngưỡng **không chỉnh tay**, chỉ ở `NGUONG` của `ahp-core.js`.
 - Chỉ **2 vòng** Delphi. Sau vòng 2 còn `vong_sau` (không ghép được mã chuyên gia) thì bảng điều phối **dừng**, yêu cầu kiểm tra mã; hệ thống không tự đóng.
-- Quy trình tự động không cho chốt KAMET khi vòng 2 chưa đủ phiếu (chuyên gia × tiêu chí vòng 2).
+- Bảng điều phối chuyển vòng 2 sang chờ admin duyệt khi **mọi** tiêu chí vòng 2 có ít nhất 6 câu trả lời của hội đồng (`NGUONG.toiThieuTraLoi`) hoặc đã đủ phiếu; không tự chốt (SPEC-025).
 - Chỉ các tiêu chí `giu_lai` được đưa sang AHP.
 - Thu vòng 1 tự động (SPEC-019): Google Form → Apps Script (cùng lõi `delphi-import-core.js`) → RPC `delphi_form_submit`; đóng khi chốt KAMET lần đầu. Mở bảng điều phối tự chạy chấm điểm và kiểm chứng, **không bao giờ tự chốt** KAMET hay trọng số.
 - Dự phòng, nhập CSV vòng 1: kiểm toàn bộ trước, **có lỗi thì không ghi gì**; chỉ lưu mã chuyên gia và điểm (bỏ họ tên, đơn vị). Nhập lại CSV sau khi KAMET đã chốt có tác dụng phụ lên trạng thái tiêu chí (chi tiết ở `HUONG_DAN_NGHIEN_CUU.md`, Bước 1); đọc kỹ trước khi sửa luồng nhập.
@@ -82,7 +82,7 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
   - liên tục (KN03, KN04, HQ01, HQ03, DBP02): **min–max thuần** theo tập điểm (không winsorize); nếu max = min → 0 (đề cương mục 2.5.2).
 - **R = Σ (trọng số chuẩn hóa lại × giá trị chuẩn hóa)**: trọng số của các tiêu chí **có dữ liệu** được chia lại cho tổng bằng 1; độ phủ = tổng trọng số gốc của tiêu chí có dữ liệu / tổng trọng số gốc. Thiếu dữ liệu giữ `null` (không gán 0).
 - **Độ phủ tối thiểu 50% trọng số** (`MIN_CRITERIA_COVERAGE = 0,5`, đề cương): dưới mức này điểm bị loại khỏi xếp hạng, `diem_r/xep_hang/nhom_uu_tien = NULL`.
-- Xếp hạng R giảm dần; **4 nhóm ưu tiên theo tứ phân vị**: Ưu tiên cao (R ≥ Q3), Trung bình–cao, Trung bình, Thấp (R < Q1).
+- Xếp hạng R giảm dần, bằng nhau thì `point_code` tăng dần (từ SPEC-025; checksum các lần chấm trước đó có thể khác do hạng của điểm bằng R); **4 nhóm ưu tiên theo tứ phân vị**: Ưu tiên cao (R ≥ Q3), Trung bình–cao, Trung bình, Thấp (R < Q1).
 - **Bộ dữ liệu 2026 (SPEC-018 đợt 2, `ScoringCore.chamBoDuLieu`):** R trên ba nhóm, R_NC trên KN và HQ với trọng số chuẩn hóa lại; mỗi điểm số tự xét độ phủ ≥ 50% và tiêu chí bắt buộc trong phạm vi của nó. Tiêu chí bắt buộc chỉ giữ khi ≥ 70% điểm có dữ liệu; giá trị ước lượng coi là thiếu. R_NC chia 3 nhóm bằng Jenks, đối chiếu tertile. Kỳ xét là năm 2026; BP01, BP02 dùng vị trí ngoại kiểm 2025. XR08 tính khi mọi vùng ở `research_lop_nguon` đã rà; cả bộ không có dữ liệu mặn thì chỉ xét nguồn ô nhiễm (`xr08_khong_xet_man`). XR09 để trống tới khi có ngưỡng. Kiểm chứng 2026 (đợt 3): `run_research_validation`, tách khỏi `run_full_validation` để số nền 2025 không đổi. Điểm mới nạp hoặc vừa đổi tọa độ (`can_tinh_lai`) phải tính lại tiêu chí từ bản đồ mới chấm và khóa được. 4 nhóm tứ phân vị ở trên chỉ dùng cho thực trạng 2025. **SPEC-021:** ngưỡng ở `ScoringCore.NGUONG_DE_CUONG` (XR02 10 m, XR08 500 m, HQ02 300 m); XR07 dùng tỷ lệ hộ khi từ 70% số điểm có tỷ lệ, nếu không thì Có/Không cho mọi điểm; độ nhạy thêm XR02 20 m và phương án bỏ XR10, XR11, HQ03.
 - Ghi `monitoring_points` (`diem_r`, `xep_hang`, `nhom_uu_tien`) và **một dòng bằng chứng `analysis_runs`** kèm checksum SHA-256 (điểm, trọng số, tham số chuẩn hóa, ngưỡng độ phủ); `ket_qua_kiem_dinh.normalization_params` lưu tham số chuẩn hóa.
 - Điều kiện chuyển bước: **≥ 10 điểm có `diem_r`**.
@@ -113,6 +113,8 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 | ROC–AUC | AUC (KTC bootstrap), điểm cắt **Youden**, độ nhạy/đặc hiệu, ma trận nhầm lẫn, Mann–Whitney |
 | Độ nhạy | kiểm chứng chéo 5-fold Youden; loại điểm tọa độ ước lượng (`thap`, `khong_tim_thay`); bootstrap AUC theo cụm phường/xã (mặc định 2.000 lần); hồi quy R có kiểm soát |
 
+**Kiểm chứng 2026 (`run_research_validation`, SPEC-026):** xu hướng Cochran–Armitage dùng phương sai chia N; Mann–Whitney không hiệu chỉnh liên tục, từ 200 điểm trở xuống dùng p chính xác (quy ước `nptrend`, `ranksum` của Stata). `run_full_validation` (2025) giữ công thức cũ. `stata-core.js` trình bày theo bố cục Stata, không tính thống kê; mọi hình phải có dòng "Nguồn: HCDC-Sentinel" vì không ai chạy Stata. Đối chiếu bằng Excel: `tools/doi_chieu_2_nguoi.py`, `tools/doi_chieu_2026.py`. Test: `test/stata_core_test.js`, `test/doi_chieu_2026_test.py`, `test/sim/nghien_cuu_2026_db_rollback.js`.
+
 **Bất biến:**
 - Kết quả đã được **đối chiếu độc lập**: bộ `verify_dataset.csv` (300 điểm, OR thật ≈ 54,6) phải còn khớp sau mọi thay đổi `stats_core.py` (`python stats_service/verify.py && python stats_service/independent_check.py`).
 - Mỗi lần chạy **tự lưu bằng chứng** vào `analysis_runs` (N, checksum, thời gian, ngưỡng Youden ở `ket_qua_kiem_dinh.roc_auc.youden.threshold`).
@@ -128,12 +130,11 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 | Tab | Đơn vị phân tích | Nội dung | Xuất |
 |---|---|---|---|
 | Tab 1 — Thực trạng 2025 | **mẫu** (n = 2.515) | Thống kê **mô tả** (đếm, tỷ lệ theo nhóm thông số, khu vực, loại mẫu); không suy luận thống kê | CSV |
-| Tab 2 — Bộ tiêu chí & trọng số | **tiêu chí** | KAMET và trọng số AHP đọc trực tiếp từ DB | CSV |
+| Tab 2 — Bộ tiêu chí & trọng số | **tiêu chí** | KAMET và trọng số AHP đọc trực tiếp từ DB; CR và số chuyên gia hợp lệ từ `tongHopAhp` như Module 2 | CSV |
 | Tab 3 — Kiểm chứng & bản đồ ưu tiên | **điểm** (N = 1.330 trước khi loại điểm thiếu độ phủ) | Kết quả Module 4 + bản đồ nhóm ưu tiên | CSV, PDF |
 
 **Bất biến:**
 - **Không trộn đơn vị phân tích:** tỷ lệ không đạt ở Tab 1 (theo mẫu, 359/2.515) khác Tab 3 (theo điểm, 296/1.330), vì một điểm "không đạt" nếu có ≥ 1 mẫu không đạt.
-- "Tạo diễn giải (AI hỗ trợ)" nhận **các con số đã tính sẵn**, luôn kèm nhắc "cần nghiên cứu viên kiểm chứng", chỉ dùng cho người đã đăng nhập.
 - Nút Module 3/4/5 và các bảng nghiên cứu chỉ admin (RLS là lớp chặn thật).
 
 **Test chống hồi quy:** `node test/tab1_fail_count_test.js`; chạm DB (chỉ đọc): `node test/module5_test.js` — kỳ vọng 2.515 mẫu, 1.330 điểm, 296 điểm không đạt, và yêu cầu DB ở trạng thái gốc (**chưa có `analysis_runs`/phiếu AHP**: sau khi chạy Module 3/4 thật, cập nhật test này trong cùng spec).

@@ -10,8 +10,13 @@ assert.strictEqual(id(S), 'import1'); assert.strictEqual(st(S, 'kamet'), 'blocke
 S = { ...S, r1: codes }; assert.strictEqual(id(S), 'kamet'); assert.strictEqual(st(S, 'kamet'), 'gate');
 // sau chốt: có tiêu chí vòng sau -> chờ vòng 2
 S = { ...S, criteria: crit('vong_sau') }; assert.strictEqual(st(S, 'kamet'), 'waiting'); assert.strictEqual(st(S, 'ahp'), 'blocked');
-// vòng 2 thiếu phiếu -> vẫn chờ (không cho chốt non)
-S = { ...S, r2: codes.slice(0, 9), r2cells: cells(codes.slice(0, 9), ['KN01']) }; assert.strictEqual(st(S, 'kamet'), 'waiting'); assert.ok(/9\/10/.test(assess(S).next.detail));
+// SPEC-025 (5.10): dưới 6 câu trả lời thì chờ; từ 6 thì chờ admin duyệt và nói rõ còn thiếu
+const v2 = (n) => ({ ...S, r2: codes.slice(0, n), r2cells: cells(codes.slice(0, n), ['KN01']) });
+assert.strictEqual(st(v2(5), 'kamet'), 'waiting'); [6, 9].forEach((n) => { assert.strictEqual(st(v2(n), 'kamet'), 'gate'); assert.ok(assess(v2(n)).next.detail.includes(n + '/10 phiếu') && /ĐÓNG vòng 2/.test(assess(v2(n)).next.detail)); });
+const haiTC = crit('vong_sau', [{ ma: 'HQ02', nhom: 'HQ', trang_thai: 'vong_sau' }]);
+assert.strictEqual(st({ ...S, criteria: haiTC, r2: codes, r2cells: cells(codes, ['KN01']).concat(cells(codes.slice(0, 5), ['HQ02'])) }, 'kamet'), 'waiting', 'một tiêu chí mới có 5 câu trả lời');
+assert.strictEqual(st({ ...S, r2: ['X1', 'X2', 'X3'], r2cells: cells(codes.slice(0, 5).concat(['X1', 'X2', 'X3']), ['KN01']) }, 'kamet'), 'waiting', 'người ngoài hội đồng không tính');
+assert.strictEqual(st({ ...S, r1: codes.slice(0, 5), r2: codes.slice(0, 5), r2cells: cells(codes.slice(0, 5), ['KN01']) }, 'kamet'), 'gate', 'hội đồng dưới 6 người nộp đủ');
 // đủ phiếu -> gate
 S = { ...S, r2: codes, r2cells: cells(codes, ['KN01']) }; assert.strictEqual(st(S, 'kamet'), 'gate');
 // thêm tiêu chí vòng sau thứ 2 mà chưa ai chấm -> KHÔNG được coi là đủ phiếu (đủ mã chuyên gia nhưng thiếu ô)
