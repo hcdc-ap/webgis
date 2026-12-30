@@ -4655,7 +4655,7 @@ async function executeImport() {
         let tab1Charts = {};
         let tab1Map = null;
         let tab2Chart = null;
-        let latestAnalysisRun = null;
+        let validationRunTime = null; // run_time đã lưu của kết quả đang hiện ở Tab 3 (không phải lần chạy mới nhất trong DB)
 
         /**
          * Wilson score interval cho 1 tỷ lệ — công thức toán học tiêu chuẩn
@@ -4740,7 +4740,7 @@ async function executeImport() {
 
             if (nMauCount === 0) {
               container.innerHTML = '<p class="text-muted p-3">Chưa có dữ liệu mẫu nước 2025 đã duyệt.</p>';
-              return;
+              return true;
             }
 
             renderTab1(samples, points, {
@@ -4749,6 +4749,7 @@ async function executeImport() {
               nDiemCount,
               nDiemKhongDatCount,
             });
+            return true; // exportResearchFullPDF chỉ xuất khi cả hai tab tải được
           } catch (err) {
             console.error('Lỗi tải Tab 1:', err);
             container.innerHTML = `<p class="text-danger p-3">Lỗi: ${err.message}</p>`;
@@ -5169,6 +5170,7 @@ async function executeImport() {
             if (sErr) throw sErr;
 
             renderTab2(criteria || [], weights || [], submissions || [], vong1.map((r) => r.ma_chuyen_gia));
+            return true;
           } catch (err) {
             console.error('Lỗi tải Tab 2:', err);
             container.innerHTML = `<p class="text-danger p-3">Lỗi: ${err.message}</p>`;
@@ -5369,10 +5371,15 @@ async function executeImport() {
           }
         }
 
+        /** Kiểm chứng chạy xong giữa lúc chụp thì hình và thời điểm không còn cùng một lần chạy: không lưu tệp. */
+        function pdfKiemLanChay(runTime) {
+          if (validationRunTime !== runTime) throw new Error('Kết quả kiểm chứng vừa đổi trong lúc xuất. Hãy xuất lại.');
+        }
+
         /** Chân trang: chỉ chữ không dấu (phông mặc định của jsPDF). */
-        function pdfChanTrang(pdf) {
+        function pdfChanTrang(pdf, runTime) {
           const n = pdf.internal.getNumberOfPages();
-          const run = latestAnalysisRun ? `Run: ${new Date(latestAnalysisRun.run_time).toISOString()}` : 'Chua co analysis_run';
+          const run = runTime ? `Run: ${runTime}` : 'Chua chay kiem chung';
           for (let i = 1; i <= n; i++) {
             pdf.setPage(i);
             pdf.setFontSize(8);
@@ -5392,7 +5399,11 @@ async function executeImport() {
           const bia = document.createElement('div');
 
           try {
-            await Promise.all([loadLib('jspdf'), loadLib('html2canvas'), researchTai]);
+            const luot = researchTai;
+            const [[, ok1, ok2]] = await Promise.all([luot, loadLib('jspdf'), loadLib('html2canvas'), loadLib('chartjs')]); // không có thư viện biểu đồ thì không xuất hình trống
+            const hong = [!ok1 && 'Tab 1', !ok2 && 'Tab 2'].filter(Boolean).join(', ');
+            if (hong) throw new Error(`${hong} chưa tải được dữ liệu. Đóng rồi mở lại cửa sổ Kết quả nghiên cứu, sau đó xuất lại.`);
+            const runTime = validationRunTime;
             const { jsPDF } = window.jspdf;
             const pdf = new jsPDF('p', 'mm', 'a4');
 
@@ -5402,7 +5413,7 @@ async function executeImport() {
             bia.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;padding:120px 40px 40px;background:#fff;color:#000;text-align:center';
             bia.innerHTML = `<p>Bộ tiêu chí xác định vị trí điểm lấy mẫu giám sát ngoại kiểm</p>
               <p>Ngày xuất: ${new Date().toLocaleString('vi-VN')}<br>Người xuất: ${escapeHtml((user && user.email) || 'admin')}${
-              latestAnalysisRun ? `<br>Lần chạy: ${new Date(latestAnalysisRun.run_time).toLocaleString('vi-VN')}` : ''
+              runTime ? `<br>Lần chạy kiểm chứng: ${new Date(runTime).toLocaleString('vi-VN')}` : '<br>Chưa chạy kiểm chứng'
             }</p>`;
             document.body.appendChild(bia);
             await pdfThemKhoi(pdf, bia, 'BÁO CÁO KẾT QUẢ NGHIÊN CỨU', false);
@@ -5425,7 +5436,9 @@ async function executeImport() {
               await pdfThemKhoi(pdf, document.getElementById(tab.id), tab.title, true);
             }
 
-            pdfChanTrang(pdf);
+            if (researchTai !== luot) throw new Error('Cửa sổ vừa được mở lại trong lúc xuất. Hãy xuất lại.');
+            pdfKiemLanChay(runTime);
+            pdfChanTrang(pdf, runTime);
             pdf.save(`Bao_cao_ket_qua_nghien_cuu_${new Date().toISOString().slice(0, 10)}.pdf`);
             showToast('success', 'Đã xuất báo cáo tổng PDF.');
           } catch (err) {
@@ -5441,7 +5454,8 @@ async function executeImport() {
         function openResearchModal() {
           const modal = document.getElementById('modal-research');
           if (modal) modal.style.display = 'block';
-          researchTai = Promise.all([loadLatestAnalysisRunBadge(), loadResearchTab1(), loadResearchTab2()]);
+          // chờ lượt tải trước xong rồi mới tải lại: lượt cũ không ghi đè nội dung của lượt mới
+          researchTai = Promise.resolve(researchTai).then(() => Promise.all([loadLatestAnalysisRunBadge(), loadResearchTab1(), loadResearchTab2()]));
         }
 
         function closeResearchModal() {
@@ -5466,7 +5480,6 @@ async function executeImport() {
             if (error) throw error;
 
             if (!data || data.length === 0) {
-              latestAnalysisRun = null;
               badge.innerHTML = `<div class="ahp-single-note">
                 <i class="fa-solid fa-triangle-exclamation"></i>
                 Chưa có <code>analysis_run</code> nào được lưu. Vui lòng chạy
@@ -5478,7 +5491,6 @@ async function executeImport() {
             }
 
             const run = data[0];
-            latestAnalysisRun = run;
             const weightsVersion = Array.isArray(run.trong_so) && run.trong_so[0]
               ? new Date(run.trong_so[0].updated_at).toLocaleString('vi-VN')
               : '—';
@@ -5598,10 +5610,9 @@ async function executeImport() {
               bootstrap_n: 2000,
               random_state: 42,
             }, (t) => { progressEl.innerText = '⏳ ' + t; });
-            lastValidationResult = result;
-
             progressEl.innerText = '⏳ Đang lưu bằng chứng vào analysis_runs...';
-            await saveValidationAnalysisRun(result, payloadPoints);
+            validationRunTime = await saveValidationAnalysisRun(result, payloadPoints);
+            lastValidationResult = result; // chỉ nhận khi đã lưu: PDF, CSV và màn hình cùng một lần chạy
 
             renderValidationResult(result);
             progressEl.innerHTML = `<i class="fa-solid fa-check-circle ic-ok"></i> Hoàn tất (N=${result.metadata.n_points}, ${result.metadata.elapsed_seconds}s).`;
@@ -5655,8 +5666,9 @@ async function executeImport() {
             data: { user },
           } = await supabaseClient.auth.getUser();
 
+          const runTime = new Date().toISOString();
           const { error } = await supabaseClient.from('analysis_runs').insert({
-            run_time: new Date().toISOString(),
+            run_time: runTime,
             nguoi_thuc_hien: (user && user.email) || 'admin',
             mo_ta: 'Module 4 - Kiểm chứng thống kê bộ tiêu chí (χ²/logistic/ROC-AUC)',
             data_checksum: dataChecksum,
@@ -5666,7 +5678,8 @@ async function executeImport() {
             phien_ban_thu_vien: result.metadata.library_versions,
           });
           if (error) throw new Error('Không lưu được bằng chứng vào analysis_runs: ' + error.message);
-          await loadLatestAnalysisRunBadge(); // nhãn và chân trang PDF phải theo lần vừa chạy
+          await loadLatestAnalysisRunBadge(); // nhãn phải theo lần vừa chạy
+          return runTime;
         }
 
         function fmtOR(v) {
@@ -5928,8 +5941,10 @@ async function executeImport() {
             await Promise.all([loadLib('jspdf'), loadLib('html2canvas')]);
             const { jsPDF } = window.jspdf;
             const pdf = new jsPDF('p', 'mm', 'a4');
+            const runTime = validationRunTime;
             await pdfThemKhoi(pdf, document.getElementById('research-tab-kiemchung'), 'Kết quả kiểm chứng thống kê - Module 4', false);
-            pdfChanTrang(pdf);
+            pdfKiemLanChay(runTime);
+            pdfChanTrang(pdf, runTime);
             pdf.save(`Kiem_chung_thong_ke_${new Date().toISOString().slice(0, 10)}.pdf`);
             showToast('success', 'Đã xuất file PDF.');
           } catch (err) {

@@ -75,13 +75,34 @@ function tab2() {
 // SPEC-025 (5.6): tab dài ra nhiều trang, không mất và không lặp nội dung; tiêu đề tạm được gỡ kể cả khi lỗi
 async function pdf() {
   const anh = [], h = []; let loi = false; const mk = () => ({ getContext: () => ({ drawImage: (c, x, y) => anh.push([-y]) }), toDataURL: () => '', remove() { h.pop(); } });
-  const g2 = chay(ham('pdfChiaTrang') + ham('pdfThemKhoi') + ham('pdfChanTrang') + ';this.f=pdfThemKhoi;this.chia=pdfChiaTrang;this.chan=pdfChanTrang;', { latestAnalysisRun: null, document: { createElement: mk }, html2canvas: async () => { if (loi) throw new Error('chup'); return { width: 1000, height: 3000 }; } });
+  const g2 = chay(ham('pdfChiaTrang') + ham('pdfThemKhoi') + ham('pdfChanTrang') + ';this.f=pdfThemKhoi;this.chia=pdfChiaTrang;this.chan=pdfChanTrang;', { document: { createElement: mk }, html2canvas: async () => { if (loi) throw new Error('chup'); return { width: 1000, height: 3000 }; } });
   assert.deepStrictEqual([...g2.chia(2500, 1000, [900, 990, 1010, 1980])], [0, 990, 1980, 2500]); assert.deepStrictEqual([...g2.chia(2500, 1000, [100])], [0, 1000, 2000, 2500]); assert.deepStrictEqual([...g2.chia(800, 1000, [])], [0, 800]);
   const them = [], chu = []; let trang = 1; const p = { internal: { pageSize: { getWidth: () => 210, getHeight: () => 297 }, getNumberOfPages: () => trang }, addPage() { trang++; }, addImage: (a, b, x, y, w, c) => them.push([w, c]), setPage() {}, setFontSize() {}, setTextColor() {}, text: (t) => chu.push(t) };
   const e = { prepend: (x) => h.push(x), getBoundingClientRect: () => ({ width: 500, top: 0, bottom: 1500 }), querySelectorAll: () => [{ getBoundingClientRect: () => ({ bottom: 650 }) }] };
   await g2.f(p, e, 'Tiêu đề', false); assert.strictEqual(trang, them.length); assert.strictEqual(anh[1][0], 1300, 'cat o mep dong bang'); assert.ok(them.every(([w, c]) => w === 190 && c <= 273.01)); assert.ok(Math.abs(them.reduce((s, x) => s + x[1], 0) - 3000 * 0.19) < 1e-6, 'du chieu cao, khong ep');
   assert.strictEqual(h.length, 0); loi = true; await assert.rejects(() => g2.f(p, e, 'x', true)); assert.strictEqual(h.length, 0);
-  g2.chan(p); assert.ok(chu.length === trang && chu.every((x) => /^[\x20-\x7e]+$/.test(x)), 'chan trang chi chu khong dau');
+  g2.chan(p, null); assert.ok(chu.length === trang && chu.every((x) => /^[\x20-\x7e]+$/.test(x)), 'chan trang chi chu khong dau');
+}
+// SPEC-025: chân trang theo lần chạy đang hiện (DB có lần mới hơn vẫn không đổi); tab tải lỗi thì không xuất PDF
+async function pdfDungLan() {
+  const pts = Array.from({ length: 20 }, (_, i) => ({ point_code: 'P' + i, khong_dat: i % 2, diem_r: 0.5, nhom_uu_tien: 'Thấp', n_mau: 1 })), moi = '2030-01-01T00:00:00.000Z';
+  const e = {}, chan = [], bia = [], luuPdf = [], ghi = [], bao = []; let hien = null, loiLuu = null, loiBang = null, lan = 0, giuaChung = null;
+  const kq = (d) => { const o = {}; ['select', 'order', 'eq', 'in', 'like', 'limit'].forEach((k) => { o[k] = () => o; }); o.then = (r) => r(d); return o; };
+  const g2 = chay('let lastValidationResult = null, validationRunTime = null, researchTai = null, latestAnalysisRun = null, tab1Map = null;' + ['runStatisticalValidation', 'saveValidationAnalysisRun', 'loadLatestAnalysisRunBadge', 'pdfChanTrang', ...(src.includes('function pdfKiemLanChay') ? ['pdfKiemLanChay'] : []), 'exportValidationPDF', 'exportResearchFullPDF', 'openResearchModal', 'loadResearchTab1', 'loadResearchTab2'].map(ham).join('\n') + ';this.kq=()=>lastValidationResult;', {
+    console: { log() {}, error() {}, warn() {} }, setTimeout: (f) => f(), Date, escapeHtml: String, stableStringify: JSON.stringify, sha256Hex: async () => 'h', ScoringCore: g.ScoringCore, RESEARCH_GROUP_LABEL_TO_CODE: {}, showToast: (t, m) => bao.push([t, m]), loadLib: async () => {}, switchResearchTab() {}, countRows: async () => 1, renderTab1() {}, renderTab2() {},
+    window: { userRole: 'admin', jspdf: { jsPDF: class { constructor() { this.internal = { getNumberOfPages: () => 1, pageSize: { getHeight: () => 297 } }; } setPage() {} setFontSize() {} setTextColor() {} text(t) { chan.push(t); } save(t) { luuPdf.push(t); } } } },
+    document: { getElementById: (i) => (e[i] = e[i] || { style: {} }), querySelector: () => null, createElement: () => ({ style: {}, remove() {} }), body: { appendChild: (x) => bia.push(x.innerHTML) } }, pdfThemKhoi: async () => { if (giuaChung) { const f = giuaChung; giuaChung = null; await f(); } },
+    fetchAllRows: async (b) => { if (b === loiBang) throw new Error('mang'); return b === 'monitoring_points' ? pts : []; }, runStatsInBrowser: async () => ({ lan: ++lan, metadata: { n_points: 20, n_khong_dat: 10 } }), renderValidationResult: (r) => { hien = r.lan; },
+    supabaseClient: { auth: { getUser: async () => ({ data: { user: { email: 'a@b' } } }) }, from: (b) => Object.assign(kq({ data: b === 'analysis_runs' ? [{ run_time: moi }] : [] }), { insert: async (o) => { if (loiLuu) return { error: { message: loiLuu } }; ghi.push(o.run_time); return {}; } }) } });
+  const tong = async () => { g2.openResearchModal(); await g2.exportResearchFullPDF(); };
+  await tong(); assert.deepStrictEqual([luuPdf.length, chan.pop()], [1, 'Chua chay kiem chung - Trang 1/1'], JSON.stringify(bao)); assert.match(bia.pop(), /Chưa chạy kiểm chứng/);
+  assert.strictEqual(await g2.runStatisticalValidation(), true, JSON.stringify(bao)); assert.strictEqual(ghi.length, 1);
+  await g2.exportValidationPDF(); assert.strictEqual(chan.pop(), `Run: ${ghi[0]} - Trang 1/1`); await tong(); assert.strictEqual(chan.pop(), `Run: ${ghi[0]} - Trang 1/1`); assert.match(bia.pop(), /Lần chạy kiểm chứng: /);
+  loiLuu = 'mang'; assert.strictEqual(await g2.runStatisticalValidation(), false); assert.deepStrictEqual([hien, g2.kq().lan], [1, 1], 'khong luu duoc thi giu ket qua dang hien');
+  const n = luuPdf.length; for (const [b, t] of [['water_reports', 'Tab 1'], ['delphi_responses', 'Tab 2']]) { loiBang = b; await tong(); const l = bao.pop(); assert.strictEqual(luuPdf.length, n, 'tab loi thi khong xuat'); assert.ok(l[0] === 'error' && l[1].includes(t + ' chưa tải được'), l[1]); }
+  loiBang = null; await tong(); assert.strictEqual(luuPdf.length, n + 1, 'mo lai thi xuat duoc');
+  loiLuu = null; for (const xuat of [tong, () => g2.exportValidationPDF()]) { await new Promise((r) => setTimeout(r, 3)); giuaChung = () => g2.runStatisticalValidation(); await xuat(); assert.strictEqual(luuPdf.length, n + 1, 'doi lan chay giua chung thi khong luu'); assert.match(bao.pop()[1], /vừa đổi trong lúc xuất/); }
+  giuaChung = async () => { loiBang = 'delphi_responses'; g2.openResearchModal(); }; await tong(); assert.strictEqual(luuPdf.length, n + 1, 'mo lai cua so giua chung thi khong luu'); assert.match(bao.pop()[1], /vừa được mở lại/);
 }
 const nghi = () => new Promise((r) => setTimeout(r, 5));
 (async () => {
@@ -139,6 +160,6 @@ const nghi = () => new Promise((r) => setTimeout(r, 5));
   g.ncXuatKiemChung(); const dg = csv.trim().split('\n'); assert.strictEqual(dg.filter((x) => /^"?NK26-/.test(x)).length, 10); assert.ok(dg.some((x) => /kq\.chinh\.auc,/.test(x)) && !/undefined|NaN|\[object/.test(csv) && dg.some((x) => /bien_XR01/.test(x)) && dg.some((x) => x.startsWith('# kq.seed,42')));
   moKq.bo_sung = true; khoa.outcome_opened_at = 'x'; await g.ncKiemChung(); assert.match(el['nc-ket-qua'].innerHTML, /Phân tích bổ sung/); assert.match(luu[1].mo_ta, /bổ sung/);
   khoa.payload.diem[3].r_nc += 0.01; bao.length = 0; await g.ncKiemChung(); assert.match(bao[0][1], /không trùng bản khóa \(1 điểm/); assert.strictEqual(luu.length, 2);
-  await module4(); await kamet(); await chamDiem(); tab2(); await pdf();
+  await module4(); await kamet(); await chamDiem(); tab2(); await pdf(); await pdfDungLan();
   console.log('✅ nghien_cuu_ui_smoke: tất cả đạt');
 })().catch((e) => { console.error(e); process.exit(1); });
