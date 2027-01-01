@@ -6,117 +6,287 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-function extractDateFromPrompt(prompt: string) {
-  const now = new Date();
-  let month = now.getMonth() + 1;
-  let year = now.getFullYear();
-  const monthRegex = /(tháng\s+|th\s+|m\s+)?(\d{1,2})(\/|\s+năm\s+)?(\d{4})?/i;
-  const match = prompt.match(monthRegex);
-  if (match) {
-    month = parseInt(match[2]);
-    if (match[4]) year = parseInt(match[4]);
-  }
-  const startDate = `${year}-${month.toString().padStart(2, '0')}-01`;
-  const lastDay = new Date(year, month, 0).getDate();
-  const endDate = `${year}-${month.toString().padStart(2, '0')}-${lastDay}`;
-  return { month, year, startDate, endDate };
-}
+const thresholdCache = { data: null, timestamp: 0, TTL: 86400000 };
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
-    const { prompt, dataSummary } = await req.json()
-    const apiKey = Deno.env.get('GEMINI_API_KEY')
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
-    const { month, year, startDate, endDate } = extractDateFromPrompt(prompt);
+    const { prompt } = await req.json();
+    const apiKey = Deno.env.get('GEMINI_API_KEY');
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    );
 
-    // 🔥 CHẠY SONG SONG: Tối ưu hiệu suất
-    const [embeddingResult, dbStats, dbThresholds, dbInsight] = await Promise.all([
-      fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent?key=${apiKey}`, {
+    // ========== BƯỚC 1: AI PHÂN TÍCH Ý ĐỊNH & THỜI GIAN ==========
+    const analysisRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`,
+      {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: "models/gemini-embedding-2", taskType: "RETRIEVAL_QUERY", content: { parts: [{ text: prompt }] } })
-      }).then(res => res.json()),
+        body: JSON.stringify({
+          contents: [{
+            parts: [{
+              text: `Hôm nay là ${new Date().toLocaleDateString('vi-VN')}. Phân tích câu hỏi: "${prompt}". 
+              Xác định:
+              1. intent: "data_query" (hỏi về số liệu) hoặc "legal_consult" (hỏi lý thuyết).
+              2. start, end: Khoảng thời gian YYYY-MM-DD (mặc định 7 ngày nếu không tìm thấy).
+              Trả về JSON: {"intent": "...", "start": "...", "end": "..."}`
+            }]
+          }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      }
+    ).then(res => res.json());
 
-      supabase.from('view_report_results')
-        .select('danh_gia_tu_dong, csccn_name, ward_commune, clo_du, ph, do_duc, muivi, mau, pec, coli_tong, ecoli, asen, ps_aeruginosa, staphylococcus_aureus, mangan, fe, sampling_date')
-        .gte('sampling_date', startDate)
-        .lte('sampling_date', endDate),
+    const analysis = JSON.parse(analysisRes.candidates[0].content.parts[0].text);
+    console.log('✅ Analysis:', analysis);
 
-      supabase.from('threshold_configs').select('param_code, limit_min, limit_max'),
+    // ========== BƯỚC 2: CACHE THRESHOLD ==========
+    if (!thresholdCache.data || (Date.now() - thresholdCache.timestamp > thresholdCache.TTL)) {
+      const { data } = await supabase
+        .from('threshold_configs')
+        .select('param_code, limit_min, limit_max');
+      thresholdCache.data = data;
+      thresholdCache.timestamp = Date.now();
+    }
 
-      // Lấy nhận định gần nhất của tháng đang hỏi hoặc gần nhất hệ thống
-      supabase.from('ai_daily_insights')
-        .select('content')
-        .order('created_at', { ascending: false })
-        .limit(1)
+    // ========== BƯỚC 3: TRUY XUẤT DỮ LIỆU SONG SONG ==========
+    const [embedRes, dbTotal, dbFailed, diarrheaTotal, epidemicData] = await Promise.all([
+      // 1. Embedding
+      fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            content: { parts: [{ text: prompt }] },
+            taskType: "RETRIEVAL_QUERY"
+          })
+        }
+      ).then(res => res.json()),
+
+      // 2. ✅ ĐẾM tổng mẫu (sửa: select('id') không select('*'))
+      supabase
+        .from('view_report_results')
+        .select('id', { count: 'exact', head: true })
+        .gte('sampling_date', analysis.start)
+        .lte('sampling_date', analysis.end),
+
+      // 3. Lấy chi tiết mẫu không đạt
+      supabase
+        .from('view_report_results')
+        .select('*')
+        .eq('danh_gia_tu_dong', 'Không đạt')
+        .gte('sampling_date', analysis.start)
+        .lte('sampling_date', analysis.end)
+        .limit(50),
+
+      // 4. ✅ ĐẾM ca tiêu chảy (sửa: select('id') không select('*'))
+      supabase
+        .from('epidemic_diarrhea')
+        .select('id', { count: 'exact', head: true })
+        .eq('diagnosis', 'Tiêu chảy')
+        .gte('admission_date', analysis.start)
+        .lte('admission_date', analysis.end),
+
+      // 5. ✅ LẤY CHI TIẾT CA TIÊU CHẢY (query riêng)
+      supabase
+        .from('epidemic_diarrhea')
+        .select('*')
+        .eq('diagnosis', 'Tiêu chảy')
+        .gte('admission_date', analysis.start)
+        .lte('admission_date', analysis.end)
+        .limit(50)
     ]);
 
-    // --- 4. XỬ LÝ RAG (CĂN CỨ PHÁP LÝ) ---
-    const queryVector = embeddingResult.embedding.values;
-    // Hạ ngưỡng xuống 0.2 để tìm kiếm rộng hơn, tránh "Chưa xác định"
-    const { data: legalDocs } = await supabase.rpc('match_knowledge', { 
-      query_embedding: queryVector, 
-      match_threshold: 0.2, 
-      match_count: 5 
+    // ========== BƯỚC 4: LẤY VECTOR EMBEDDING & LEGAL DOCS ==========
+    const queryVector = embedRes?.embedding?.values;
+    if (!queryVector) {
+      throw new Error('Không thể tạo embedding');
+    }
+
+    const { data: legalDocs } = await supabase.rpc('match_knowledge', {
+      query_embedding: queryVector,
+      match_threshold: 0.2,
+      match_count: 5
     });
 
-    const reports = dbStats.data || [];
-    const thresholds = dbThresholds.data || [];
-    const knowledgeBase = legalDocs?.length ? legalDocs.map(d => d.content).join('\n') : "";
-    const systemInsight = dbInsight.data?.length ? dbInsight.data[0].content : "";
-    
-    // --- PHÂN TÍCH LỖI CHI TIẾT ---
-    const failedList = reports.filter(r => r.danh_gia_tu_dong === 'Không đạt').map(r => {
-      let errors = [];
-      thresholds.forEach(t => {
-        const val = r[t.param_code];
-        if (val !== null && (val < t.limit_min || val > t.limit_max)) {
-          errors.push(`${t.param_code}: ${val} (Chuẩn: ${t.limit_min}-${t.limit_max})`);
-        }
-      });
-      return { ...r, errorDetail: errors.join(', ') || "Vi phạm quy chuẩn kỹ thuật" };
-    });
+    // ========== BƯỚC 5: XỬ LÝ & TÍNH TOÁN DỮ LIỆU ==========
 
-    const systemInstruction = `
-      Bạn là SENTINEL-AI HCDC. Báo cáo chất lượng nước tháng ${month}/${year}.
-  	QUY TẮC PHÁP LÝ TỐI THƯỢNG:
-  	1. Khi sếp nhắc đến "Thông tư 52", ĐỊNH DANH MẶC ĐỊNH là **Thông tư 52/2024/TT-BYT** (về phương pháp lấy mẫu, vị trí lấy mẫu và tần suất giám sát chất lượng nước). 
-  	2. TUYỆT ĐỐI KHÔNG trích dẫn Thông tư 52/2017 vì văn bản này đã hết hiệu lực hoặc đã được thay thế/cập nhật bằng bản 2024.
-  	3. Đối chiếu các mẫu "Không đạt" với **QCVN 01-1:2024/BYT**.
-      
-      DỮ LIỆU CỐT LÕI:
-      - Tổng số mẫu: ${reports.length}
-      - Số mẫu KHÔNG ĐẠT: ${failedList.length}
-      - Chi tiết mẫu KHÔNG ĐẠT: ${failedList.map((f, i) => `${f.csccn_name}: ${f.errorDetail}`).join('; ')}
+    // 5.1 Chất lượng nước
+    const totalCount = dbTotal.count || 0;
+    const failedSamples = dbFailed.data || [];
+    const thresholds = thresholdCache.data || [];
 
-      CĂN CỨ PHÁP LÝ (Kho tri thức):
-      ${knowledgeBase || "Sử dụng nội dung từ Thông tư 52/2024/TT-BYT để hướng dẫn sếp."}
-
-      NHẬN ĐỊNH TỪ HỆ THỐNG:
-      ${systemInsight || "Dữ liệu tháng này ổn định, cần tiếp tục giám sát các điểm có chỉ số cận biên."}
-
-      YÊU CẦU TRÌNH BÀY:
-      1. Mục [CĂN CỨ PHÁP LÝ]: Không được ghi "Chưa xác định". Hãy dựa vào kho tri thức ở trên hoặc kiến thức chuyên môn về QCVN để trả lời tham mưu.
-      2. Mục [NHẬN ĐỊNH HỆ THỐNG]: Tóm tắt lại nhận định từ hệ thống hoặc đưa ra đánh giá dựa trên tỷ lệ mẫu đạt/không đạt thực tế.
-      3. Tuyệt đối không để trống các mục quan trọng.
-      4. Phải trình bày quyết đoán, chuyên nghiệp, hỗ trợ tham mưu đúng luật hiện hành.
-    `;
-
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `${systemInstruction}\n\nSếp hỏi: ${prompt}` }] }],
-        generationConfig: { temperature: 0.2 } // Tăng nhẹ để AI linh hoạt hơn khi thiếu một chút dữ liệu
+    const detailedErrors = failedSamples
+      .map(r => {
+        let errs = [];
+        thresholds.forEach(t => {
+          const v = r[t.param_code];
+          if (v !== null && (v < t.limit_min || v > t.limit_max)) {
+            errs.push(`${t.param_code}: ${v} (Chuẩn: ${t.limit_min}-${t.limit_max})`);
+          }
+        });
+        return `${r.csccn_name || 'N/A'}: ${errs.join(', ') || 'Lỗi không xác định'}`;
       })
+      .join('; ');
+
+    console.log('✅ Lỗi nước:', detailedErrors);
+
+    // 5.2 Tiêu chảy
+    const diarrheaCount = diarrheaTotal.count || 0;
+    const epidemicSamples = epidemicData.data || [];
+
+    // ✅ Thống kê tiêu chảy theo khu vực (thêm classification)
+    const epiByWard = {};
+    (epidemicSamples || []).forEach(r => {
+      const ward = r.ward_commune || 'Chưa xác định';
+      if (!epiByWard[ward]) {
+        epiByWard[ward] = {
+          count: 0,
+          classificationBreakdown: {}
+        };
+      }
+      epiByWard[ward].count += 1;
+
+      // ✅ Thống kê classification (từng khu vực)
+      if (r.classification) {
+        epiByWard[ward].classificationBreakdown[r.classification] =
+          (epiByWard[ward].classificationBreakdown[r.classification] || 0) + 1;
+      }
     });
 
-    const result = await res.json();
-    return new Response(JSON.stringify({ answer: result.candidates[0].content.parts[0].text }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    // ✅ Format thống kê tiêu chảy (thêm classification)
+    const detailedEpiStatistics = Object.entries(epiByWard)
+      .map(([ward, data]) => {
+        // ✅ Classification chi tiết
+        const classificationInfo = Object.entries(data.classificationBreakdown)
+          .map(([cls, count]) => `${cls}(${count})`)
+          .join(', ');
+
+        return `${ward}: Phân loại: ${classificationInfo || 'N/A'}`;
+      })
+      .join('; ');
+
+    console.log('✅ Thống kê tiêu chảy:', detailedEpiStatistics);
+
+    // ========== BƯỚC 6: TẠO SYSTEM PROMPT THEO INTENT ==========
+
+    const intent = analysis.intent || 'data_query';
+    let systemPrompt = '';
+
+    if (intent === 'legal_consult') {
+      systemPrompt = `
+        Bạn là SENTINEL-AI HCDC - chuyên gia tư vấn pháp lý lĩnh vực nước.
+        
+        GIAI ĐOẠN: ${analysis.start} đến ${analysis.end}
+        INTENT: Tư vấn pháp lý/quy định
+        
+        KHO LUẬT ĐIỀU HÀNH:
+        ${legalDocs?.map(d => `- ${d.title}: ${d.content}`).join('\n') || '- QCVN 01-1:2024/BYT: Quy chuẩn kỹ thuật quốc gia về chất lượng nước sạch sử dụng cho mục đích sinh hoạt'}
+        
+        YÊU CẦU:
+        - Trả lời trực tiếp nội dung tư vấn pháp lý/quy định
+        - KHÔNG hiển thị header số liệu hay bảng biểu
+        - Tham chiếu luật lệ cụ thể khi trả lời
+        - Gợi ý 3 câu hỏi tiếp theo liên quan đến pháp lý
+        
+        TRẢ VỀ JSON: {"answer": "...", "suggestions": ["...", "...", "..."]}
+      `;
+    } else if (intent === 'data_query') {
+      systemPrompt = `
+        Bạn là SENTINEL-AI HCDC - chuyên gia phân tích dữ liệu nước và dịch tễ.
+        
+        GIAI ĐOẠN: ${analysis.start} đến ${analysis.end}
+        INTENT: Truy vấn/phân tích dữ liệu
+        
+        DỮ LIỆU CHẤT LƯỢNG NƯỚC:
+        - Tổng mẫu: ${totalCount}
+        - Mẫu không đạt: ${failedSamples.length} (Tỷ lệ: ${totalCount > 0 ? ((failedSamples.length / totalCount) * 100).toFixed(1) : '0'}%)
+        - Chi tiết lỗi: ${detailedErrors || 'Không có lỗi'}
+        - Tiêu chuẩn áp dụng: ${thresholds.map(t => `${t.param_code}(${t.limit_min}-${t.limit_max})`).join(', ')}
+        
+        DỮ LIỆU DỊCH TỄ TIÊU CHẢY:
+        - Tổng ca: ${diarrheaCount}
+        - Chi tiết theo khu vực (ward_commune): ${detailedEpiStatistics || 'Không có dữ liệu'}
+          * Phân loại (classification): Được phân loại theo tiêu chí y tế
+        
+        YÊU CẦU:
+        - Báo cáo rõ ràng các con số, tỷ lệ theo từng khu vực
+        - "Vạch mặt" chính xác thông số lỗi nước dựa trên danh sách chi tiết
+        - Phân tích mối liên kết giữa chất lượng nước và dịch tễ tiêu chảy
+        - Chỉ ra các khu vực có risk cao (nhiều ca, phân loại ca bệnh)
+        - Gợi ý 3 câu hỏi tiếp theo liên quan đến dữ liệu
+        
+        TRẢ VỀ JSON: {"answer": "...", "suggestions": ["...", "...", "..."]}
+      `;
+    } else {
+      // Default: Alert/Risk
+      systemPrompt = `
+        Bạn là SENTINEL-AI HCDC - hệ thống cảnh báo sớm dịch bệnh.
+        
+        GIAI ĐOẠN: ${analysis.start} đến ${analysis.end}
+        
+        DẤU HIỆU CẢNH BÁO:
+        1. Chất lượng nước: ${failedSamples.length > 0 ? '⚠️ CÓ LỖI' : '✅ Bình thường'}
+           ${detailedErrors ? `Chi tiết: ${detailedErrors}` : ''}
+        2. Dịch tễ tiêu chảy: 
+           ${detailedEpiStatistics ? `Chi tiết: ${detailedEpiStatistics}` : ''}
+        3. Phân loại bệnh: ${
+          Object.values(epiByWard).some(w => 
+            Object.keys(w.classificationBreakdown).length > 0
+          ) ? '📊 Có phân loại chi tiết theo tiêu chí y tế' : 'Chưa phân loại'
+        }
+        
+        YÊU CẦU:
+        - Đánh giá mức độ rủi ro (Thấp/Trung bình/Cao/Khẩn cấp)
+        - Chỉ ra điểm nóng (hot spot) theo ward_commune
+        - Khuyến nghị hành động ưu tiên (bắt buộc kiểm tra nước, khám sàng lọc, v.v.)
+        - Gợi ý 3 câu hỏi tiếp theo để mitigate rủi ro
+        
+        TRẢ VỀ JSON: {"answer": "...", "risk_level": "...", "suggestions": ["...", "...", "..."]}
+      `;
+    }
+
+    console.log('✅ SystemPrompt tạo xong');
+
+    // ========== BƯỚC 7: GỌI GEMINI VỚI SYSTEM PROMPT ==========
+
+    const finalRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemPrompt }]
+          },
+          contents: [{
+            role: 'user',
+            parts: [{ text: prompt }]
+          }],
+          generationConfig: { temperature: 0.1, responseMimeType: "application/json" }
+        })
+      }
+    ).then(res => res.json());
+
+    const aiResponse = finalRes.candidates[0].content.parts[0].text;
+
+    // ========== BƯỚC 8: RETURN RESPONSE ==========
+
+    return new Response(aiResponse, {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
 
   } catch (error) {
-    return new Response(JSON.stringify({ answer: "Lỗi hệ thống: " + error.message }), { headers: corsHeaders });
+    console.error('❌ Lỗi:', error.message);
+    return new Response(JSON.stringify({
+      answer: "⚠️ Lỗi: " + error.message,
+      suggestions: ["Kiểm tra lại dữ liệu", "Hỏi về QCVN 01-1:2024", "Thử lại sau vài phút"]
+    }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
   }
 })
