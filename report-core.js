@@ -127,7 +127,7 @@
     }
     const tomTat = (ds) => so(ds.length) + ' mẫu (đạt ' + so(ds.filter((m) => m.dat).length) + ', không đạt ' + so(ds.filter((m) => m.khongDat).length) + ')';
     function luuYMau(ds) {
-      const cho = ds.filter((m) => norm(m.r.status) === 'pending').length, chua = ds.filter((m) => !m.dat && !m.khongDat).length;
+      const cho = ds.filter((m) => norm(m.r.status) !== 'approved').length, chua = ds.filter((m) => !m.dat && !m.khongDat).length;
       return (cho ? ' ' + so(cho) + ' mẫu đang chờ duyệt trên hệ thống vẫn được tính; cần duyệt trước khi chốt số.' : '') +
         (chua ? ' ' + so(chua) + ' mẫu chưa đánh giá, không tính vào đạt hay không đạt.' : '');
     }

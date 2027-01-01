@@ -37,6 +37,12 @@ begin
     execute format('grant execute on function public.%I(%s) to authenticated, service_role%s', f.ten, f.dinh_danh, case when f.cho_anon then ', anon' else '' end);
     n := n + 1;
   end loop;
+  -- bản cũ ở private mà public không còn hàm cùng chữ ký: bỏ, để quay lui không đưa trở lại (SPEC-032)
+  for f in select p.proname ten, pg_get_function_identity_arguments(p.oid) dinh_danh from pg_proc p
+           where p.pronamespace = 'private'::regnamespace and p.proname = any (ds)
+             and not exists (select 1 from pg_proc b where b.pronamespace = 'public'::regnamespace and b.proname = p.proname and b.proargtypes = p.proargtypes) loop
+    execute format('drop function private.%I(%s)', f.ten, f.dinh_danh);
+  end loop;
   if (select count(*) from pg_proc a join pg_proc b on b.proname = a.proname and b.proargtypes = a.proargtypes and b.pronamespace = 'public'::regnamespace and not b.prosecdef
       where a.pronamespace = 'private'::regnamespace and a.prosecdef and a.proname = any (ds)) <> 22 then raise exception 'Khong du 22 cap ham (vua chuyen %)', n; end if;
 end $$;

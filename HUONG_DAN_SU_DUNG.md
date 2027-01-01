@@ -10,7 +10,7 @@ Trang web: https://hcdc-ap.github.io/webgis/
 1. Mở trang web, nhập **Email** và **Mật khẩu** do quản trị cấp rồi bấm **Login**.
 2. Hệ thống đọc vai trò (`role`) của tài khoản trong bảng `profiles`:
    - **admin**: thấy đầy đủ nút, kể cả nhóm nghiên cứu (KAMET, AHP, Chấm điểm, Kết quả nghiên cứu).
-   - Tài khoản thường: chỉ xem dữ liệu và nhập liệu cho đơn vị của mình.
+   - Tài khoản thường: chỉ xem mẫu đã duyệt của đơn vị mình; trạm y tế xem thêm mẫu nội kiểm của cơ sở cấp nước trên địa bàn. Chưa nhập liệu được qua web.
 3. Đổi mật khẩu: bấm mục **Đổi mật khẩu** ở cuối thanh bên (cần nhập mật khẩu hiện tại). Nên đổi ngay lần đăng nhập đầu tiên.
 4. Nếu đăng nhập báo lỗi, kiểm tra: đúng email, đúng mật khẩu, tài khoản đã có dòng trong bảng `profiles`.
 
@@ -49,7 +49,7 @@ Bấm **Time Series** (dưới thanh trượt thời gian) để phát lại di�
 - **Xuất dữ liệu** (bảng dưới bản đồ): tải danh sách mẫu đang lọc dưới dạng file CSV (mở được bằng Excel).
 - **In bản đồ**: dùng nút máy in ở góc trên trái bản đồ (Browser Print).
 
-## 6A. Báo cáo năm theo Mẫu số 03 (nút Báo cáo)
+## 6A. Báo cáo năm theo Mẫu số 03 (nút Báo cáo, chỉ admin)
 
 Từ 28/12/2026, Thông tư 67/2026/TT-BYT chỉ còn **một kỳ báo cáo mỗi năm** theo Mẫu số 03, tính từ **15/12 năm trước đến 14/12**. Hạn nộp là 30 ngày sau khi kết thúc kỳ. Mẫu 04 của Trạm Y tế không còn.
 
@@ -69,7 +69,9 @@ Quy tắc tính:
 
 ## 7. Nhập liệu KQXN từ Excel (nhập kết quả xét nghiệm)
 
-Nút **NHẬP LIỆU KQXN** ở thanh bên. Việc ghi dữ liệu vào hệ thống do cơ sở dữ liệu kiểm soát theo vai trò: admin ghi được mọi đơn vị; tài khoản thường chỉ ghi được dữ liệu của đơn vị mình.
+Nút **NHẬP LIỆU KQXN** ở thanh bên. Việc ghi dữ liệu vào hệ thống do cơ sở dữ liệu kiểm soát theo vai trò: admin ghi được mọi đơn vị; tài khoản thường hiện chưa nhập được qua web.
+
+Mẫu do admin nhập là **mẫu đã duyệt**. Nếu hệ thống có mẫu chờ duyệt, admin thấy ô **Chỉ xem mẫu chờ duyệt** ở bộ lọc; các mẫu này không tính vào bản đồ, hay thống kê. Để duyệt, nhập lại đúng mã mẫu bằng Excel và chọn ghi đè.
 
 ### 7.1. Chuẩn bị file Excel
 

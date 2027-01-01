@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã triển khai trên CSDL 2026-12-31; chưa commit |
+| Trạng thái | Đã triển khai trên CSDL 2026-12-31; commit `34b8e3d` |
 | Ngày lập / cập nhật | 2026-12-31 |
 | Người đề xuất | Chủ đề tài |
 | Người duyệt | Chủ đề tài, 2026-12-31, theo đề xuất ở mục 9 |
@@ -219,7 +219,7 @@ Rủi ro chưa kiểm được khi chưa chạy thử: `postgres` có chuyển �
 - [x] Mục 11 đã điền
 
 ## 11. Trạng thái triển khai
-**Đã áp thật ngày 2026-12-31 (chủ đề tài duyệt), chưa commit.**
+**Đã áp thật ngày 2026-12-31 (chủ đề tài duyệt), commit `34b8e3d`.**
 
 - Advisor sau khi áp: 46 cảnh báo (39 giữ lại, 7 `unused_index`).
 - Kiểm bằng khóa công khai: `epidemic_diarrhea` trả 0 dòng, `mv_risk_hexagons` và `mv_report_results` bị từ chối, 10 bảng/view công khai khác vẫn đọc được.

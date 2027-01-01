@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã triển khai trên CSDL 2026-12-31; chưa commit |
+| Trạng thái | Đã triển khai trên CSDL 2026-12-31; commit `34b8e3d` |
 | Ngày lập / cập nhật | 2026-12-31 |
 | Người đề xuất / duyệt | Chủ đề tài, 2026-12-31: "thực hiện luôn, nhưng phải đảm bảo webapp vận hành đúng, chính xác" |
 | Liên quan | SPEC-029 (câu hỏi 3, 4), INV-05, INV-13 |
@@ -43,10 +43,10 @@ Test `ROLLBACK` đạt rồi mới áp thật. Quay lui: `sql/boc_ham_definer_20
 Nếu sau này cho người dùng thường nộp mẫu qua web thì cần gửi `unit_id` và để admin duyệt; làm ở spec riêng.
 
 ## 10. Trạng thái triển khai
-**Đã áp thật ngày 2026-12-31, chưa commit.**
+**Đã áp thật ngày 2026-12-31, commit `34b8e3d`.**
 
 - `run_boc_ham_definer_test.sh` 16/16, `run_advisor_test.sh` 23/23 (chạy lại sau khi áp).
-- 6 bộ test SQL Delphi, AHP, KAMET, `research_*` và hai mô phỏng trọn quy trình đạt khi đi qua hàm đã bọc; 27 tệp test JavaScript đạt.
+- 6 bộ test SQL Delphi, AHP, KAMET, `research_*` và hai mô phỏng trọn quy trình đạt khi đi qua hàm đã bọc (các runner khi đó chưa tự nạp hàm bọc; SPEC-032 bổ sung); 27 tệp test JavaScript đạt.
 - 11 hàm gọi qua API bằng khóa công khai: phản hồi giống hệt trước và sau khi áp. Trang AHP và Delphi trên web thật hiện đúng thông báo với mã sai.
 - Advisor: 15 cảnh báo (8 PostGIS, 1 mật khẩu lộ, 6 `unused_index`).
 - Review: sửa quay lui (giới hạn 22 hàm, giữ bản mới hơn ở `public`) và phép đếm theo chữ ký. Bỏ: tách lược đồ riêng (`private` không mở qua API, quyền từng hàm đã kiểm); quyền `authenticated` (cả 22 hàm vốn đã có); chạy khi chưa có `private` (SPEC-029 đã tạo).

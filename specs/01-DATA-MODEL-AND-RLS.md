@@ -16,7 +16,7 @@ Cột chỉ nêu khóa và cột quan trọng. `RLS` = đã bật cho mọi bả
 ### 2.1 Dữ liệu vận hành (WebGIS)
 | Bảng | Khóa / cột chính | Ghi chú |
 |---|---|---|
-| `water_reports` | `id uuid`, `sample_code` (duy nhất thật), `unit_id`, `sampling_date`, `lat`, `lng`, `maphuong_temp`, `donvilaymau`, `diachi`, `status` (`approved`/`pending`), `hl_vs` (kết quả đánh giá), nhiều cột chỉ tiêu (`coli_tong`, `ecoli`, `ph`, `clo_du`...) | Dữ liệu mẫu nước; 2024: 594 đã duyệt; 2025: 2.515; 2026: 2.944 đã duyệt + 1.769 chờ duyệt |
+| `water_reports` | `id uuid`, `sample_code` (duy nhất thật), `unit_id`, `sampling_date`, `lat`, `lng`, `maphuong_temp`, `donvilaymau`, `diachi`, `status` (`approved`/`pending`), `hl_vs` (kết quả đánh giá), nhiều cột chỉ tiêu (`coli_tong`, `ecoli`, `ph`, `clo_du`...) | Dữ liệu mẫu nước; 2024: 594 đã duyệt; 2025: 2.515; 2026: 4.713 đã duyệt; không có mẫu chờ duyệt (đếm ngày 2027-01-01). Mặc định của `status` là `pending`; web admin nhập Excel gửi `approved` (SPEC-032) |
 | `units` | `id`, `maphuong`, `csccn_name`, `address`, `ward_commune`, `capacity`, `total_households`, `raw_water_source`, `mode`, `geom`, `lat`, `lng` | Cơ sở cấp nước (CSCCN). SPEC-012: thêm `is_active`, `operational_status` (`active`/`standby`/`merged_pipeline`, khớp `is_active` bằng `check`), `capacity_note`, `capacity_schedule` (jsonb). `v_csccn` = `units` có `mode='noikiem'` và `is_active`: 87 cơ sở, 3.790.956 m³/ngđ (bảng gốc giữ 89 `noikiem`) |
 | `risk_locations` | `id`, `name`, `type`, `lat`, `lng`, `geom`, `maphuong` | Cơ sở nhạy cảm/ô nhiễm; `type` ∈ trường, bệnh viện... (HQ02, KN08) |
 | `hcm_ward_stats` | `maXa` (int8, PK), `tenXa`, `danSo`, `dienTich`, `geom` (**POINT**, tâm phường), `X`, `Y`; 168 dòng | Mã phường chuẩn hóa 8 chữ số khi so khớp |
@@ -71,7 +71,7 @@ Ký hiệu: **R** đọc, **W** ghi (insert/update/delete tùy chính sách), **
 
 | Bảng | anon | thường | admin |
 |---|---|---|---|
-| `water_reports` | R (toàn bộ, **chủ đích công khai**, xem INV-05) | R theo mã đơn vị (`maphuong_temp` = `units.maphuong`); `tyt` thêm mẫu nội kiểm của cơ sở cùng `ward_commune` (SPEC-031). W insert own (đúng `unit_id` và đúng mã) với `status = 'pending'`, không tự ghi `nguoi_duyet`, `ghi_chu_admin` (SPEC-030) | R/W tất cả |
+| `water_reports` | R mẫu đã duyệt (SPEC-032; **chủ đích công khai**, xem INV-05) | R theo mã đơn vị (`maphuong_temp` = `units.maphuong`); `tyt` thêm mẫu nội kiểm của cơ sở cùng `ward_commune` (SPEC-031). W insert own (đúng `unit_id` và đúng mã) với `status = 'pending'`, không tự ghi `nguoi_duyet`, `ghi_chu_admin` (SPEC-030) | R/W tất cả |
 | `units`, `risk_locations`, `hcm_ward_stats` | R | R | R (ghi qua khóa quản trị, không có chính sách ghi công khai) |
 | `epidemic_diarrhea` (dữ liệu người bệnh) | — (SPEC-029) | — | R |
 | `mv_risk_hexagons` (view trên `private.mv_risk_hexagons`) | — | R | R |

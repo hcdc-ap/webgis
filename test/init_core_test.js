@@ -190,6 +190,22 @@ const KNOWN_MISMATCH = [];
     assert.ok(/const unitsPromise = Promise\.resolve\(supabaseClient\.from\('units'\)/.test(init), 'builder Supabase chỉ chạy khi được then/await: phải bọc Promise.resolve để gửi ngay');
   });
 
+  await t('SPEC-032: tachTheoDuyet chỉ nhận approved, không mất dòng', () => {
+    const rows = ['approved', ' Approved ', 'pending', null, undefined, '', 'rejected'].map((status, id) => ({ id, status }));
+    const r = C.tachTheoDuyet(rows);
+    assert.deepStrictEqual(r.daDuyet.map((x) => x.id), [0, 1]); assert.deepStrictEqual(r.choDuyet.map((x) => x.id), [2, 3, 4, 5, 6]);
+  });
+  await t('SPEC-032: báo cáo và nhập Excel theo vai trò (chạy mã thật của app.js)', () => {
+    const ham = (ten) => { const i = appSrc.indexOf('function ' + ten + '('); return appSrc.slice(i, appSrc.indexOf('\n        }\n', i) + 10); };
+    const chan = (role) => { const tb = []; return [new Function('window', 'showToast', ham('chanBaoCao') + 'return chanBaoCao();')({ userRole: role }, (k, m) => tb.push(m)), tb.length]; };
+    assert.deepStrictEqual([chan('admin'), chan('tyt'), chan('csccn'), chan(undefined)], [[false, 0], [true, 1], [true, 1], [true, 1]]);
+    for (const ten of ['executeExport', 'handleExport']) assert.ok(new RegExp('async function ' + ten + '\\(\\) \\{\\s*if \\(chanBaoCao\\(\\)\\) return;').test(appSrc), ten + ' phải chặn trước tiên');
+    assert.ok(/userRole === 'admin'\) cleanData\.status = 'approved'/.test(appSrc), 'admin nhập Excel phải gửi trạng thái');
+    const gt = new Function('WaterValueCore', 'escapeHtml', ham('geterrs') + 'return geterrs({ muivi: "<img src=x onerror=alert(1)>" });')(require('../water-value-core.js'), (v) => String(v).replace(/</g, '&lt;'));
+    assert.ok(gt.length === 1 && !gt[0].includes('<'), 'mùi vị là chữ tự do do người nộp nhập: phải escape trước khi vào HTML');
+    assert.ok(/reports: allData\.concat\(pendingData\)/.test(appSrc), 'Mẫu 03 vẫn nhận mẫu chờ duyệt');
+  });
+
   console.log(fail ? `\n❌ CÓ LỖI — ${pass} đạt, ${fail} lỗi` : `\n✅ TẤT CẢ ĐẠT — ${pass} đạt, 0 lỗi`);
   process.exit(fail ? 1 : 0);
 })();

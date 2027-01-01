@@ -29,6 +29,13 @@
     return { select: columns.join(','), columns, skipped };
   }
 
+  /** SPEC-032: tách mẫu đã duyệt khỏi mẫu chờ duyệt. Trạng thái trống hoặc lạ coi như chờ duyệt. */
+  function tachTheoDuyet(rows) {
+    const daDuyet = [], choDuyet = [];
+    rows.forEach((r) => (String(r.status == null ? '' : r.status).trim().toLowerCase() === 'approved' ? daDuyet : choDuyet).push(r));
+    return { daDuyet, choDuyet };
+  }
+
   /** Các trang [from,to] cần tải cho `total` dòng. */
   function planPages(total, pageSize) {
     const size = pageSize === undefined ? PAGE_SIZE : pageSize;
@@ -137,5 +144,5 @@
     };
   }
 
-  return { PAGE_SIZE, MAX_CONCURRENT_PAGES, FIXED_REPORT_COLUMNS, buildReportSelect, planPages, mergePages, dedupeById, verifyComplete, runLimited, loadAllReportRows, createCache };
+  return { PAGE_SIZE, MAX_CONCURRENT_PAGES, FIXED_REPORT_COLUMNS, buildReportSelect, tachTheoDuyet, planPages, mergePages, dedupeById, verifyComplete, runLimited, loadAllReportRows, createCache };
 });

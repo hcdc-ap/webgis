@@ -1,5 +1,6 @@
 #!/bin/bash
 # SPEC-030: đo, áp migration hai lần, so, quay lui, trong 1 giao dịch rồi ROLLBACK trên Supabase đã link (không để lại gì).
+# Giới hạn: trạng thái "trước" do chính tệp quay lui tạo ra, nên test không phát hiện được dòng bị thiếu trong tệp quay lui.
 set -eo pipefail; cd "$(dirname "$0")/../.."
 f=$(mktemp --suffix=.sql); trap 'rm -f "$f"' EXIT
 strip() { grep -vE '^\s*(begin|commit);\s*$' "$1"; }

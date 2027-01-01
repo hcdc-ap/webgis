@@ -147,6 +147,7 @@ t('SPEC-024: clo dư cao không bị khuyên duy trì clo dư; mùi ghi "Không"
   const k = run([m('PhuongX', '2026-01-05', { maquan: 'a', clo_du: 3, ...K })]).tags.KIEN_NGHI; assert.ok(/giữ clo dư trong giới hạn/.test(k) && !/duy trì clo dư/.test(k), k);
   const s = run([m('PhuongX', '2026-01-05', { maquan: 'a', do_duc: 5, muivi: 'Không', ...K })]).tags; assert.ok(!/Mùi/.test(s.NHAN_XET + s.NGK_THONGSO) && !/nguồn nước/.test(s.KIEN_NGHI), s.NHAN_XET);
 });
+t('SPEC-032: mẫu không có trạng thái cũng được nêu là chờ duyệt', () => assert.ok(/1 mẫu đang chờ duyệt/.test(run([m('a', '2026-01-05', { status: null })]).tags.LUU_Y_NOI_KIEM)));
 t('mẫu chờ duyệt được tính và được nêu', () => assert.ok(/1 mẫu đang chờ duyệt/.test(run([m('a', '2026-01-05', { status: 'pending' })]).tags.LUU_Y_NOI_KIEM)));
 t('nối dây: report-core.js nạp sau 2 lõi phụ thuộc, trước app.js; chỉ còn Mẫu 03; không còn mã báo cáo cũ', () => {
   const h = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'), a = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');

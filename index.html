@@ -366,7 +366,7 @@
             >
               <i class="fas fa-key"></i> Đổi mật khẩu
             </button>
-            <button class="btn-stats logout-btn" onclick="handleExport()">
+            <button class="btn-stats logout-btn admin-only" onclick="handleExport()">
               <i class="fa-solid fa-file-export"></i> Báo cáo
             </button>
 
@@ -431,6 +431,13 @@
             <option value="noikiem">Nội kiểm</option>
             <option value="ngoaikiem">Ngoại kiểm</option>
           </select>
+        </div>
+
+        <div class="filter-group admin-only" id="f-cho-duyet-group" style="display: none">
+          <label>
+            <input type="checkbox" id="f-cho-duyet" onchange="clearRiskBuffer(); updateUI(); updateIDW(document.getElementById('idw-selector').value)" />
+            Chỉ xem mẫu chờ duyệt (<span id="f-cho-duyet-n">0</span>)
+          </label>
         </div>
 
         <div class="filter-group">
@@ -975,12 +982,12 @@
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
       <script defer src="scoring-core.js?v=20261230b"></script>
       <script defer src="stata-core.js?v=20261230c"></script>
-      <script defer src="init-core.js?v=20261228a"></script>
+      <script defer src="init-core.js?v=20270101a"></script>
       <script defer src="csccn-core.js?v=20261216a"></script>
       <script defer src="water-value-core.js?v=20261230a"></script>
-      <script defer src="report-core.js?v=20261230a"></script>
+      <script defer src="report-core.js?v=20270101a"></script>
       <script defer src="mota-core.js?v=20261230e"></script>
-      <script defer src="app.js?v=20261230g"></script>
+      <script defer src="app.js?v=20270101a"></script>
       <script defer src="delphi-import-core.js?v=20261226a"></script>
       <script defer src="pipeline-core.js?v=20261230b"></script>
       <script defer src="pipeline.js?v=20261225b"></script>

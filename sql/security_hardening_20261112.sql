@@ -19,15 +19,12 @@ CREATE POLICY "Public read hcdc_knowledge" ON public.hcdc_knowledge FOR SELECT U
 DROP POLICY IF EXISTS "Allow public all" ON public.settings;
 DROP POLICY IF EXISTS "Allow public all" ON public.epidemic_diarrhea;
 
--- ai_daily_insights: pipeline AI hằng ngày ghi bằng khóa ngoài (chưa xác định được loại khóa) => giữ INSERT/UPDATE
--- để không làm hỏng pipeline, nhưng BỎ quyền DELETE. TODO: chuyển pipeline sang service_role rồi bỏ nốt 2 quyền này.
+-- ai_daily_insights: chỉ service_role ghi (SPEC-032 bỏ hai chính sách ghi công khai từng tạo ở đây).
 DROP POLICY IF EXISTS "Allow public all" ON public.ai_daily_insights;
 DROP POLICY IF EXISTS "Public read ai_daily_insights" ON public.ai_daily_insights;
 DROP POLICY IF EXISTS "Pipeline insert ai_daily_insights" ON public.ai_daily_insights;
 DROP POLICY IF EXISTS "Pipeline update ai_daily_insights" ON public.ai_daily_insights;
 CREATE POLICY "Public read ai_daily_insights" ON public.ai_daily_insights FOR SELECT USING (true);
-CREATE POLICY "Pipeline insert ai_daily_insights" ON public.ai_daily_insights FOR INSERT WITH CHECK (true);
-CREATE POLICY "Pipeline update ai_daily_insights" ON public.ai_daily_insights FOR UPDATE USING (true) WITH CHECK (true);
 
 -- water_reports: bỏ policy cho phép user đăng nhập bất kỳ chèn dữ liệu của đơn vị bất kỳ
 -- (policy "Users can insert their own unit data" và quyền admin vẫn còn).

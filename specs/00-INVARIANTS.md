@@ -1,6 +1,6 @@
 # 00 — Các nguyên tắc bất biến của hệ thống
 
-Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2026-12-31 (SPEC-029).
+Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2027-01-01 (SPEC-032).
 
 Đây là các ràng buộc mà **mọi thay đổi phải giữ nguyên**. Muốn đổi một bất biến: lập spec riêng (`specs/TEMPLATE.md`), nêu lý do, được duyệt, rồi sửa tài liệu này **trong cùng đợt**. Mỗi bất biến có mã `INV-xx`, cách kiểm và nguồn để agent đối chiếu nhanh.
 
@@ -31,11 +31,11 @@ Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2026-12-31 (SPEC-029
 ## B. Dữ liệu và quyền
 
 ### INV-05. RLS là lớp chặn thật; kiểm tra phía server
-- **Mọi bảng `public` do ứng dụng tạo đều bật RLS** (ngoại lệ duy nhất hiện có: `spatial_ref_sys` của PostGIS, chặn ghi từ `anon`/`authenticated` bằng trigger `trg_chan_ghi`; sự kiện `rls_auto_enable` tự bật RLS cho bảng mới). Dữ liệu nghiên cứu (`monitoring_points`, `point_attributes`, `analysis_runs`, `delphi_responses`, `criteria_weights` ghi, các bảng kế hoạch Module 6...) chỉ **admin** đọc/ghi. Mẫu chính sách: `(select role from public.profiles where id = (select auth.uid()))::text = 'admin'`; mỗi bảng chỉ một chính sách cho mỗi vai và lệnh (SPEC-029). Dữ liệu người bệnh (`epidemic_diarrhea`) chỉ admin đọc.
+- **Mọi bảng `public` do ứng dụng tạo đều bật RLS** (ngoại lệ duy nhất hiện có: `spatial_ref_sys` của PostGIS, chặn ghi từ `anon`/`authenticated` bằng trigger `trg_chan_ghi`; sự kiện `rls_auto_enable` tự bật RLS cho bảng mới). Dữ liệu nghiên cứu (`monitoring_points`, `point_attributes`, `analysis_runs`, `delphi_responses`, `criteria_weights` ghi, các bảng kế hoạch Module 6...) chỉ **admin** đọc/ghi. Mẫu chính sách: `(select role from public.profiles where id = (select auth.uid()))::text = 'admin'`; mỗi bảng chỉ một chính sách *permissive* cho mỗi vai và lệnh (SPEC-029); chính sách *restrictive* là lớp chặn cộng thêm, không được gộp vào (SPEC-030, 031, 032). Dữ liệu người bệnh (`epidemic_diarrhea`) chỉ admin đọc.
 - Kiểm tra quyền ở giao diện (ẩn nút `admin-only`) chỉ là tiện ích; **không được dựa vào nó để bảo vệ dữ liệu**.
 - Dữ liệu từ chuyên gia ngoài hệ thống đăng nhập (AHP, Delphi vòng 2) đi qua RPC kiểm **mã bí mật theo từng chuyên gia** (thân `SECURITY DEFINER` ở lược đồ `private`, hàm trung gian cùng tên ở `public`, SPEC-030); ràng buộc nghiệp vụ được kiểm phía server (trigger `trg_validate_ahp`: ma trận vuông, đường chéo 1, nghịch đảo, giá trị trong [1/9, 9]).
 - RPC chỉ đọc dùng `security invoker`, tự kiểm `role = 'admin'` bên trong, giới hạn kích thước đầu vào (ví dụ ≤ 1000 điểm), và thu hồi quyền `public`/`anon` (`revoke ... from public, anon`).
-- **Chủ đích công khai (đã xác nhận):** địa chỉ và tọa độ điểm giám sát (`water_reports` cho `anon` đọc) được công khai theo yêu cầu của TT 52/2024/TT-BYT (xác nhận của chủ đề tài; chưa đối chiếu nguyên văn Thông tư). Đây **không** phải lỗ hổng; đừng "siết" mà không có spec. Dữ liệu cá nhân hộ dân (tên người) thì **không** được đưa vào các bảng này.
+- **Chủ đích công khai (đã xác nhận):** địa chỉ và tọa độ điểm giám sát (`water_reports` cho `anon` đọc các mẫu **đã duyệt**, SPEC-032) được công khai theo yêu cầu của TT 52/2024/TT-BYT (xác nhận của chủ đề tài; chưa đối chiếu nguyên văn Thông tư). Đây **không** phải lỗ hổng; đừng "siết" mà không có spec. Dữ liệu cá nhân hộ dân (tên người) thì **không** được đưa vào các bảng này.
 - Cách kiểm: mọi migration có test SQL trong giao dịch `ROLLBACK` (xem `test/sql/`).
 
 ### INV-06. Không sửa dữ liệu nghiên cứu nền 2025

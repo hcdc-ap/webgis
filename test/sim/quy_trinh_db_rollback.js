@@ -54,7 +54,7 @@ const kep = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
   const diemR = ranked.map((p) => ({ point_code: p.point_code, diem_r: p.R, xep_hang: p.xep_hang, nhom_uu_tien: p.nhom_uu_tien }));
 
   console.log('\n[2] Giao dịch trên Supabase thật (ROLLBACK)');
-  const mig = ['delphi_round2_20261212', 'ahp_server_validation_20261211', 'delphi_ahp_de_cuong_20261225', 'delphi_tu_dong_20261225', 'research_protocol_20261225', 'research_validation_20261225', 'research_bam_de_cuong_20261226', 'kamet_commit_20261230'].map((f) => fs.readFileSync(path.join(ROOT, 'sql', f + '.sql'), 'utf8')).join('\n');
+  const mig = ['delphi_round2_20261212', 'ahp_server_validation_20261211', 'delphi_ahp_de_cuong_20261225', 'delphi_tu_dong_20261225', 'research_protocol_20261225', 'research_validation_20261225', 'research_bam_de_cuong_20261226', 'kamet_commit_20261230', 'boc_ham_definer_20261231'].map((f) => fs.readFileSync(path.join(ROOT, 'sql', f + '.sql'), 'utf8').replace(/^\s*(begin|commit);\s*$/gm, '')).join('\n'); // SPEC-032: bọc lại 22 hàm cuối cùng, bỏ begin/commit để không thoát giao dịch
   const admin = `set local role authenticated; select set_config('request.jwt.claims', json_build_object('sub', ad, 'role', 'authenticated')::text, true) from _id;`, anon = `set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', true);`;
   // chốt đúng như giao diện: RPC commit_kamet kèm nội dung phiếu đã dùng để tính (SPEC-025)
   const chot = (k, phieuDung) => `do $$ begin assert commit_kamet(${J(k.map((r) => Object.assign({}, r, { trang_thai: r.de_xuat })))}, ${J(phieuDung)}) = ${crit.length}, 'chot KAMET'; end $$;`;

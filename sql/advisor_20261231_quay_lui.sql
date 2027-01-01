@@ -1,5 +1,6 @@
 -- SPEC-029: QUAY LUI advisor_20261231.sql về trạng thái đo ngày 2026-12-31.
 -- CẢNH BÁO: nới lại quyền đọc, ghi của một số bảng; chỉ dùng khi có sự cố và phải siết lại ngay.
+-- Thứ tự quay lui: SPEC-031, rồi 030, rồi 029 (ngược thứ tự áp). Quay lui SPEC-029 một mình làm mất quyền xem theo mã đơn vị.
 begin;
 set local lock_timeout = '5s';
 

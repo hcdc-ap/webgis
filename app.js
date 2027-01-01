@@ -67,7 +67,8 @@
         }
         window.loadLib = loadLib;
 
-        let allData = [];
+        let allData = []; // chỉ mẫu đã duyệt (SPEC-032)
+        let pendingData = []; // mẫu chờ duyệt: chỉ admin có, không vào thống kê
         let allUnits = [];
         let currentReportTags = {}; // thẻ của bản xem trước báo cáo đang mở (SPEC-022)
         let filteredData = [];
@@ -594,6 +595,7 @@
         }
 
         function updateIDW(parameter) {
+          if (dangXemChoDuyet()) return void idwLayer.clearLayers(); // nội suy tính từ mẫu đã duyệt, không đặt cạnh mẫu chờ duyệt
           console.group('🚀 Update IDW Clipped - HCM (maTinh=701)');
           // Thêm ngay đầu hàm updateIDW
           const PARAMETER_NAMES = {
@@ -983,14 +985,17 @@
         async function fetchReportRows() {
           const { select, skipped } = InitCore.buildReportSelect(WATER_PARAMS.map((p) => p.key));
           if (skipped.length) console.warn('Khóa chỉ tiêu không phải cột của view (bỏ qua):', skipped.join(', '));
-          const page = (from, to, withCount) =>
-            supabaseClient
+          const page = (from, to, withCount) => {
+            let q = supabaseClient
               .from('view_report_results')
-              .select(select, withCount ? { count: 'exact' } : undefined)
+              .select(select, withCount ? { count: 'exact' } : undefined);
+            if (window.userRole !== 'admin') q = q.eq('status', 'approved'); // SPEC-032: chỉ admin tải mẫu chờ duyệt
+            return q
               .order('sampling_date', { ascending: false })
               .order('sample_code', { ascending: true })
               .order('id', { ascending: true }) // khóa phân xử duy nhất khi trùng ngày và mã mẫu
               .range(from, to);
+          };
           return InitCore.loadAllReportRows(page);
         }
         async function initInternal() {
@@ -1051,6 +1056,9 @@
                 d.csccn_name = u.csccn_name;
               }
             });
+            // SPEC-032: từ đây allData chỉ còn mẫu đã duyệt, mọi bản đồ/thống kê đọc allData đều không tính mẫu chờ duyệt
+            ({ daDuyet: allData, choDuyet: pendingData } = InitCore.tachTheoDuyet(allData));
+            capNhatOChoDuyet();
             // 2. Khởi tạo danh sách Đơn vị (CSCCN)
             const wards = [...new Set(allData.map((d) => d.csccn_name))]
               .filter((w) => w)
@@ -1140,6 +1148,22 @@
           }
         }
 
+        // SPEC-032: ô "Chỉ xem mẫu chờ duyệt" (ô nằm trong khối admin-only nên tài khoản thường không có)
+        const dangXemChoDuyet = () => !!document.getElementById('f-cho-duyet')?.checked;
+        function capNhatOChoDuyet() {
+          const box = document.getElementById('f-cho-duyet');
+          if (!box) return;
+          if (!pendingData.length) box.checked = false;
+          document.getElementById('f-cho-duyet-n').textContent = pendingData.length.toLocaleString('vi-VN');
+          document.getElementById('f-cho-duyet-group').style.display = pendingData.length ? '' : 'none';
+        }
+        // Thống kê và xuất bảng chỉ dùng mẫu đã duyệt: chặn khi màn hình đang hiện mẫu chờ duyệt để số liệu không lệch với bảng
+        function chanKhiXemChoDuyet() {
+          if (!dangXemChoDuyet()) return false;
+          showToast('warning', 'Đang xem mẫu chờ duyệt. Bỏ chọn "Chỉ xem mẫu chờ duyệt" trước khi thống kê hoặc xuất dữ liệu.');
+          return true;
+        }
+
         let applyFiltersTimer = null;
         function scheduleApplyFilters() {
           clearTimeout(applyFiltersTimer);
@@ -1212,6 +1236,9 @@
           if (markers) markers.clearLayers(); // Lớp Cluster
           if (monitoringPointsLayer) monitoringPointsLayer.clearLayers(); // Lớp điểm đơn lẻ
 
+          const choDuyet = dangXemChoDuyet();
+          const rows = choDuyet ? pendingData : filteredData;
+          const nhanChoDuyet = choDuyet ? ' <span class="badge" style="background:#fff3cd;color:#7a5b00;border-radius:8px;padding:0 6px">Chờ duyệt</span>' : '';
           const heatPoints = [];
           const tbody = document.getElementById('table-body');
           if (tbody) tbody.innerHTML = '';
@@ -1219,12 +1246,12 @@
           // Cập nhật số lượng tìm thấy
           const statCountEl = document.getElementById('stat-count');
           if (statCountEl) {
-            statCountEl.innerHTML = `Tìm thấy: <span class="highlight">${filteredData.length}</span> mẫu`;
+            statCountEl.innerHTML = `Tìm thấy: <span class="highlight">${rows.length}</span> mẫu${choDuyet ? ' chờ duyệt' : ''}`;
           }
 
           const newMarkers = [];
           const rowsFrag = document.createDocumentFragment();
-          filteredData.forEach((p) => {
+          rows.forEach((p) => {
             const isFail = isDanhGiaFail(p.danh_gia_tu_dong);
             const errs = geterrs(p);
 
@@ -1243,7 +1270,7 @@
               // Gán Popup (Đã dùng formatDateDisplay chuẩn)
               marker.bindPopup(`
         <div style="min-width: 200px">
-            <strong style="font-size:1.1rem">${escapeHtml(p.csccn_name)}</strong>${p._trang_thai ? ` <span class="badge bg-secondary" title="${escapeHtml(p._trang_thai_ghi_chu || '')}">${escapeHtml(p._trang_thai)}</span>` : ''}<br>
+            <strong style="font-size:1.1rem">${escapeHtml(p.csccn_name)}</strong>${p._trang_thai ? ` <span class="badge bg-secondary" title="${escapeHtml(p._trang_thai_ghi_chu || '')}">${escapeHtml(p._trang_thai)}</span>` : ''}${nhanChoDuyet}<br>
             <hr style="margin: 5px 0">
             <b>Ngày lấy mẫu:</b> ${formatDateDisplay(p.sampling_date)}<br>
             <b>Kết quả:</b> <span style="color:${
@@ -1284,7 +1311,7 @@
         <td style="white-space:nowrap">${formatDateDisplay(
           p.sampling_date
         )}</td>
-        <td>${escapeHtml(p.csccn_name || 'N/A')}${p._trang_thai ? ` <span class="badge bg-secondary" title="${escapeHtml(p._trang_thai_ghi_chu || '')}">${escapeHtml(p._trang_thai)}</span>` : ''}</td>
+        <td>${escapeHtml(p.csccn_name || 'N/A')}${p._trang_thai ? ` <span class="badge bg-secondary" title="${escapeHtml(p._trang_thai_ghi_chu || '')}">${escapeHtml(p._trang_thai)}</span>` : ''}${nhanChoDuyet}</td>
         <td style="color:${isFail ? 'red' : 'green'}"><b>${
                 p.danh_gia_tu_dong
               }</b></td>
@@ -1333,7 +1360,7 @@
             String(p.muivi) !== '0' &&
             !WaterValueCore.khongMui(p.muivi)
           ) {
-            errs.push(`Mùi vị: ${p.muivi}`);
+            errs.push(`Mùi vị: ${escapeHtml(p.muivi)}`); // cột chữ tự do, đi thẳng vào HTML
           }
           if (p.mau > 15) errs.push(`Màu:${p.mau}`);
           if (p.do_duc > 2) errs.push(`Độ đục:${p.do_duc}`);
@@ -1671,6 +1698,7 @@
         }
 
         function exportExcel() {
+          if (chanKhiXemChoDuyet()) return;
           if (filteredData.length === 0)
             return showToast('warning', 'Không có dữ liệu để xuất.');
           if (event) event.stopPropagation();
@@ -1716,6 +1744,7 @@
         }
         // --- HÀM ĐÓNG/MỞ DASHBOARD ---
         function toggleAnalytics(show) {
+          if (show && chanKhiXemChoDuyet()) return;
           const overlay = document.getElementById('analytics-overlay');
           if (!overlay) return;
           if (show) {
@@ -2093,6 +2122,8 @@ async function previewExcel(input) {
           delete cleanData.ngaylaymau;
           delete cleanData.maquan; 
           
+          if (window.userRole === 'admin') cleanData.status = 'approved'; // SPEC-032: mẫu admin nhập là mẫu đã duyệt
+
           tempValidData.push(cleanData);
         } else {
           invalidCount++;
@@ -2306,6 +2337,7 @@ async function executeImport() {
                 const { data: batch, error } = await supabaseClient
                   .from('water_reports')
                   .select('*')
+                  .eq('status', 'approved') // SPEC-032
                   .filter('sampling_date', 'gte', startDate || '2024-01-01')
                   .filter('sampling_date', 'lte', endDate || '2026-12-31')
                   .range(from, to);
@@ -2413,7 +2445,7 @@ async function executeImport() {
           }
 
           // Mẫu có thể đang bị bộ lọc ẩn -> lấy tọa độ từ kho dữ liệu gốc
-          const rec = allData.find((d) => String(d.id) === sid);
+          const rec = allData.concat(pendingData).find((d) => String(d.id) === sid);
           const lat = targetMarker ? targetMarker.getLatLng().lat : rec && Number(rec.lat);
           const lng = targetMarker ? targetMarker.getLatLng().lng : rec && Number(rec.lng);
 
@@ -2516,7 +2548,7 @@ async function executeImport() {
               String(p.muivi) !== '0' &&
               !WaterValueCore.khongMui(p.muivi)
             ) {
-              errs.push(`Mùi vị: ${p.muivi}`);
+              errs.push(`Mùi vị: ${escapeHtml(p.muivi)}`); // cột chữ tự do, đi thẳng vào HTML
             }
             if (p.mau > 15) errs.push(`Màu sắc: ${p.mau}`);
             if (p.do_duc > 2) errs.push(`Độ đục: ${p.do_duc}`);
@@ -2871,6 +2903,7 @@ async function executeImport() {
 
         // Toggle overlay
         function toggleTables(show) {
+          if (show && chanKhiXemChoDuyet()) return;
           const overlay = document.getElementById('tables-overlay');
           if (!overlay) return;
 
@@ -7320,7 +7353,14 @@ async function executeImport() {
         let reportThresholds = null; // Map param_code -> ngưỡng
         let reportDanSo = null; // tổng dân số các phường, xã
 
+        // Tài khoản thường chỉ thấy mẫu của đơn vị mình nên báo cáo toàn thành phố sẽ thiếu số liệu (SPEC-032)
+        function chanBaoCao() {
+          if (window.userRole === 'admin') return false;
+          showToast('error', 'Chỉ Admin mới lập được báo cáo.');
+          return true;
+        }
         async function executeExport() {
+          if (chanBaoCao()) return;
           const WEB_APP_URL =
             'https://script.google.com/macros/s/AKfycbz5FQkJ-0sTENDjCGDfgUbfyoPosUEVaqTSWN3lBaUAF28-PvXu2ERnYYH7Q5x0OoXo/exec';
           const btn = document.getElementById('btn-final-export');
@@ -7352,6 +7392,7 @@ async function executeImport() {
         }
 
         async function handleExport() {
+          if (chanBaoCao()) return;
           const loading = document.getElementById('pv-loading');
           const content = document.getElementById('pv-content');
           const btn = document.getElementById('btn-final-export');
@@ -7399,7 +7440,7 @@ async function executeImport() {
             return;
           }
           const rp = ReportCore.buildMau03({
-            reports: allData || [], units: allUnits || [], thresholds: reportThresholds, params: WATER_PARAMS,
+            reports: allData.concat(pendingData), units: allUnits || [], thresholds: reportThresholds, params: WATER_PARAMS,
             danSoTinh: reportDanSo, nguoiMoiHo: heSoEl.value, nam, homNay: new Date(),
           });
           const g = (currentReportTags = rp.tags);

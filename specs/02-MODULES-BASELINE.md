@@ -16,7 +16,7 @@ Module 6 (đề xuất kế hoạch lấy mẫu) có spec riêng: `SPEC-006-de-x
 | `criteria_weights` | 8 tiêu chí (KN01, KN02, KN06, KN07, KN08, HQ01, HQ02, DBP01), tổng = 1,0000 | DB |
 | `delphi_responses`, `ahp_submissions`, `analysis_runs` | 0 dòng (chưa thu phiếu thật, chưa chạy Module 3/4 chính thức) | DB |
 | Phường/xã | 168 (`hcm_ward_stats`) | DB |
-| Mẫu 2024 / 2026 | 594 đã duyệt / 2.944 đã duyệt + 1.769 chờ duyệt | DB |
+| Mẫu 2024 / 2026 | 594 đã duyệt / 4.713 đã duyệt (đếm ngày 2027-01-01) | DB |
 
 Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa được thống nhất**; không sửa mã để khớp con số nào (INV-06). Nếu `module5_test.js` thất bại vì số liệu đổi có chủ đích, cập nhật test và bảng này trong cùng spec.
 

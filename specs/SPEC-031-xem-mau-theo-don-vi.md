@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã triển khai trên CSDL 2026-12-31; chưa commit |
+| Trạng thái | Đã triển khai trên CSDL 2026-12-31; commit `34b8e3d` |
 | Ngày lập | 2026-12-31 |
 | Người đề xuất | Chủ đề tài: "xem mẫu theo từng người" |
 | Liên quan | INV-05; SPEC-029, SPEC-030 |
@@ -67,7 +67,7 @@ Chạy lại `sql/advisor_20261231.sql` sẽ đưa chính sách đọc về `uni
 Đã quyết: trạm y tế xem thêm mẫu nội kiểm của cơ sở cấp nước trên địa bàn, xác định theo `units.ward_commune`. Hai cơ sở ở Xã Thanh An chưa có trạm y tế nào xem, vì xã này chưa có tài khoản.
 
 ## 8. Trạng thái triển khai
-**Đã áp thật ngày 2026-12-31, chưa commit.**
+**Đã áp thật ngày 2026-12-31, commit `34b8e3d`.**
 
 - `run_xem_mau_theo_don_vi_test.sh` 16/16: cả 258 tài khoản thường thấy đúng tập mẫu tính độc lập; truy vấn chậm nhất 26 ms. `run_advisor_test.sh` 23/23, `run_boc_ham_definer_test.sh` 16/16.
 - 46 trạm y tế thấy thêm mẫu nội kiểm (5.918 mẫu).
