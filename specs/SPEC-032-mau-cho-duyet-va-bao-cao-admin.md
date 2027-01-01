@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã viết mã và kiểm thử; đã triển khai web và CSDL 2027-01-01; **phần chatbot chưa làm** |
+| Trạng thái | Đã triển khai web, CSDL và chatbot 2027-01-01 |
 | Ngày lập / cập nhật | 2027-01-01 |
 | Người đề xuất | Rà soát commit `34b8e3d`; chủ đề tài đồng ý cho lập spec ngày 2027-01-01 |
 | Người duyệt | Chủ đề tài, 2027-01-01 (cả ba đề xuất ở mục 9 câu 1–3) |
@@ -183,7 +183,8 @@ Câu 4 mục 9: `get_optimized_sampling_points_v5` không đọc dữ liệu ca 
 
 Việc còn mở:
 - `predict_ai.py` đã sửa trên máy nhưng nằm trong `.git/info/exclude`, và repo GitHub không có workflow `daily_ai_analysis.yml`: phải chép bản sửa tới nơi pipeline thật sự chạy.
-- **Chatbot chưa triển khai.** Bản `hcdc-chatbot` đang chạy (phiên bản 69) khác hẳn bản trong repo; triển khai từ repo sẽ làm mất bản đang chạy. Cần đưa bản đang chạy vào repo rồi thêm điều kiện `status = 'approved'` ở hai truy vấn. Hiện không có mẫu chờ duyệt nên câu trả lời chưa bị ảnh hưởng.
+- Chatbot: bản đang chạy (phiên bản 69) khác bản trong repo nên đã đưa nguyên trạng vào repo ở một commit riêng, rồi thêm điều kiện `status = 'approved'` ở hai truy vấn và triển khai phiên bản 70. Hỏi thử số mẫu tháng 6/2026: trả lời 550 mẫu, 1 không đạt, khớp CSDL. Quay lui: triển khai lại tệp ở commit "Chatbot: đưa bản đang chạy".
+- Chatbot gọi được bằng khóa công khai, không cần đăng nhập, và trả lời được số ca tiêu chảy gộp theo phường/xã, trong khi SPEC-029 đã đóng bảng này với người chưa đăng nhập. Cần chủ đề tài quyết định; chưa sửa.
 - `tab1_fail_count_test.js` chập chờn vì phân trang không có `order`; thêm `order=id` thì 6/6 lượt đạt. Chưa sửa.
 - Chưa kiểm: lớp nội suy trong trình duyệt; đăng nhập thật bằng tài khoản `tyt`, `csccn`.
 

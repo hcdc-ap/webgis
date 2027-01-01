@@ -71,6 +71,7 @@ serve(async (req) => {
       supabase
         .from('view_report_results')
         .select('id', { count: 'exact', head: true })
+        .eq('status', 'approved') // SPEC-032
         .gte('sampling_date', analysis.start)
         .lte('sampling_date', analysis.end),
 
@@ -78,6 +79,7 @@ serve(async (req) => {
       supabase
         .from('view_report_results')
         .select('*')
+        .eq('status', 'approved') // SPEC-032
         .eq('danh_gia_tu_dong', 'Không đạt')
         .gte('sampling_date', analysis.start)
         .lte('sampling_date', analysis.end)
