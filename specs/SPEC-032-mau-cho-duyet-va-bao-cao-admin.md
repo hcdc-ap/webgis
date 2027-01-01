@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã viết mã và kiểm thử; web triển khai trước, migration áp sau; **phần chatbot chưa làm** |
+| Trạng thái | Đã viết mã và kiểm thử; đã triển khai web và CSDL 2027-01-01; **phần chatbot chưa làm** |
 | Ngày lập / cập nhật | 2027-01-01 |
 | Người đề xuất | Rà soát commit `34b8e3d`; chủ đề tài đồng ý cho lập spec ngày 2027-01-01 |
 | Người duyệt | Chủ đề tài, 2027-01-01 (cả ba đề xuất ở mục 9 câu 1–3) |
@@ -164,7 +164,7 @@ Bước 4 và commit/push cần cho phép riêng. Quay lui: tệp SQL quay lui, 
 
 ## 11. Trạng thái triển khai
 
-**Ngày 2027-01-01: đã viết mã và kiểm thử. Chủ đề tài cho phép commit, áp migration và triển khai chatbot.**
+**Ngày 2027-01-01: đã viết mã và kiểm thử. Chủ đề tài cho phép commit, áp migration và triển khai chatbot.** Web: commit `8ae14cc`, đã lên GitHub Pages. Sau đó áp `sql/mau_cho_duyet_20270101.sql` lên CSDL thật; kiểm sau khi áp: 7.822 mẫu, khóa công khai vẫn đọc đủ 7.822 mẫu đã duyệt, ba runner SPEC-029, 031, 032 đạt.
 
 Kết quả kiểm thử:
 - Đếm trước khi viết mã: 7.822/7.822 mẫu đã duyệt (594, 2.515, 4.713), nên số liệu hiển thị không đổi.
