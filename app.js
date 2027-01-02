@@ -7313,7 +7313,11 @@ async function executeImport() {
             );
 
             const botArea = document.getElementById(typingId);
-            if (error) throw error;
+            if (error) {
+              // SPEC-033: 401/403 kèm câu giải thích của máy chủ
+              const tuChoi = [401, 403].includes(error.context?.status) ? await error.context.json().catch(() => null) : null;
+              throw tuChoi?.answer ? new Error(tuChoi.answer) : error;
+            }
 
             if (data) {
               // 5. Hiển thị câu trả lời (Answer)

@@ -6,18 +6,32 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+const tuChoi = (status: number, answer: string) =>
+  new Response(JSON.stringify({ answer, suggestions: [] }), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
 const thresholdCache = { data: null, timestamp: 0, TTL: 86400000 };
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   try {
-    const { prompt } = await req.json();
-    const apiKey = Deno.env.get('GEMINI_API_KEY');
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
+
+    // SPEC-033: hàm chạy bằng service_role nên phải tự kiểm người gọi, trước mọi truy vấn dữ liệu và lượt gọi Gemini.
+    // Tài khoản tự đăng ký có hồ sơ nhưng chưa được gán đơn vị: không được dùng.
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+    const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+    if (authErr || !user) return tuChoi(401, 'Cần đăng nhập để dùng chatbot.');
+    const { data: hoSo, error: hoSoErr } = await supabase.from('profiles').select('role, unit_id').eq('id', user.id).maybeSingle();
+    if (hoSoErr || !hoSo || (hoSo.role !== 'admin' && !hoSo.unit_id)) {
+      return tuChoi(403, 'Tài khoản chưa được gán đơn vị. Liên hệ quản trị.');
+    }
+
+    const { prompt } = await req.json();
+    const apiKey = Deno.env.get('GEMINI_API_KEY');
 
     // ========== BƯỚC 1: AI PHÂN TÍCH Ý ĐỊNH & THỜI GIAN ==========
     const analysisRes = await fetch(
@@ -78,7 +92,7 @@ serve(async (req) => {
       // 3. Lấy chi tiết mẫu không đạt
       supabase
         .from('view_report_results')
-        .select('*')
+        .select('*', { count: 'exact' }) // danh sách tối đa 50 dòng, số lượng lấy từ count
         .eq('status', 'approved') // SPEC-032
         .eq('danh_gia_tu_dong', 'Không đạt')
         .gte('sampling_date', analysis.start)
@@ -103,6 +117,11 @@ serve(async (req) => {
         .limit(50)
     ]);
 
+    // Truy vấn lỗi trả data/count rỗng: không được báo thành "0 mẫu, 0 ca"
+    if (analysis.intent !== 'legal_consult' && [dbTotal, dbFailed, diarrheaTotal, epidemicData].some((r) => r.error)) {
+      throw new Error('Không đọc được số liệu, vui lòng thử lại.');
+    }
+
     // ========== BƯỚC 4: LẤY VECTOR EMBEDDING & LEGAL DOCS ==========
     const queryVector = embedRes?.embedding?.values;
     if (!queryVector) {
@@ -120,6 +139,7 @@ serve(async (req) => {
     // 5.1 Chất lượng nước
     const totalCount = dbTotal.count || 0;
     const failedSamples = dbFailed.data || [];
+    const failedCount = dbFailed.count ?? failedSamples.length;
     const thresholds = thresholdCache.data || [];
 
     const detailedErrors = failedSamples
@@ -206,8 +226,8 @@ serve(async (req) => {
         
         DỮ LIỆU CHẤT LƯỢNG NƯỚC:
         - Tổng mẫu: ${totalCount}
-        - Mẫu không đạt: ${failedSamples.length} (Tỷ lệ: ${totalCount > 0 ? ((failedSamples.length / totalCount) * 100).toFixed(1) : '0'}%)
-        - Chi tiết lỗi: ${detailedErrors || 'Không có lỗi'}
+        - Mẫu không đạt: ${failedCount} (Tỷ lệ: ${totalCount > 0 ? ((failedCount / totalCount) * 100).toFixed(1) : '0'}%)
+        - Chi tiết lỗi${failedCount > failedSamples.length ? ` (chỉ ${failedSamples.length}/${failedCount} mẫu)` : ''}: ${detailedErrors || 'Không có lỗi'}
         - Tiêu chuẩn áp dụng: ${thresholds.map(t => `${t.param_code}(${t.limit_min}-${t.limit_max})`).join(', ')}
         
         DỮ LIỆU DỊCH TỄ TIÊU CHẢY:

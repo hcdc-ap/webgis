@@ -1,6 +1,6 @@
 # 00 — Các nguyên tắc bất biến của hệ thống
 
-Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2027-01-01 (SPEC-032).
+Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2027-01-02 (SPEC-033).
 
 Đây là các ràng buộc mà **mọi thay đổi phải giữ nguyên**. Muốn đổi một bất biến: lập spec riêng (`specs/TEMPLATE.md`), nêu lý do, được duyệt, rồi sửa tài liệu này **trong cùng đợt**. Mỗi bất biến có mã `INV-xx`, cách kiểm và nguồn để agent đối chiếu nhanh.
 
@@ -93,7 +93,6 @@ Trạng thái: **hiệu lực**. Cập nhật lần cuối: 2027-01-01 (SPEC-032
 | `get_optimized_sampling_points_v5`, `rpc_v6.sql` | Chức năng "Tối ưu vị trí" cũ: điểm ngẫu nhiên, không dùng R | Legacy; thay bằng Module 6 khi ổn định |
 | Nộp mẫu qua web của tài khoản thường | Web không gửi `unit_id` nên tài khoản thường chưa nhập được Excel; quyền xem đã theo mã đơn vị (SPEC-031) | Cần spec riêng nếu muốn mở |
 | Cảnh báo Supabase Advisor giữ lại | 8 mục PostGIS, 1 mục mật khẩu lộ | Lý do ở SPEC-029 mục 4.3 |
-| Edge Function `hcdc-chatbot` | Dùng `service_role` mà chưa kiểm JWT người gọi | README, mục Bảo mật |
 | `test/kamet_test.js` | Thoát lỗi vì thiếu `_kamet_test_data_utf8.json` (không còn trong repo) | Đã hỏng từ trước; `kamet_rules_test.js` là test thay thế đang chạy |
 | N = 1.297 (đề cương) so với 1.330 (dữ liệu) | Chưa thống nhất | Chủ đề tài quyết định |
 | Chưa có lần chạy Module 3/4 trong `analysis_runs` | `normParams` tính lại tại chỗ; ngưỡng Youden chưa dùng được | Module 6 lùi về Q2 và báo rõ trên giao diện |

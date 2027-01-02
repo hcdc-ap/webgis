@@ -13,7 +13,7 @@ Tài liệu này **bắt buộc** với mọi AI Agent làm việc trong kho mã
 
 Với **mọi thay đổi hành vi, lược đồ CSDL, RLS/phân quyền, công thức tính điểm, hoặc thêm tệp tĩnh**:
 
-1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-033`).
+1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-034`).
 2. **Dừng lại và chờ người dùng duyệt spec.** Không viết mã, không chạy migration, không sửa DB trước khi có chữ "duyệt" (hoặc tương đương) cho đúng spec đó. Duyệt spec này không có nghĩa là duyệt spec khác.
 3. Viết mã **đúng phạm vi spec**. Phát sinh ngoài phạm vi thì cập nhật spec và xin duyệt lại, không tự mở rộng.
 4. Khi xong: ghi vào spec mục "Trạng thái triển khai" (commit, kết quả test, việc còn mở) và, nếu bất biến hoặc đặc tả nền thay đổi, cập nhật `00`/`01`/`02` **trong cùng đợt**.
@@ -63,6 +63,7 @@ node test/scoring_core_test.js && node test/appscript_thuoc_tinh_test.js && node
 node test/sql_where_test.js                                               # hàm research_*: UPDATE/DELETE phải có WHERE (kênh API từ chối, test SQL không bắt được)
 node test/report_core_test.js                                             # SPEC-022: báo cáo Mẫu số 03 (TT 67/2026), đủ thẻ của mẫu Google Docs
 node test/csccn_core_test.js && node test/csccn_history_test.js           # SPEC-013: lọc/gắn nhãn cơ sở hoạt động, hồi quy tra cứu mẫu lịch sử
+node test/chatbot_quyen_test.js                                            # SPEC-033: chatbot chỉ cho tài khoản được cấp, đếm đủ mẫu không đạt (Supabase, Gemini giả)
 node test/ahp_ui_smoke_test.js                                            # SPEC-025: phiếu AHP cũ khôi phục theo mã tiêu chí
 python test/stats_research_test.py                                        # SPEC-018 đợt 3: kiểm chứng 2026 trên kết cục giả (cần scipy, statsmodels, sklearn)
 node test/stata_core_test.js                                              # SPEC-026: khối kết quả theo bố cục Stata, khớp ví dụ trong tài liệu Stata (cần Python)
