@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | Đã triển khai 2027-01-02; chờ chủ đề tài đăng nhập thử |
+| Trạng thái | Hoàn thành 2027-01-02 |
 | Ngày lập / cập nhật | 2027-01-02 |
 | Người đề xuất | Phát hiện khi triển khai SPEC-032; chủ đề tài đồng ý cho lập spec ngày 2027-01-02 |
 | Người duyệt | Chủ đề tài, 2027-01-02 (tài khoản thường vẫn hỏi được số ca gộp) |
@@ -128,7 +128,8 @@ Quay lui: triển khai lại tệp ở commit `c686f6e` (phiên bản 70).
 - Review chéo: sửa hai điểm của Codex (truy vấn lỗi bị báo thành 0 mẫu; bản giả trong test không kiểm `count`). Bỏ điểm của agy (lọc theo đơn vị): trái mục 6 và câu 1 mục 9 đã duyệt.
 - Triển khai: phiên bản 71. Gọi thật bằng khóa công khai, token sai và không token đều nhận 401.
 - Web: commit `5b010df`. Gọi chatbot trên trang thật khi chưa đăng nhập: hiện đúng "Cần đăng nhập để dùng chatbot."
-- Chưa kiểm: hỏi chatbot bằng tài khoản thật. Tự đăng ký trên Supabase do chủ đề tài tắt.
+- Chủ đề tài đăng nhập hỏi thử: 550 mẫu, 1 không đạt, khớp CSDL; đã thử xong các tài khoản. Tự đăng ký đã tắt (`disable_signup = true`, kiểm lại ngày 2027-01-02).
+- Phát hiện khi hỏi thử: số ca theo phường bị tính từ 50 dòng đầu, xem SPEC-035.
 - Bổ sung so với spec: truy vấn số liệu lỗi thì chatbot báo lỗi, không trả lời "0 mẫu".
 
 ## 12. Duyệt

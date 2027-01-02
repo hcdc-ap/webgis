@@ -66,6 +66,24 @@ serve(async (req) => {
       thresholdCache.timestamp = Date.now();
     }
 
+    // SPEC-035: đọc đủ ca của kỳ theo trang, chỉ hai cột cần để gộp (không tải thông tin người bệnh)
+    const docCaTieuChay = async () => {
+      const data = [];
+      for (;;) {
+        const trang = await supabase
+          .from('epidemic_diarrhea')
+          .select('ward_commune, classification')
+          .eq('diagnosis', 'Tiêu chảy')
+          .gte('admission_date', analysis.start)
+          .lte('admission_date', analysis.end)
+          .order('id')
+          .range(data.length, data.length + 999);
+        if (trang.error) return { data: null, error: trang.error };
+        data.push(...trang.data);
+        if (trang.data.length < 1000) return { data, error: null };
+      }
+    };
+
     // ========== BƯỚC 3: TRUY XUẤT DỮ LIỆU SONG SONG ==========
     const [embedRes, dbTotal, dbFailed, diarrheaTotal, epidemicData] = await Promise.all([
       // 1. Embedding
@@ -107,18 +125,13 @@ serve(async (req) => {
         .gte('admission_date', analysis.start)
         .lte('admission_date', analysis.end),
 
-      // 5. ✅ LẤY CHI TIẾT CA TIÊU CHẢY (query riêng)
-      supabase
-        .from('epidemic_diarrhea')
-        .select('*')
-        .eq('diagnosis', 'Tiêu chảy')
-        .gte('admission_date', analysis.start)
-        .lte('admission_date', analysis.end)
-        .limit(50)
+      // 5. Ca tiêu chảy để gộp theo phường/xã
+      docCaTieuChay()
     ]);
 
-    // Truy vấn lỗi trả data/count rỗng: không được báo thành "0 mẫu, 0 ca"
-    if (analysis.intent !== 'legal_consult' && [dbTotal, dbFailed, diarrheaTotal, epidemicData].some((r) => r.error)) {
+    // Truy vấn lỗi trả data/count rỗng: không được báo thành "0 mẫu, 0 ca"; đọc thiếu ca cũng không được trả lời
+    if (analysis.intent !== 'legal_consult' && ([dbTotal, dbFailed, diarrheaTotal, epidemicData].some((r) => r.error)
+      || epidemicData.data.length !== diarrheaTotal.count)) {
       throw new Error('Không đọc được số liệu, vui lòng thử lại.');
     }
 
@@ -164,7 +177,7 @@ serve(async (req) => {
     // ✅ Thống kê tiêu chảy theo khu vực (thêm classification)
     const epiByWard = {};
     (epidemicSamples || []).forEach(r => {
-      const ward = r.ward_commune || 'Chưa xác định';
+      const ward = (r.ward_commune?.trim() || 'Chưa xác định').normalize('NFC'); // có ca lưu tên dạng tổ hợp (NFD)
       if (!epiByWard[ward]) {
         epiByWard[ward] = {
           count: 0,
@@ -182,13 +195,14 @@ serve(async (req) => {
 
     // ✅ Format thống kê tiêu chảy (thêm classification)
     const detailedEpiStatistics = Object.entries(epiByWard)
+      .sort(([a, x], [b, y]) => y.count - x.count || a.localeCompare(b, 'vi'))
       .map(([ward, data]) => {
         // ✅ Classification chi tiết
         const classificationInfo = Object.entries(data.classificationBreakdown)
           .map(([cls, count]) => `${cls}(${count})`)
           .join(', ');
 
-        return `${ward}: Phân loại: ${classificationInfo || 'N/A'}`;
+        return `${ward}: ${data.count} ca (phân loại: ${classificationInfo || 'N/A'})`;
       })
       .join('; ');
 
