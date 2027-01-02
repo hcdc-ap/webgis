@@ -10,7 +10,7 @@ const crit = [...Array(11)].map((_, i) => ['KN' + String(i + 1).padStart(2, '0')
   .map(([m, n], i) => ({ ma_tieu_chi: m, ten_tieu_chi: m, nhom: n, thu_tu: i + 1, trang_thai: 'ung_vien' }));
 const resp = [];
 crit.forEach((c, i) => { for (let e = 1; e <= 11; e++) { const cg = 'CG' + String(e).padStart(2, '0');
-  // DBP02: chỉ 5 người trả lời; HQ03: chia rẽ; HQ02: điểm thấp; KN11: chưa có dữ liệu; còn lại đồng thuận (nhóm KN dư để thử giới hạn 7)
+  // DBP02: chỉ 5 người trả lời; HQ03: chia rẽ; HQ02: điểm thấp; KN11: chưa có dữ liệu; còn lại đồng thuận (nhóm KN có KN09 luôn dự trữ)
   const v1 = c.ma_tieu_chi === 'HQ03' ? k(1, 5) : c.ma_tieu_chi === 'HQ02' ? 2 : k(4, 5), doi = c.ma_tieu_chi !== 'HQ02' && r() < (i % 3 ? 0.05 : 0.35);
   const o = (v, ct) => ({ ma_chuyen_gia: cg, ma_tieu_chi: c.ma_tieu_chi, vong: v, can_thiet: ct, phu_hop: k(c.ma_tieu_chi === 'KN10' ? 2 : 4, 5), kha_thi: k(3, 5), kha_nang_do: c.ma_tieu_chi === 'KN11' ? 1 : k(2, 3) });
   resp.push(o(1, v1)); if (c.ma_tieu_chi !== 'DBP02' || e <= 5) resp.push(o(2, doi ? Math.max(1, v1 - (i % 2 ? 2 : 1)) : v1)); } });
@@ -28,6 +28,7 @@ goi = json.loads(subprocess.run(["node", "-e", NODE], cwd=GOC, capture_output=Tr
 kl = {x["ma_tieu_chi"]: x["de_xuat"] for x in goi["ket_qua"]["kamet"]}
 assert set(kl.values()) >= {"giu_lai", "loai", "khong_dong_thuan", "du_tru"}, f"dữ liệu thử phải phủ đủ kết luận: {kl}"
 assert goi["ket_qua"]["ahp"]["hop_le"] == [f"CG0{i}" for i in range(1, 9)], goi["ket_qua"]["ahp"]["hop_le"]
+assert any(x["so_roi_xa"] >= 2 and x["qqi"] <= 0.5 for x in goi["ket_qua"]["kamet"]), "dữ liệu thử phải có tiêu chí mất ổn định do rời xa trung vị"
 json.dump(goi, open(src, "w", encoding="utf-8"), ensure_ascii=False)
 T.main(["tao-excel", src, xlsx])
 try: T.main(["so-sanh", xlsx, src, "--nguoi-1", "A", "--nguoi-2", "B", "--ra", d]); sys.exit("phải từ chối sổ chưa tính")

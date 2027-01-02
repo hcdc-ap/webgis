@@ -68,7 +68,7 @@ def tao_excel(src, out):
             s.append([e] + [(diem.get((vong, e, c["ma_tieu_chi"])) or {}).get(cot) for c in crit])
     e1 = len(experts) + 1
 
-    k = wb.create_sheet("KAMET"); k.append(["ma_tieu_chi", "nhom"] + KAMET + ["so_bo", "hang_trong_nhom"])
+    k = wb.create_sheet("KAMET"); k.append(["ma_tieu_chi", "nhom"] + KAMET + ["so_bo", "so_roi_xa"])
     n = len(crit)
     for i, c in enumerate(crit):
         r, col = i + 2, L(i + 2)
@@ -81,12 +81,12 @@ def tao_excel(src, out):
                   "=" + "".join(f"IF(SUMPRODUCT({cap}*(ABS({g['CT1']}-{g['CT2']})={m}))>0,{m}," for m in (4, 3, 2, 1)) + "0))))",
                   f'=IF(COUNT({g["PH2"]})<6,"",COUNTIF({g["PH2"]},">=4")/COUNT({g["PH2"]}))',
                   f"=AVERAGE({g['KT2']})", f"=COUNTIF({g['KN2']},1)/COUNT({g['KN2']})",
-                  f'=IF(AND(M{r}="giu_lai",N{r}>7),"du_tru",M{r})',
+                  f'=IF(A{r}="KN09","du_tru",M{r})',   # XR09 luôn dự trữ trong kỳ này (đề cương 2.5.1)
                   # thứ tự xét: dưới 6 trả lời -> KAMET (Bảng 1.3) -> I-CVI -> khả thi / dữ liệu
                   f'=IF(OR(C{r}<6,I{r}=""),"du_tru",IF(F{r}>0.5,"khong_dong_thuan",IF(E{r}<3.5,"loai",'
-                  f'IF(AND(G{r}>=15,H{r}>1),"khong_dong_thuan",IF(I{r}<0.78,"loai",IF(OR(J{r}<3.5,K{r}>0.5),"du_tru","giu_lai"))))))',
-                  f'=1+SUMPRODUCT(($B$2:$B${n+1}=B{r})*($M$2:$M${n+1}="giu_lai")*'
-                  f'(($E$2:$E${n+1}>E{r})+($E$2:$E${n+1}=E{r})*($I$2:$I${n+1}>I{r})+($E$2:$E${n+1}=E{r})*($I$2:$I${n+1}=I{r})*($A$2:$A${n+1}<A{r})))'])
+                  f'IF(AND(G{r}>=15,N{r}>=2),"khong_dong_thuan",IF(ROUND(I{r},2)<0.78,"loai",IF(OR(J{r}<3.5,K{r}>0.5),"du_tru","giu_lai"))))))',
+                  # số người đổi từ 2 mức trở lên và rời xa trung vị vòng 2
+                  f"=SUMPRODUCT({cap}*(ABS({g['CT2']}-{g['CT1']})>=2)*(ABS({g['CT2']}-D{r})>ABS({g['CT1']}-D{r})))"])
     k[f"A{n+3}"] = "scvi_ave"; k[f"B{n+3}"] = f'=IFERROR(AVERAGEIF(L2:L{n+1},"giu_lai",I2:I{n+1}),"")'
 
     can, byg = nhom_ahp(crit)
@@ -160,6 +160,7 @@ def ket_qua_excel(path, sha):
         if row[0] == "scvi_ave": out["scvi_ave"] = row[1]
         elif row[0]:
             for ten, v in zip(KAMET, row[2:]): out[f"kamet.{row[0]}.{ten}"] = v
+            out[f"kamet.{row[0]}.so_roi_xa"] = row[13]
     if "TRONG_SO" in wb.sheetnames:
         for key, ma, tw, lam, ci, cr in wb["TRONG_SO"].iter_rows(min_row=2, max_col=6, values_only=True):
             out[f"ahp.{key}.{ma}"] = tw
@@ -170,7 +171,7 @@ def ket_qua_excel(path, sha):
 def ket_qua_web(goi):
     kq, out = goi["ket_qua"], {"scvi_ave": goi["ket_qua"]["scvi_ave"]}
     for r in kq["kamet"]:
-        for ten in KAMET: out[f"kamet.{r['ma_tieu_chi']}.{ten}"] = r[ten]
+        for ten in KAMET + ["so_roi_xa"]: out[f"kamet.{r['ma_tieu_chi']}.{ten}"] = r[ten]
     if kq["ahp"]:
         for key, m in kq["ahp"]["matrixResults"].items():
             for ma, tw in zip(m["codes"], m["weights"]): out[f"ahp.{key}.{ma}"] = tw

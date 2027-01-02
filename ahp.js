@@ -68,7 +68,8 @@ async function initAhpPage() {
   // 1+2. Xác thực (mã + bí mật) và nạp tiêu chí 'giu_lai' + bài đã nộp qua RPC; sai mã/bí mật/không active đều báo chung
   const { data: ctx, error: ctxErr } = await supabaseClient.rpc('ahp_context', { p_expert: currentExpert, p_token: expertToken });
   if (ctxErr) {
-    return showFatalError('Liên kết không hợp lệ hoặc chưa được kích hoạt. Vui lòng liên hệ quản trị viên để được cấp lại link.');
+    return showFatalError(/^Bước so sánh cặp chưa mở/.test(ctxErr.message) ? 'Bước so sánh cặp chưa mở. Nhóm nghiên cứu sẽ gửi thư mời khi đã chốt danh sách tiêu chí.'
+      : 'Liên kết không hợp lệ hoặc chưa được kích hoạt. Vui lòng liên hệ quản trị viên để được cấp lại link.');
   }
   if (ctx.ho_ten) {
     document.getElementById('expert-code').innerText = `${currentExpert} - ${ctx.ho_ten}`;

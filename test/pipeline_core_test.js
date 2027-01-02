@@ -5,7 +5,7 @@ const codes = E.map((e) => e.ma), crit = (st, extra) => [{ ma: 'KN01', nhom: 'KN
 const cells = (cs, ks) => cs.flatMap((c) => ks.map((k) => c + '|' + k));
 const subs = (cs, items) => cs.map((c) => ({ ma: c, key: 'KN', items }));
 const id = (s) => (assess(s).next || {}).id, st = (s, i) => assess(s).steps.find((x) => x.id === i).status;
-let S = { experts: E, r1: [], r2: [], criteria: crit('ung_vien'), ahp: [], weightsCount: 0, pointsWithR: 0 };
+let S = { experts: E, r1: [], r2: [], criteria: crit('ung_vien'), chotAhpAt: 1, ahp: [], weightsCount: 0, pointsWithR: 0 };
 assert.strictEqual(id(S), 'import1'); assert.strictEqual(st(S, 'kamet'), 'blocked');
 S = { ...S, r1: codes }; assert.strictEqual(id(S), 'kamet'); assert.strictEqual(st(S, 'kamet'), 'gate');
 // sau chốt: có tiêu chí vòng sau -> chờ vòng 2
@@ -25,6 +25,7 @@ assert.strictEqual(st({ ...S, criteria: crit('vong_sau', [{ ma: 'HQ02', nhom: 'H
 S = { ...S, criteria: [{ ma: 'KN01', nhom: 'KN', trang_thai: 'vong_sau', vqi: 20 }, { ma: 'KN02', nhom: 'KN', trang_thai: 'giu_lai' }] }; assert.strictEqual(st(S, 'kamet'), 'blocked');
 // KAMET xong -> chờ AHP
 S = { ...S, criteria: crit('giu_lai') }; assert.strictEqual(st(S, 'kamet'), 'done'); assert.strictEqual(id(S), 'ahp'); assert.strictEqual(st(S, 'ahp'), 'waiting');
+assert.strictEqual(st({ ...S, chotAhpAt: null }, 'ahp'), 'blocked', 'SPEC-036: chưa chốt danh sách thì chưa mở AHP'); assert.strictEqual(st({ ...S, chotAhpAt: undefined, ahpSubs: subs(codes, ['KN01', 'KN02']) }, 'ahp'), 'blocked');
 const ITEMS = ['KN01', 'KN02'];
 S = { ...S, ahpSubs: subs(codes.slice(0, 7), ITEMS) }; assert.strictEqual(st(S, 'ahp'), 'waiting');
 // người ngoài hội đồng nộp thì không tính; ma trận có tập mục cũ (KN01,KN03) không tính
@@ -55,4 +56,8 @@ assert.deepStrictEqual(ahpComplete(['CG01'], [{ ma: 'CG01', key: 'KN', items: ['
 const { tuChay } = require('../pipeline-core.js');
 ['import1', 'kamet', 'ahp', 'weights', 'report'].forEach((i) => ['done', 'ready', 'gate', 'waiting', 'blocked'].forEach((t) => assert.strictEqual(tuChay({ id: i, status: t }), false)));
 ['scoring', 'validation'].forEach((i) => { assert.ok(tuChay({ id: i, status: 'ready' })); assert.ok(!tuChay({ id: i, status: 'blocked' })); }); assert.ok(!tuChay(null));
+// SPEC-036: cơ cấu hội đồng, cấp nước không quá 1/3
+const { coCauNhom } = require('../pipeline-core.js'), nh = (a) => coCauNhom(a.map((g) => ({ nhom: g })));
+assert.deepStrictEqual(nh(['cap_nuoc', 'y_te', 'doc_lap']), { n: 3, capNuoc: 1, chuaGhi: 0, vuot: false }); assert.strictEqual(nh(['cap_nuoc', 'cap_nuoc', 'y_te', 'y_te', 'doc_lap']).vuot, true);
+assert.deepStrictEqual(nh([null, undefined]), { n: 2, capNuoc: 0, chuaGhi: 2, vuot: false }); assert.strictEqual(nh([]).vuot, false);
 console.log('✅ pipeline-core: tất cả đạt');

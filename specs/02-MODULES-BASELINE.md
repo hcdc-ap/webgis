@@ -22,14 +22,14 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 
 ## 1. Module 1 — KAMET (duyệt tiêu chí bằng Delphi)
 
-**Vị trí mã:** `app.js` (khối "MODULE 1", chỉ hiển thị), `ahp-core.js` (`phanTichDelphi`, `kametDecision`, `quyetDinhTieuChi`, `chonToiDa`, `NGUONG`), `delphi-import-core.js`, `delphi.html/js`, `pipeline-core.js/pipeline.js`; SQL: `sql/kamet_rls.sql`, `sql/delphi_experts_cg06_cg10_20261212.sql`, `sql/delphi_round2_20261212.sql`.
+**Vị trí mã:** `app.js` (khối "MODULE 1", chỉ hiển thị), `ahp-core.js` (`phanTichDelphi`, `kametDecision`, `quyetDinhTieuChi`, `NGUONG`, `DU_TRU_KY_NAY`), `delphi-import-core.js`, `delphi.html/js`, `pipeline-core.js/pipeline.js`; SQL: `sql/kamet_rls.sql`, `sql/delphi_experts_cg06_cg10_20261212.sql`, `sql/delphi_round2_20261212.sql`.
 
 **Đầu vào:** `delphi_responses` (`can_thiet` cho KAMET, `phu_hop` cho I-CVI, `kha_thi`, `kha_nang_do` 1–3; theo mã chuyên gia + tiêu chí + vòng); danh mục `delphi_criteria`.
 
 **Phép tính (theo mã), từng tiêu chí:**
 - Mdqi = trung vị; Mqi = trung bình; Qqi = (Q3 − Q1)/2 với tứ phân vị nội suy tuyến tính (`percentileLinear`); Vqi = **% chuyên gia đổi điểm** giữa vòng 1 và vòng 2 (ghép theo mã chuyên gia; chỉ tính được khi đã có vòng 2). Dùng vòng **mới nhất hiện có** để tính Mdqi/Mqi/Qqi.
 - Quy tắc cố định theo Bảng 1.3 và mục 2.4.2 đề cương sau rà soát (SPEC-018), xét theo thứ tự; bảng đầy đủ ở `HUONG_DAN_NGHIEN_CUU.md` Bước 1:
-  dưới 6 câu trả lời vòng 2 → `du_tru`; chưa có Vqi → `vong_sau` (vòng 1 luôn vào đây); Qqi > 0,5 → `khong_dong_thuan`; Mqi < 3,5 → `loai`; Vqi ≥ 15% và có người đổi quá 1 mức → `khong_dong_thuan`; I-CVI < 0,78 → `loai`; khả thi < 3,5 hoặc trên 50% "chưa có dữ liệu" → `du_tru`; còn lại `giu_lai`, tối đa 7 mỗi nhóm.
+  dưới 6 câu trả lời vòng 2 → `du_tru`; chưa có Vqi → `vong_sau` (vòng 1 luôn vào đây); Qqi > 0,5 → `khong_dong_thuan`; Mqi < 3,5 → `loai`; Vqi ≥ 15% và có từ 2 chuyên gia đổi từ 2 mức trở lên theo hướng rời xa trung vị vòng 2 (`so_roi_xa`) → `khong_dong_thuan`; I-CVI làm tròn 2 chữ số < 0,78 → `loai`; khả thi < 3,5 hoặc trên 50% "chưa có dữ liệu" → `du_tru`; còn lại `giu_lai`. `KN09` (XR09) sau vòng 2 luôn `du_tru` (SPEC-036). Giới hạn 7 tiêu chí mỗi nhóm không còn ở bước này, chuyển sang bước chốt danh sách AHP (SPEC-036 giai đoạn B).
 
 **Đầu ra:** `delphi_criteria.{mqi, mdqi, qqi, vqi, doi_toi_da, icvi, mqi_kha_thi, ty_le_chua_co_dl, trang_thai}` ghi khi admin bấm **CHỐT KẾT QUẢ VÀO delphi_criteria** (có xác nhận), qua RPC `commit_kamet`: ghi đủ hoặc không ghi gì, từ chối nếu phiếu đã đổi (SPEC-025).
 
@@ -37,12 +37,14 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 - Mọi ngưỡng **không chỉnh tay**, chỉ ở `NGUONG` của `ahp-core.js`.
 - Chỉ **2 vòng** Delphi. Sau vòng 2 còn `vong_sau` (không ghép được mã chuyên gia) thì bảng điều phối **dừng**, yêu cầu kiểm tra mã; hệ thống không tự đóng.
 - Bảng điều phối chuyển vòng 2 sang chờ admin duyệt khi **mọi** tiêu chí vòng 2 có ít nhất 6 câu trả lời của hội đồng (`NGUONG.toiThieuTraLoi`) hoặc đã đủ phiếu; không tự chốt (SPEC-025).
-- Chỉ các tiêu chí `giu_lai` được đưa sang AHP.
+- Phiếu vòng 2 **không chọn sẵn** ô nào; điểm vòng 1 của chuyên gia và thống kê nhóm (cả ba phương diện) chỉ hiện dạng chữ.
+- Chỉ các tiêu chí `giu_lai` được đưa sang AHP, và AHP **chưa mở** (không gửi thư, `ahp_context`/`ahp_submit` từ chối) khi bộ dữ liệu `chinh` chưa có `chot_ahp_luc` (SPEC-036).
+- Nhóm cấp nước không quá 1/3 hội đồng: bảng link chuyên gia cảnh báo, không chặn.
 - Thu vòng 1 tự động (SPEC-019): Google Form → Apps Script (cùng lõi `delphi-import-core.js`) → RPC `delphi_form_submit`; đóng khi chốt KAMET lần đầu. Mở bảng điều phối tự chạy chấm điểm và kiểm chứng, **không bao giờ tự chốt** KAMET hay trọng số.
 - Dự phòng, nhập CSV vòng 1: kiểm toàn bộ trước, **có lỗi thì không ghi gì**; chỉ lưu mã chuyên gia và điểm (bỏ họ tên, đơn vị). Nhập lại CSV sau khi KAMET đã chốt có tác dụng phụ lên trạng thái tiêu chí (chi tiết ở `HUONG_DAN_NGHIEN_CUU.md`, Bước 1); đọc kỹ trước khi sửa luồng nhập.
 - Link vòng 2 và AHP chỉ mở khi đúng mã bí mật **và** `active = true` (RPC `DEFINER`).
 
-**Test chống hồi quy:** `node test/kamet_rules_test.js` (từng dòng Bảng 1.3), `node test/pipeline_core_test.js`, `node test/delphi_import_core_test.js`, `python test/delphi_csv_test.py`, SQL `bash test/sql/run_delphi_round2_test.sh`. (`test/kamet_test.js` đang hỏng, xem INV mục E.)
+**Test chống hồi quy:** `node test/kamet_rules_test.js` (từng dòng Bảng 1.3), `node test/delphi_ui_smoke_test.js`, `node test/pipeline_core_test.js`, `node test/delphi_import_core_test.js`, `python test/delphi_csv_test.py`, SQL `bash test/sql/run_delphi_round2_test.sh`. (`test/kamet_test.js` đang hỏng, xem INV mục E.)
 
 ## 2. Module 2 — AHP (trọng số)
 

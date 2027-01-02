@@ -39,7 +39,7 @@ console.log('\n[A] KAMET/Delphi: 12 chuyên gia, 2 vòng');
   });
   const res = Object.fromEntries(kametMod(crit, resp).map((x) => [x.ma_tieu_chi, x]));
   ok(res.KN01.de_xuat === 'giu_lai' && res.KN02.de_xuat === 'giu_lai', 'tiêu chí đồng thuận cao -> giu_lai');
-  ok(res.KN09.de_xuat === 'loai' && res.KN10.de_xuat === 'loai', 'tiêu chí điểm thấp, đồng thuận -> loai');
+  ok(res.KN10.de_xuat === 'loai' && res.KN09.de_xuat === 'du_tru', 'tiêu chí điểm thấp, đồng thuận -> loai; riêng KN09 (XR09) luôn du_tru');
   ok(res.KN05.mqi < 3.5 && res.KN05.qqi > 0.5 && res.KN05.de_xuat === 'khong_dong_thuan', `Mqi=${res.KN05.mqi.toFixed(2)}<3,5 nhưng Qqi=${res.KN05.qqi.toFixed(2)}>0,5 -> khong_dong_thuan`);
   ok(res.KN03.de_xuat === 'khong_dong_thuan', 'tiêu chí chia rẽ -> khong_dong_thuan');
   ok(res.KN04.de_xuat === 'giu_lai' && res.KN04.vqi >= 15 && res.KN04.doi_toi_da === 1, `đổi ý nhiều (Vqi=${res.KN04.vqi.toFixed(0)}%) nhưng không ai quá 1 mức -> giu_lai`);

@@ -2,7 +2,7 @@
  * assess(state) -> các bước + bước kế tiếp. Quy ước trạng thái bước:
  *   done    đã xong          ready   chạy tự động được ngay      gate   cần admin duyệt (chốt)
  *   waiting chờ người ngoài (chuyên gia nộp phiếu)               blocked chưa đủ điều kiện/ cần quyết định ngoài hệ thống
- * state: { experts:[{ma,active}], r1:[mã], r2cells:['mã|tiêu chí'], criteria:[{ma,nhom,trang_thai,vqi}],
+ * state: { experts:[{ma,active}], r1:[mã], r2cells:['mã|tiêu chí'], criteria:[{ma,nhom,trang_thai,vqi}], chotAhpAt,
  *          ahpSubs:[{ma,key,items:[mã]}], lastAhpAt, weightsCount, weightsAt, pointsWithR, lastScoringAt, lastValidationAt }  (mốc thời gian: số ms hoặc null) */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -72,6 +72,7 @@
     var aStatus, aDetail;
     if (!kametDone) { aStatus = 'blocked'; aDetail = 'Chờ KAMET xong.'; }
     else if (nKeep < 2 || !Object.keys(req).length) { aStatus = 'blocked'; aDetail = 'Cần ít nhất 2 tiêu chí giữ lại (và có ma trận cần so sánh).'; }
+    else if (s.chotAhpAt == null) { aStatus = 'blocked'; aDetail = 'Chờ chốt danh sách tiêu chí vào AHP (sau khi có dữ liệu thuộc tính và xử lý tiêu chí chồng lấn). Chưa gửi thư mời, chưa nhận phiếu AHP.'; }
     else if (!ahpDone) { aStatus = 'waiting'; aDetail = 'AHP: ' + ahp.length + '/' + nPanel + ' chuyên gia nộp đủ ma trận. Gửi link AHP và bật active cho chuyên gia.'; }
     else { aStatus = 'done'; aDetail = ahp.length + '/' + nPanel + ' chuyên gia đã nộp đủ ma trận hợp lệ' + (duAhp ? '.' : ' (SƠ BỘ: dưới ' + TOI_THIEU_AHP + ' người).') + (duAhp && ahp.length < nPanel ? ' Có thể chờ thêm hoặc lưu trọng số để đóng bước này.' : ''); }
     add('ahp', '3. AHP thu so sánh cặp', aStatus, aDetail);
@@ -97,7 +98,12 @@
     var next = steps.filter(function (x) { return x.status !== 'done'; })[0] || null;
     return { steps: steps, next: next, panel: nPanel };
   }
+  /** Cơ cấu hội đồng (đề cương 2.3.2): nhóm cấp nước không quá 1/3. ds: [{ma, nhom}] -> {n, capNuoc, chuaGhi, vuot}. */
+  function coCauNhom(ds) {
+    var dem = function (g) { return ds.filter(function (x) { return (x.nhom || null) === g; }).length; }, cn = dem('cap_nuoc');
+    return { n: ds.length, capNuoc: cn, chuaGhi: dem(null), vuot: cn * 3 > ds.length };
+  }
   /** Bước được chạy ngay khi mở bảng điều phối: chỉ bước tính toán, KHÔNG BAO GIỜ là điểm người duyệt (SPEC-019). */
   function tuChay(step) { return !!step && step.status === 'ready' && (step.id === 'scoring' || step.id === 'validation'); }
-  return { tuChay: tuChay, assess: assess, requiredAhp: requiredAhp, ahpComplete: ahpComplete };
+  return { coCauNhom: coCauNhom, tuChay: tuChay, assess: assess, requiredAhp: requiredAhp, ahpComplete: ahpComplete };
 });

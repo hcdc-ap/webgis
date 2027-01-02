@@ -5,19 +5,21 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ICON = { done: '<i class="fa-solid fa-check-circle ic-ok"></i>', ready: '<span class="dot dot-pass"></span>', gate: '<i class="fa-solid fa-circle-info"></i>', waiting: '<i class="fa-solid fa-spinner"></i>', blocked: '<i class="fa-solid fa-lock"></i>' };
   const LABEL = { done: 'Xong', ready: 'Sẵn sàng (tự chạy)', gate: 'Chờ bạn duyệt', waiting: 'Chờ chuyên gia', blocked: 'Chưa đủ điều kiện' };
+  const NHOM_CG = [['', 'Chưa ghi'], ['cap_nuoc', 'Cấp nước'], ['y_te', 'Y tế'], ['doc_lap', 'Độc lập']];
   let busy = false;
   const ms = (t) => (t ? Date.parse(t) : null);
   const maxMs = (a) => a.reduce((m, t) => (t && (m == null || Date.parse(t) > m) ? Date.parse(t) : m), null);
 
   async function gatherState() {
     const q = (p) => p.then((r) => { if (r.error) throw r.error; return r.data || []; });
-    const [experts, resp, crit, ahp, weights, runs] = await Promise.all([
+    const [experts, resp, crit, ahp, weights, runs, bo] = await Promise.all([
       q(supabaseClient.from('delphi_experts').select('ma_chuyen_gia, active')),
       fetchAllRows('delphi_responses', 'ma_chuyen_gia, vong, ma_tieu_chi', (x) => x.order('id')),
       q(supabaseClient.from('delphi_criteria').select('ma_tieu_chi, nhom, trang_thai, vqi').order('thu_tu')),
       q(supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, thoi_gian')),
       q(supabaseClient.from('criteria_weights').select('updated_at')),
       q(supabaseClient.from('analysis_runs').select('run_time, mo_ta').order('run_time', { ascending: false }).limit(200)),
+      q(supabaseClient.from('research_datasets').select('chot_ahp_luc').eq('loai', 'chinh')),
     ]);
     const { count } = await supabaseClient.from('monitoring_points').select('point_code', { count: 'exact', head: true }).not('diem_r', 'is', null);
     const byVong = (v) => [...new Set(resp.filter((r) => r.vong === v).map((r) => r.ma_chuyen_gia))];
@@ -25,7 +27,7 @@
     return {
       experts: experts.map((e) => ({ ma: e.ma_chuyen_gia, active: e.active })), r1: byVong(1), r2: byVong(2),
       r2cells: resp.filter((r) => r.vong === 2).map((r) => r.ma_chuyen_gia + '|' + r.ma_tieu_chi),
-      criteria: crit.map((c) => ({ ma: c.ma_tieu_chi, nhom: c.nhom, trang_thai: c.trang_thai, vqi: c.vqi })),
+      criteria: crit.map((c) => ({ ma: c.ma_tieu_chi, nhom: c.nhom, trang_thai: c.trang_thai, vqi: c.vqi })), chotAhpAt: maxMs(bo.map((b) => b.chot_ahp_luc)),
       ahpSubs: ahp.map((a) => ({ ma: a.ma_chuyen_gia, key: a.ma_tran_key, items: (a.items || []).map((i) => i.ma_tieu_chi) })), lastAhpAt: maxMs(ahp.map((a) => a.thoi_gian)),
       weightsCount: weights.length, weightsAt: maxMs(weights.map((w) => w.updated_at)),
       pointsWithR: count || 0, lastScoringAt: lastRun('Module 3'), lastValidationAt: lastRun('Module 4'),
@@ -85,19 +87,29 @@
 
   // ---------- Link gửi chuyên gia ----------
   async function showExpertLinks() {
-    const { data, error } = await supabaseClient.rpc('delphi_admin_links');
-    if (error) return showToast('error', 'Không lấy được link: ' + error.message);
+    const [{ data, error }, { data: nh, error: e2 }, ph] = await Promise.all([supabaseClient.rpc('delphi_admin_links'),
+      supabaseClient.from('delphi_experts').select('ma_chuyen_gia, nhom_chuyen_gia'), fetchAllRows('delphi_responses', 'ma_chuyen_gia, vong', (x) => x.order('id'))]).catch((e) => [{ error: e }, {}, []]);
+    if (error || e2) return showToast('error', 'Không lấy được link: ' + (error || e2).message);
+    const nhom = Object.fromEntries(nh.map((x) => [x.ma_chuyen_gia, x.nhom_chuyen_gia]));
+    const coCau = [['Đang bật', data.filter((r) => r.active).map((r) => r.ma_chuyen_gia)], ...[1, 2].map((v) => ['Đã nộp vòng ' + v, [...new Set(ph.filter((x) => x.vong === v).map((x) => x.ma_chuyen_gia))]])]
+      .filter(([, ds]) => ds.length).map(([ten, ds]) => { const c = PipelineCore.coCauNhom(ds.map((ma) => ({ ma, nhom: nhom[ma] })));
+        return `<div style="font-size:13px${c.vuot ? ';color:#c0392b' : ''}">${ten}: ${c.n} người, nhóm cấp nước ${c.capNuoc}${c.vuot ? ' <b>(vượt 1/3, trái mục 2.3.2 của đề cương)</b>' : ''}${c.chuaGhi ? `; <b>${c.chuaGhi} người chưa ghi nhóm</b>` : ''}</div>`; }).join('');
     const base = (f) => new URL(f, location.href).href.split('#')[0].split('?')[0];
     $('pl-links').innerHTML = '<div class="pl-warn"><i class="fa-solid fa-triangle-exclamation ic-warn"></i> Link vòng 2 chứa <b>mã bí mật</b> của từng chuyên gia: chỉ gửi riêng cho đúng người, không đăng công khai.</div>' +
-      '<table class="table table-sm"><thead><tr><th>Mã</th><th>Đang bật</th><th>Vòng 2</th><th>AHP</th></tr></thead><tbody>' +
-      data.map((r) => `<tr><td>${esc(r.ma_chuyen_gia)}</td><td><input type="checkbox" ${r.active ? 'checked' : ''} onchange="plSetActive('${esc(r.ma_chuyen_gia)}', this.checked)"></td>
+      coCau + '<table class="table table-sm"><thead><tr><th>Mã</th><th>Nhóm</th><th>Đang bật</th><th>Vòng 2</th><th>AHP</th></tr></thead><tbody>' +
+      data.map((r) => `<tr><td>${esc(r.ma_chuyen_gia)}</td><td><select aria-label="Nhóm của ${esc(r.ma_chuyen_gia)}" onchange="plSetNhom('${esc(r.ma_chuyen_gia)}', this.value)">${NHOM_CG.map(([v, t]) => `<option value="${v}" ${(nhom[r.ma_chuyen_gia] || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td><td><input type="checkbox" ${r.active ? 'checked' : ''} onchange="plSetActive('${esc(r.ma_chuyen_gia)}', this.checked)"></td>
         <td><button class="btn-secondary" style="margin:0;padding:2px 8px" onclick="plCopy('${esc(base('delphi.html'))}#expert=${esc(r.ma_chuyen_gia)}&k=${esc(r.token)}')">Sao chép</button></td>
         <td><button class="btn-secondary" style="margin:0;padding:2px 8px" onclick="plCopy('${esc(base('ahp.html'))}#expert=${esc(r.ma_chuyen_gia)}&k=${esc(r.token)}')">Sao chép</button></td></tr>`).join('') + '</tbody></table>' +
       '<div style="font-size:12px;color:#666">Chuyên gia chỉ mở được link khi ô <b>Đang bật</b> được chọn. Bật khi bắt đầu thu phiếu, tắt khi đóng.</div>';
   }
+  async function plSetNhom(ma, v) {
+    const { error } = await supabaseClient.from('delphi_experts').update({ nhom_chuyen_gia: v || null }).eq('ma_chuyen_gia', ma);
+    if (error) showToast('error', error.message);
+    return showExpertLinks();
+  }
   async function plSetActive(ma, on) {
     const { error } = await supabaseClient.from('delphi_experts').update({ active: on }).eq('ma_chuyen_gia', ma);
-    if (error) showToast('error', error.message); else { log(`${ma}: ${on ? 'bật' : 'tắt'}`); refreshPipeline(); }
+    if (error) showToast('error', error.message); else { log(`${ma}: ${on ? 'bật' : 'tắt'}`); refreshPipeline(); showExpertLinks(); }
   }
   async function plCopy(text) { try { await navigator.clipboard.writeText(text); showToast('success', 'Đã sao chép link'); } catch (e) { prompt('Sao chép link:', text); } }
 
@@ -132,5 +144,5 @@
     finally { busy = false; $('pl-run').disabled = false; await refreshPipeline(); }
   }
 
-  Object.assign(window, { openPipelineModal, closePipelineModal, importDelphiCsv, showExpertLinks, plSetActive, plCopy, runPipelineAuto, refreshPipeline });
+  Object.assign(window, { openPipelineModal, closePipelineModal, importDelphiCsv, showExpertLinks, plSetNhom, plSetActive, plCopy, runPipelineAuto, refreshPipeline });
 })();

@@ -36,6 +36,8 @@ begin
   assert abs((ctx->'criteria'->0->'stats1'->>'mqi')::numeric - 3.667) < 0.001, 'mqi';
   assert (ctx->'criteria'->0->'stats1'->>'mdqi')::numeric = 4, 'mdqi';
   assert abs((ctx->'criteria'->0->'stats1'->>'qqi')::numeric - 0.75) < 0.001, 'qqi';
+  assert ctx->'criteria'->0->'stats1'->'phu_hop' ?& array['mqi', 'mdqi', 'qqi'] and ctx->'criteria'->0->'stats1'->'kha_thi' ?& array['mqi', 'mdqi', 'qqi'], 'SPEC-036: đủ ba phương diện';
+  assert (ctx->'criteria'->0->'stats1'->'phu_hop'->>'mqi')::numeric = (select round(avg(phu_hop), 3) from delphi_responses where vong = 1 and ma_tieu_chi = ctx->'criteria'->0->>'ma_tieu_chi'), 'mqi phù hợp';
   assert (ctx->'criteria'->0->'v1'->>'can_thiet')::int = 2, 'v1 của chính CG01';
   assert ctx->'criteria'->0->'v2' = 'null'::jsonb, 'chưa nộp vòng 2';
   assert position('CG02' in ctx::text) = 0, 'không lộ mã chuyên gia khác';

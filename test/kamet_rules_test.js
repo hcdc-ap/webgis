@@ -1,7 +1,7 @@
 // SPEC-018 đợt 1: quy tắc Delphi/KAMET/I-CVI (Bảng 1.3 và mục 2.4.2 đề cương), tổng hợp AHP. Chạy: node test/kamet_rules_test.js
 const assert = require('assert'); const A = require('../ahp-core.js');
 const d = A.kametDecision;
-[ // [mqi, qqi, vqi, đổi tối đa, kỳ vọng]
+[ // [mqi, qqi, vqi, số người rời xa trung vị, kỳ vọng]
   [4.2, 0.5, 14.9, 3, 'giu_lai'], [3.5, 0.5, 0, 0, 'giu_lai'],                 // trường hợp 1 + biên 3,5 và 0,5
   [4.2, 0.5, 15, 1, 'giu_lai'], [4.2, 0.5, 15, 2, 'khong_dong_thuan'],         // trường hợp 2, biên 15%
   [4.2, 0.51, 0, 0, 'khong_dong_thuan'], [2, 1, 50, 3, 'khong_dong_thuan'],    // trường hợp 3
@@ -13,6 +13,7 @@ assert.strictEqual(A.icvi([5, 5, 5, 5, 5]), null, '5 câu trả lời: chưa tí
 assert.strictEqual(A.icvi([4, 5, 4, 5, 4, 3]), 5 / 6);
 const q = (o) => A.quyetDinhTieuChi(Object.assign({ kamet: 'giu_lai', n: 10, vqi: 0, icvi: 0.9, mqiKhaThi: 4, tyLeChuaCoDL: 0 }, o)).ket_luan;
 assert.strictEqual(q({}), 'giu_lai'); assert.strictEqual(q({ icvi: 0.78 }), 'giu_lai'); assert.strictEqual(q({ icvi: 0.77 }), 'loai');
+assert.strictEqual(q({ icvi: 7 / 9 }), 'giu_lai', '7/9 = 0,778 làm tròn 0,78: đạt'); assert.strictEqual(q({ icvi: 0.7749 }), 'loai');
 assert.strictEqual(q({ n: 5, kamet: 'loai' }), 'du_tru', 'dưới 6 câu trả lời xét trước'); assert.strictEqual(q({ n: 6 }), 'giu_lai');
 assert.strictEqual(q({ mqiKhaThi: 3.49 }), 'du_tru'); assert.strictEqual(q({ mqiKhaThi: 3.5 }), 'giu_lai');
 assert.strictEqual(q({ tyLeChuaCoDL: 0.5 }), 'giu_lai'); assert.strictEqual(q({ tyLeChuaCoDL: 0.51 }), 'du_tru');
@@ -23,7 +24,12 @@ const phieu = (ma, v1, v2, ph = 5, kt = 4, kn = 3) => v1.flatMap((x, i) => [1, 2
 const c = (ma) => ({ ma_tieu_chi: ma, nhom: ma.replace(/\d+/, ''), trang_thai: 'ung_vien' });
 let r = A.phanTichDelphi([c('KN01')], phieu('KN01', [4, 4, 4, 5, 5, 3], [4, 4, 4, 5, 5, 5]))[0];
 assert.deepStrictEqual([r.mqi, r.mdqi, r.qqi, r.doi_toi_da, r.n_chuyen_gia, r.icvi], [4.5, 4.5, 0.5, 2, 6, 1]);
-assert.ok(Math.abs(r.vqi - 100 / 6) < 1e-9); assert.strictEqual(r.de_xuat, 'khong_dong_thuan', 'Vqi 16,7% và có người đổi 2 mức');
+assert.ok(Math.abs(r.vqi - 100 / 6) < 1e-9); assert.strictEqual(r.so_roi_xa, 0); assert.strictEqual(r.de_xuat, 'giu_lai', 'Vqi 16,7%, người đổi 2 mức tiến về trung vị (SPEC-036)');
+// 12 người, trung vị vòng 2 = 5: hai người 5 -> 3 là rời xa; một người thì vẫn giữ; đổi 1 mức hoặc lùi về phía trung vị không tính
+const m12 = (doi) => A.phanTichDelphi([c('KN01')], Array.from({ length: 12 }, (_, i) => i).flatMap((i) => [1, 2].map((v) => ({ ma_tieu_chi: 'KN01', ma_chuyen_gia: 'CG' + i, vong: v, can_thiet: doi[i] ? doi[i][v - 1] : 5, phu_hop: 5, kha_thi: 4, kha_nang_do: 3 }))))[0];
+r = m12([[5, 3], [5, 3]]); assert.deepStrictEqual([r.so_roi_xa, r.qqi <= 0.5, r.de_xuat], [2, true, 'khong_dong_thuan']); assert.ok(/rời xa trung vị/.test(r.canh_bao));
+r = m12([[5, 3], [5, 4]]); assert.ok(r.vqi >= 15); assert.deepStrictEqual([r.so_roi_xa, r.de_xuat, r.canh_bao], [1, 'giu_lai', null]);
+r = m12([[3, 5], [2, 4], [5, 4]]); assert.deepStrictEqual([r.so_roi_xa, r.doi_toi_da, r.de_xuat], [0, 2, 'giu_lai']);
 assert.strictEqual(A.phanTichDelphi([c('KN01')], phieu('KN01', [4, 4, 4, 5, 5, 5], [4, 4, 4, 5, 5, 5]).filter((x) => x.vong === 1))[0].de_xuat, 'vong_sau');
 r = A.phanTichDelphi([c('X01')], phieu('X01', [4, 4, 4, 4, 4, 4], [4, 4, 4, 4, 4, 4]).map((x) => (x.vong === 1 ? { ...x, ma_chuyen_gia: 'Z' + x.ma_chuyen_gia } : x)))[0];
 assert.strictEqual(r.de_xuat, 'vong_sau', 'không ghép được chuyên gia -> không kết luận');
@@ -32,11 +38,13 @@ assert.strictEqual(A.phanTichDelphi([c('KN01')], [])[0].de_xuat, 'vong_sau');
 r = A.phanTichDelphi([c('X01')], [1, 2, 3, 4, 5].map((i) => ({ ma_tieu_chi: 'X01', ma_chuyen_gia: 'CG' + i, vong: 2, can_thiet: 5, phu_hop: 5, kha_thi: 5, kha_nang_do: 3 })))[0];
 assert.strictEqual(r.de_xuat, 'du_tru', 'vòng 2 dưới 6 câu trả lời: dự trữ kể cả khi chưa ghép được Vqi');
 
-// quá 7 tiêu chí/nhóm: giữ 7 theo Mqi, I-CVI, mã; nhóm khác không bị ảnh hưởng
+// KAMET không cắt số tiêu chí mỗi nhóm (chuyển sang bước chốt danh sách AHP); XR09 (KN09) luôn dự trữ sau vòng 2
 const ds = Array.from({ length: 9 }, (_, i) => 'KN0' + (i + 1));
 const nhieu = ds.flatMap((m, i) => phieu(m, Array(6).fill(i === 0 ? 4 : 5), Array(6).fill(i === 0 ? 4 : 5))).concat(phieu('HQ01', Array(6).fill(4), Array(6).fill(4)));
 const kq = A.phanTichDelphi(ds.concat('HQ01').map(c), nhieu); const giu = kq.filter((x) => x.de_xuat === 'giu_lai').map((x) => x.ma_tieu_chi);
-assert.deepStrictEqual(giu, ['KN02', 'KN03', 'KN04', 'KN05', 'KN06', 'KN07', 'KN08', 'HQ01']);
+assert.deepStrictEqual(giu, ['KN01', 'KN02', 'KN03', 'KN04', 'KN05', 'KN06', 'KN07', 'KN08', 'HQ01']);
+assert.deepStrictEqual([kq[8].de_xuat, /hai mùa/.test(kq[8].canh_bao)], ['du_tru', true]); assert.strictEqual(A.phanTichDelphi([c('KN09')], phieu('KN09', Array(6).fill(5), Array(6).fill(5)).filter((x) => x.vong === 1))[0].de_xuat, 'vong_sau', 'vòng 1 vẫn hỏi tiếp');
+r = A.phanTichDelphi([c('KN09')], phieu('KN09', Array(6).fill(5), Array(6).fill(5)).filter((x) => x.vong === 2))[0]; assert.ok(r.vqi === null && r.de_xuat === 'du_tru' && /hai mùa/.test(r.canh_bao), 'không ghép được mã vẫn nêu đúng lý do dự trữ');
 assert.strictEqual(A.scviAve(kq), 1); assert.strictEqual(A.scviAve([]), null);
 
 // AHP: chỉ gộp chuyên gia đủ mọi ma trận, đúng tập tiêu chí, CR <= 0,10
@@ -53,4 +61,4 @@ const dao = bo('A1').map((s) => (s.ma_tran_key === 'KN' ? { ...s, items: it(['KN
 g = A.tongHopAhp(H, dao, HD); assert.ok(Math.abs(g.globalWeights[0].w_cuc_bo - A.computeWeights(tot).weights[0]) < 1e-12); assert.strictEqual(g.so_bo, true, 'dưới 8 người là sơ bộ');
 assert.strictEqual(A.tongHopAhp(H, [], HD).sumGlobal, 0, 'chưa có phiếu: tổng 0 nên không lưu được');
 assert.strictEqual(A.getRI(11), 1.51);
-console.log('✅ kamet_rules_test: Bảng 1.3, I-CVI, dự trữ, tối đa 7 tiêu chí, tổng hợp AHP');
+console.log('✅ kamet_rules_test: Bảng 1.3, I-CVI, dự trữ, ổn định, tổng hợp AHP');

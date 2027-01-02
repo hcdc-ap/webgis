@@ -978,7 +978,7 @@
       <script defer src="https://unpkg.com/leaflet.browser.print@2.0.2/dist/leaflet.browser.print.min.js" integrity="sha384-Ew157ulXB/iD4kg1NWyrQ1RU/ROFfBNeg5eSj6phTDE9xIbsbHSJboOcyC0R14IO" crossorigin="anonymous"></script>
       <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js" integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2" crossorigin="anonymous"></script>
       <!-- MODULE 2: lõi tính toán AHP dùng chung (đã kiểm định qua test/ahp_test.js) -->
-      <script defer src="ahp-core.js?v=20261230g"></script>
+      <script defer src="ahp-core.js?v=20270102a"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
       <script defer src="scoring-core.js?v=20261230b"></script>
       <script defer src="stata-core.js?v=20261230c"></script>
@@ -987,10 +987,10 @@
       <script defer src="water-value-core.js?v=20261230a"></script>
       <script defer src="report-core.js?v=20270101a"></script>
       <script defer src="mota-core.js?v=20261230e"></script>
-      <script defer src="app.js?v=20270102a"></script>
-      <script defer src="delphi-import-core.js?v=20261226a"></script>
-      <script defer src="pipeline-core.js?v=20261230b"></script>
-      <script defer src="pipeline.js?v=20261225b"></script>
+      <script defer src="app.js?v=20270102b"></script>
+      <script defer src="delphi-import-core.js?v=20270102a"></script>
+      <script defer src="pipeline-core.js?v=20270102a"></script>
+      <script defer src="pipeline.js?v=20270102a"></script>
       <script defer src="idw-core.js?v=20261212k"></script>
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
@@ -1431,9 +1431,9 @@
           <p style="font-size: 12.5px; color: #666; margin-bottom: 10px">
             <i class="fa-solid fa-circle-info"></i>
             Vòng 1 chỉ để phản hồi: chốt vòng 1 sẽ mở vòng 2 cho mọi tiêu chí. Sau vòng 2,
-            <b>giữ</b> khi Mqi≥3,5; Qqi≤0,5; Vqi&lt;15% (hoặc không ai đổi quá 1 mức) và I-CVI≥0,78;
-            <b>không đồng thuận</b> khi Qqi&gt;0,5; <b>loại</b> khi Mqi&lt;3,5 hoặc I-CVI&lt;0,78;
-            <b>dự trữ</b> khi dưới 6 câu trả lời, khả thi&lt;3,5, trên 50% "Chưa có dữ liệu" hoặc quá 7 tiêu chí/nhóm.
+            <b>giữ</b> khi Mqi≥3,5; Qqi≤0,5; Vqi&lt;15% (hoặc dưới 2 chuyên gia đổi từ 2 mức trở lên theo hướng rời xa trung vị vòng 2) và I-CVI≥0,78 (làm tròn 2 chữ số);
+            <b>không đồng thuận</b> khi Qqi&gt;0,5 hoặc chưa ổn định; <b>loại</b> khi Mqi&lt;3,5 hoặc I-CVI&lt;0,78;
+            <b>dự trữ</b> khi dưới 6 câu trả lời, khả thi&lt;3,5, trên 50% "Chưa có dữ liệu"; KN09 (biến động theo mùa) luôn dự trữ trong kỳ này.
           </p>
 
           <div class="kamet-summary-bar" id="kamet-summary-bar">

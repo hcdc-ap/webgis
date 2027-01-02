@@ -13,7 +13,7 @@ Tài liệu này **bắt buộc** với mọi AI Agent làm việc trong kho mã
 
 Với **mọi thay đổi hành vi, lược đồ CSDL, RLS/phân quyền, công thức tính điểm, hoặc thêm tệp tĩnh**:
 
-1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-036`).
+1. Lập `specs/SPEC-XXX-<ten-ngan>.md` từ `specs/TEMPLATE.md` (số `XXX` tăng dần; hiện tại tiếp theo là `SPEC-037`).
 2. **Dừng lại và chờ người dùng duyệt spec.** Không viết mã, không chạy migration, không sửa DB trước khi có chữ "duyệt" (hoặc tương đương) cho đúng spec đó. Duyệt spec này không có nghĩa là duyệt spec khác.
 3. Viết mã **đúng phạm vi spec**. Phát sinh ngoài phạm vi thì cập nhật spec và xin duyệt lại, không tự mở rộng.
 4. Khi xong: ghi vào spec mục "Trạng thái triển khai" (commit, kết quả test, việc còn mở) và, nếu bất biến hoặc đặc tả nền thay đổi, cập nhật `00`/`01`/`02` **trong cùng đợt**.
@@ -64,6 +64,7 @@ node test/sql_where_test.js                                               # hàm
 node test/report_core_test.js                                             # SPEC-022: báo cáo Mẫu số 03 (TT 67/2026), đủ thẻ của mẫu Google Docs
 node test/csccn_core_test.js && node test/csccn_history_test.js           # SPEC-013: lọc/gắn nhãn cơ sở hoạt động, hồi quy tra cứu mẫu lịch sử
 node test/chatbot_quyen_test.js                                            # SPEC-033, 034, 035: chatbot chỉ cho tài khoản được cấp, đếm đủ mẫu không đạt và ca tiêu chảy (Supabase, Gemini giả)
+node test/delphi_ui_smoke_test.js                                         # SPEC-036: phiếu vòng 2 không chọn sẵn điểm vòng 1
 node test/ahp_ui_smoke_test.js                                            # SPEC-025: phiếu AHP cũ khôi phục theo mã tiêu chí
 python test/stats_research_test.py                                        # SPEC-018 đợt 3: kiểm chứng 2026 trên kết cục giả (cần scipy, statsmodels, sklearn)
 node test/stata_core_test.js                                              # SPEC-026: khối kết quả theo bố cục Stata, khớp ví dụ trong tài liệu Stata (cần Python)
@@ -79,6 +80,7 @@ bash test/sql/run_sampling_plan_test.sh   # migration + test trong giao dịch R
 bash test/sql/run_delphi_tu_dong_test.sh  # SPEC-019: khóa kênh, phiếu form, trạng thái gửi thư (ROLLBACK)
 bash test/sql/run_research_protocol_test.sh   # SPEC-018 đợt 2, 3: bộ dữ liệu, đồng bộ, khóa, lớp ranh, mở kết cục (ROLLBACK)
 bash test/sql/run_research_mo_ta_test.sh  # SPEC-027: mô tả 2026, phần có kết quả chỉ ra sau khi đã mở (ROLLBACK)
+bash test/sql/run_de_cuong_a_test.sh      # SPEC-036 A: cổng AHP, nhóm chuyên gia, quay lui (ROLLBACK)
 bash test/sql/run_kamet_commit_test.sh    # SPEC-025: chốt KAMET một giao dịch (ROLLBACK)
 bash test/sql/run_boc_ham_definer_test.sh # SPEC-030: 22 hàm bọc qua private cho kết quả y hệt, chặn tự duyệt mẫu (ROLLBACK)
 bash test/sql/run_xem_mau_theo_don_vi_test.sh # SPEC-031: mọi tài khoản thấy đúng mẫu đơn vị mình (ROLLBACK)

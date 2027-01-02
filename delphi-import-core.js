@@ -28,14 +28,14 @@
     KN06: 'Nước đến điểm qua bể chứa hoặc trạm tăng áp trung gian trước khi đến người sử dụng.',
     KN07: 'Tỷ lệ hộ còn dùng nước giếng cho sinh hoạt (dùng riêng hoặc song song với nước máy) ở nơi đã có mạng cấp nước trong phường/xã. Dùng Có/Không khi thiếu tỷ lệ. Mẫu vẫn lấy từ mạng cấp nước; tiêu chí không đánh giá chất lượng nước giếng.',
     KN08: 'Có khu công nghiệp, bãi chôn lấp hoặc nghĩa trang trong bán kính 500 m, hoặc thuộc vùng xâm nhập mặn theo bản đồ của cơ quan quản lý.',
-    KN09: 'Khu vực có chênh lệch tỷ lệ mẫu không đạt giữa mùa mưa (tháng 5–11) và mùa khô (tháng 12–4) với khoảng tin cậy 95% không chứa 0, không xét mùa nào cao hơn.',
+    KN09: 'Khu vực có chênh lệch tỷ lệ mẫu không đạt giữa mùa mưa (tháng 5–11) và mùa khô (tháng 12–4) với khoảng tin cậy 95% không chứa 0, không xét mùa nào cao hơn. Tiêu chí được hỏi để chuẩn bị cho kỳ sau, không tính điểm trong kỳ này.',
     KN10: 'Phường/xã chứa điểm có ít nhất một phản ánh, khiếu nại của người dân về chất lượng nước trong kỳ xét.',
     KN11: 'Khu vực chứa điểm có đấu nối mới hoặc mở rộng mạng trong kỳ xét, theo xác nhận của đơn vị cấp nước.',
     HQ01: 'Mật độ dân cư (người/km²) của phường/xã chứa điểm.',
     HQ02: 'Có trường học, bệnh viện hoặc phòng khám trong bán kính 300 m quanh điểm.',
     HQ03: 'Tiêu chí tùy chọn. Số ca bệnh đường tiêu hóa trong kỳ xét trên 100.000 dân của phường.',
-    DBP01: 'Phường/xã chứa vị trí không có điểm giám sát nào trong 12 tháng trước kỳ xét.',
-    DBP02: 'Khoảng cách (m) từ vị trí đến điểm giám sát gần nhất khác trong 12 tháng trước kỳ xét.',
+    DBP01: 'Phường/xã chứa vị trí không có điểm ngoại kiểm nào trong 12 tháng trước kỳ xét (năm 2025).',
+    DBP02: 'Khoảng cách (m) từ vị trí đến điểm ngoại kiểm gần nhất khác trong 12 tháng trước kỳ xét (năm 2025).',
   };
   var CODE_RE = /^CG\d{2}$/;
 

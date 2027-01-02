@@ -22,14 +22,14 @@ function show(id, html) { const e = document.getElementById(id); e.style.display
 function render() {
   const wrap = document.getElementById('list');
   wrap.innerHTML = ctx.criteria.map((c) => {
-    const prev = c.v2 || c.v1 || {}, v1 = c.v1 || {}, st = c.stats1 || {};
+    const prev = c.v2 || {}, v1 = c.v1 || {}, st = c.stats1 || {};
     const rows = DIMS.map(([k, lab]) => {
       const cells = [1, 2, 3, 4, 5].map((n) => `<td><input type="radio" aria-label="${lab}: ${n}" name="${esc(c.ma_tieu_chi)}__${k}" value="${n}" ${prev[k] === n ? 'checked' : ''} onchange="refresh()"></td>`).join('');
       return `<tr data-k="${k}" data-v1="${v1[k] == null ? '' : v1[k]}"><td>${lab}</td>${cells}<td class="prev">Vòng 1: ${v1[k] == null ? '—' : v1[k]}</td></tr>`;
     }).join('');
     return `<div class="card" data-code="${esc(c.ma_tieu_chi)}"><div class="grp">${esc(GROUP[c.nhom] || c.nhom)}</div><h3>${esc(c.ten_tieu_chi)}</h3>
       <div class="stats"><b>Định nghĩa:</b> ${esc(DINH_NGHIA[c.ma_tieu_chi] || '')}</div>
-      <div class="stats">Ý kiến nhóm ở vòng 1 (${st.n || 0} chuyên gia, mục <b>Cần thiết</b>): trung vị <b>${f2(st.mdqi)}</b> · trung bình <b>${f2(st.mqi)}</b> · độ phân tán (Qqi) <b>${f2(st.qqi)}</b></div>
+      <div class="stats">Ý kiến nhóm ở vòng 1 (${st.n || 0} chuyên gia):${DIMS.map(([k, lab]) => { const t = (k === 'can_thiet' ? st : st[k]) || {}; return `<br><b>${lab}</b>: trung vị <b>${f2(t.mdqi)}</b> · trung bình <b>${f2(t.mqi)}</b> · độ phân tán (Qqi) <b>${f2(t.qqi)}</b>`; }).join('')}</div>
       <table class="grid"><tr><th></th>${[1, 2, 3, 4, 5].map((n) => `<th>${n}</th>`).join('')}<th></th></tr>${rows}</table>
       <div class="stats">${Object.values(THANG).map(esc).join('<br>')}</div>
       <div class="stats" role="radiogroup" aria-label="Khả năng đo lường" data-k="kha_nang_do" data-v1="${v1.kha_nang_do == null ? '' : v1.kha_nang_do}"><b>Khả năng đo lường:</b> ${DO_LUONG.map(([n, l]) => `<label style="margin-right:14px"><input type="radio" name="${esc(c.ma_tieu_chi)}__kha_nang_do" value="${n}" ${prev.kha_nang_do === n ? 'checked' : ''} onchange="refresh()"> ${l}</label>`).join('')}

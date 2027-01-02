@@ -13,6 +13,7 @@ update delphi_experts set active = true where ma_chuyen_gia = 'CG01';
 insert into delphi_expert_tokens (ma_chuyen_gia, token) values ('CG01', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa') on conflict (ma_chuyen_gia) do update set token = excluded.token;
 update delphi_criteria set trang_thai = case ma_tieu_chi when 'KN01' then 'giu_lai' when 'HQ01' then 'giu_lai' when 'KN02' then 'vong_sau' when 'KN03' then 'du_tru' else 'khong_dong_thuan' end;
 insert into delphi_responses (ma_chuyen_gia, vong, ma_tieu_chi, nhom, can_thiet, phu_hop, kha_thi, kha_nang_do) values ('CG01', 1, 'KN02', 'KN', 4, 4, 4, 3);
+update research_datasets set chot_ahp_luc = now() where loai = 'chinh';   -- SPEC-036: cổng AHP
 do $$ begin
   assert pg_temp.loi($q$update delphi_criteria set trang_thai = 'linh tinh' where ma_tieu_chi = 'KN01'$q$, 'delphi_criteria_trang_thai_check'), 'trang thai la';
   assert pg_temp.loi($q$update delphi_responses set kha_nang_do = 4$q$, 'delphi_responses_kha_nang_do_check'), 'kha_nang_do 4 o bang';

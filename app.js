@@ -3323,7 +3323,7 @@ async function executeImport() {
                 <th>Mã</th><th>Tên tiêu chí</th><th>Nhóm</th>
                 <th>Vòng dùng</th><th>N.CG</th><th>Mdqi</th>
                 <th>Mqi</th><th>Qqi</th><th>Vqi (%)</th>
-                <th>Đổi tối đa</th><th>I-CVI</th><th>TB khả thi</th><th>Chưa có dữ liệu</th>
+                <th>Đổi tối đa</th><th title="Số chuyên gia đổi từ 2 mức trở lên và rời xa trung vị vòng 2">Số người rời xa</th><th>I-CVI</th><th>TB khả thi</th><th>Chưa có dữ liệu</th>
                 <th>Đề xuất (mới)</th><th>Trạng thái hiện tại</th>
               </tr>
             </thead>`;
@@ -3351,6 +3351,7 @@ async function executeImport() {
                 <td>${fmtNum(r.qqi)}</td>
                 <td>${r.vqi === null ? '—' : fmtNum(r.vqi, 1) + '%'}</td>
                 <td>${r.doi_toi_da ?? '—'}</td>
+                <td>${r.so_roi_xa ?? '—'}</td>
                 <td>${fmtNum(r.icvi)}</td>
                 <td>${fmtNum(r.mqi_kha_thi)}</td>
                 <td>${r.ty_le_chua_co_dl === null ? '—' : fmtNum(r.ty_le_chua_co_dl * 100, 0) + '%'}</td>

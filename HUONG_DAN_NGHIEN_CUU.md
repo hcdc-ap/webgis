@@ -130,10 +130,12 @@ Kiểm tra trước: tổng số mẫu 2025 đã duyệt khớp với số liệ
 | 2 | Không ghép được mã chuyên gia giữa hai vòng (không có Vqi) | `vong_sau` kèm cảnh báo: kiểm tra lại mã |
 | 3 | Qqi > 0,5 | `khong_dong_thuan` |
 | 4 | Mqi < 3,5 và Qqi ≤ 0,5 | `loai` |
-| 5 | Vqi ≥ 15% và có người đổi quá 1 mức | `khong_dong_thuan` |
+| 5 | Vqi ≥ 15% và có từ 2 chuyên gia đổi từ 2 mức trở lên theo hướng rời xa trung vị vòng 2 | `khong_dong_thuan` |
 | 6 | I-CVI < 0,78 (tỷ lệ chấm 4–5 ở "phù hợp") | `loai` |
 | 7 | Trung bình "khả thi" < 3,5 hoặc trên 50% chọn "Chưa có dữ liệu" | `du_tru` |
-| 8 | Còn lại | `giu_lai`, tối đa 7 tiêu chí mỗi nhóm (ưu tiên Mqi, I-CVI, mã); phần dư thành `du_tru` |
+| 8 | Còn lại | `giu_lai` |
+
+I-CVI làm tròn 2 chữ số khi so với 0,78 (7/9 là đạt). Riêng `KN09` (XR09, biến động theo mùa) sau vòng 2 luôn là `du_tru` trong kỳ này. Giới hạn 7 tiêu chí mỗi nhóm được xét ở bước chốt danh sách AHP, không ở bước này.
 
 4. Xem các chip tổng hợp (có S-CVI/Ave, yêu cầu ≥ 0,90) và bảng chi tiết. Bấm **TÍNH LẠI** nếu vừa nạp thêm dữ liệu.
 5. Khi hội đồng đồng ý, bấm **CHỐT KẾT QUẢ VÀO delphi_criteria** và xác nhận.
