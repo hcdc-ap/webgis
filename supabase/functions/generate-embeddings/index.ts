@@ -13,6 +13,12 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     const apiKey = Deno.env.get('GEMINI_API_KEY') ?? ''
+
+    // SPEC-034: hàm ghi CSDL bằng service_role và dùng hạn mức Gemini, chỉ quản trị dự án (giữ khóa service_role) được chạy
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    if (!supabaseServiceKey || token !== supabaseServiceKey) {
+      return new Response(JSON.stringify({ error: 'Chỉ quản trị dự án chạy được hàm này.' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    }
     
     const supabase = createClient(supabaseUrl, supabaseServiceKey)
 

@@ -1,4 +1,4 @@
-// SPEC-033: hcdc-chatbot chỉ trả lời admin và tài khoản đã gán đơn vị. Chạy mã thật của hàm với Supabase và Gemini giả (không gọi mạng).
+// SPEC-033, SPEC-034: quyền gọi Edge Function. hcdc-chatbot chỉ trả lời admin và tài khoản đã gán đơn vị. Chạy mã thật của hàm với Supabase và Gemini giả (không gọi mạng).
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const { stripTypeScriptTypes } = require('node:module');
 const src = fs.readFileSync(path.join(__dirname, '../supabase/functions/hcdc-chatbot/index.ts'), 'utf8').replace(/^import .*$/gm, '');
@@ -26,7 +26,20 @@ async function goi(token, khongDat = 1, loiBang = null) {
   return { ma: r.status, cors: r.headers.get('Access-Control-Allow-Origin'), kq: await r.json(), bang, gemini };
 }
 
+// SPEC-034: generate-embeddings chỉ chạy với khóa service_role
+const srcVec = fs.readFileSync(path.join(__dirname, '../supabase/functions/generate-embeddings/index.ts'), 'utf8').replace(/^import .*$/gm, '');
+async function goiVec(token, khoa = 'khoa-may-chu') {
+  let handler, truyVan = 0, gemini = 0, ghi = 0;
+  const q = { select: () => q, is: () => q, limit: async () => ({ data: [{ id: 1, content: 'x' }], error: null }), update: () => { ghi++; return q; }, eq: async () => ({ error: null }) };
+  new Function('serve', 'createClient', 'Deno', 'fetch', 'console', stripTypeScriptTypes(srcVec))((h) => { handler = h; }, () => ({ from: () => { truyVan++; return q; } }),
+    { env: { get: (k) => (k === 'SUPABASE_SERVICE_ROLE_KEY' ? khoa : 'x') } }, async () => { gemini++; return { json: async () => ({ embedding: { values: [0] } }) }; }, { log() {}, error() {} });
+  const r = await handler(new Request('http://x', { method: 'POST', headers: token === null ? {} : { Authorization: 'Bearer ' + token } }));
+  return [r.status, truyVan, gemini, ghi];
+}
+
 (async () => {
+  for (const [token, khoa] of [[null], ['sb_publishable_x'], ['tk-admin'], [null, '']]) assert.deepStrictEqual(await goiVec(token, khoa), [401, 0, 0, 0], 'tạo vector: phải chặn ' + token);
+  assert.deepStrictEqual(await goiVec('khoa-may-chu'), [200, 2, 1, 1], 'tạo vector: đúng khóa thì chạy');
   for (const [token, ma] of [[null, 401], ['sb_publishable_x', 401], ['tk-khong-ho-so', 403], ['tk-tu-dang-ky', 403], ['tk-loi', 403]]) {
     const r = await goi(token);
     assert.strictEqual(r.ma, ma, `${token}: mã ${r.ma}`); assert.ok(r.kq.answer && r.cors === '*', `${token}: có lời giải thích và CORS`);
@@ -37,5 +50,5 @@ async function goi(token, khongDat = 1, loiBang = null) {
   assert.ok(nhieu.includes('Mẫu không đạt: 359 (Tỷ lệ: 14.3%)') && nhieu.includes('(chỉ 50/359 mẫu)'), 'kỳ có trên 50 mẫu không đạt phải báo đủ số');
   assert.ok(!(await goi('tk-admin', 3)).gemini.at(-1).includes('(chỉ '), 'dưới 50 mẫu thì không ghi chú');
   for (const b of ['view_report_results', 'epidemic_diarrhea']) { const r = await goi('tk-admin', 3, b); assert.ok(/Không đọc được số liệu/.test(r.kq.answer) && !r.gemini.some((g) => g.includes('Mẫu không đạt:')), b + ' lỗi thì không được báo 0'); }
-  console.log('✅ chatbot_quyen_test: 11 nhóm ca đạt');
+  console.log('✅ chatbot_quyen_test: 12 nhóm ca đạt');
 })().catch((e) => { console.error('❌', e.message); process.exit(1); });

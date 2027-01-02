@@ -86,7 +86,7 @@ async function main() {
   check('isSampleFail({hl_vs:"Đ", maquan:"K"}) = false (KHÔNG được lẫn field maquan)', isSampleFail({ hl_vs: 'Đ', maquan: 'K' }), false);
 
   console.log('\n=== 3. Tải toàn bộ 2.515 mẫu 2025 (đã duyệt) từ Supabase thật ===');
-  const extraQs = 'sampling_date=gte.2025-01-01&sampling_date=lte.2025-12-31&status=eq.approved';
+  const extraQs = 'sampling_date=gte.2025-01-01&sampling_date=lte.2025-12-31&status=eq.approved&order=id'; // phân trang phải có thứ tự cố định, nếu không các trang trùng/sót dòng
   const samples = await fetchAllRest('water_reports', 'hl_vs,maquan,loaimau_id', extraQs);
   console.log(`Đã tải ${samples.length} mẫu (kỳ vọng 2515).`);
   check('Tổng số mẫu tải về', samples.length, 2515);

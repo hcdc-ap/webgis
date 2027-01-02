@@ -127,7 +127,8 @@ Quay lui: triển khai lại tệp ở commit `c686f6e` (phiên bản 70).
 - `test/chatbot_quyen_test.js`: 11 nhóm ca đạt; thất bại khi bỏ kiểm đăng nhập, bỏ kiểm đơn vị, bỏ kiểm lỗi hồ sơ, bỏ đếm chính xác, bỏ kiểm lỗi truy vấn. Nhóm 1: 28/28 tệp đạt.
 - Review chéo: sửa hai điểm của Codex (truy vấn lỗi bị báo thành 0 mẫu; bản giả trong test không kiểm `count`). Bỏ điểm của agy (lọc theo đơn vị): trái mục 6 và câu 1 mục 9 đã duyệt.
 - Triển khai: phiên bản 71. Gọi thật bằng khóa công khai, token sai và không token đều nhận 401.
-- Chưa kiểm: hỏi chatbot bằng tài khoản thật; thông báo lỗi trên trình duyệt. Tự đăng ký trên Supabase do chủ đề tài tắt.
+- Web: commit `5b010df`. Gọi chatbot trên trang thật khi chưa đăng nhập: hiện đúng "Cần đăng nhập để dùng chatbot."
+- Chưa kiểm: hỏi chatbot bằng tài khoản thật. Tự đăng ký trên Supabase do chủ đề tài tắt.
 - Bổ sung so với spec: truy vấn số liệu lỗi thì chatbot báo lỗi, không trả lời "0 mẫu".
 
 ## 12. Duyệt

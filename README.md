@@ -137,6 +137,7 @@ supabase functions deploy gemini-proxy --project-ref <ref> --use-api
 - `ahp_submissions`: trigger `trg_validate_ahp` (`sql/ahp_server_validation_20261211.sql`) kiểm phía server: ma trận vuông, đường chéo = 1, nghịch đảo, giá trị trong [1/9, 9], tự tính lại trọng số/CR và **từ chối CR > 0,10**; không tin kết quả do trình duyệt gửi.
 - `water_reports`: bỏ chính sách cho mọi tài khoản đăng nhập chèn dữ liệu của đơn vị bất kỳ; người dùng thường chỉ ghi dữ liệu đơn vị mình.
 - Edge Function `hcdc-chatbot` chạy bằng `service_role` nên tự kiểm người gọi: chỉ admin và tài khoản đã gán đơn vị (SPEC-033). Nên tắt tự đăng ký trong Supabase (Authentication → Sign In / Providers).
+- Edge Function `generate-embeddings` chỉ chạy với khóa `service_role` (SPEC-034). Khi thêm mục vào `hcdc_knowledge`: chạy hàm trong Supabase Dashboard với vai trò `service role`, lặp lại đến khi báo đã nạp xong.
 - Chưa xử lý: quyền admin ở giao diện kiểm phía trình duyệt (RLS mới là lớp chặn thật); Pyodide tải từ CDN chưa có SRI.
 - Mật khẩu cố định cũ trong `app.js` đã được gỡ (nay kiểm `role = admin`), nhưng **vẫn còn trong lịch sử git**: nếu từng dùng lại ở nơi khác thì đổi mật khẩu.
 - Không bao giờ đặt token quản trị Supabase (`sbp_...`), `service_role` hay khóa Gemini vào mã nguồn hoặc repo public.
