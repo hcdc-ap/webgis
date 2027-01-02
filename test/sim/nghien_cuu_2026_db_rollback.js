@@ -26,14 +26,14 @@ const W = { KN01: 0.13, KN02: 0.12, KN03: 0.08, KN04: 0.07, KN05: 0.05, KN06: 0.
   const DAU_VET = `select json_build_object(${nen.bang.sort().map((b) => `'${b}', (select count(*) || ':' || coalesce(md5(string_agg(md5(t::text), '' order by md5(t::text))), '') from public.${b} t)`).join(',')}) as x;`;
   const truoc = sql(DAU_VET);
 
-  const diem = Array.from({ length: 462 }, (_, i) => { const x = nen.xa[i % nen.xa.length]; return { diem_id: 'GIA-' + String(i + 1).padStart(3, '0'), lat: tr(x[0] + (rnd() - 0.5) * 0.01, 5), lng: tr(x[1] + (rnd() - 0.5) * 0.01, 5) }; });
+  const diem = Array.from({ length: 462 }, (_, i) => { const x = nen.xa[i % nen.xa.length]; return { diem_id: 'GIA-' + String(i + 1).padStart(3, '0'), lat: tr(x[0] + (rnd() - 0.5) * 0.01, 5), lng: tr(x[1] + (rnd() - 0.5) * 0.01, 5), loai_mau: i % 50 === 7 ? 'NGHD' : 'HGD' }; });
   const thuocTinh = diem.map((p) => { const bl = thieu(0.2, co(0.2));
     return { diem_id: p.diem_id, vi_tri_mang: thieu(0.05, ['Đầu', 'Giữa', 'Cuối'][Math.floor(rnd() * 3)]), ap_luc_m: thieu(0.08, tr(4 + rnd() * 26)), water_age_gio: thieu(0.5, tr(2 + rnd() * 90)), tuoi_ong_nam: thieu(0.15, tr(1 + rnd() * 45)),
       diem_bat_loi: bl, can_cu_bat_loi: bl ? 'Giả lập' : null, qua_be_chua: thieu(0.03, co(0.35)), ty_le_gieng: thieu(0.1, tr(rnd() * 40)), nguon_gieng: null, so_khieu_nai: thieu(0.1, co(0.25) ? 1 + Math.floor(rnd() * 3) : 0),
       moi_dau_noi: thieu(0.1, co(0.15)), uoc_luong: co(0.08) ? ['KN04'] : [], nguon_du_lieu: 'Giả lập', ngay_thu_thap: '2027-01-15' }; });
   const muc = diem.map((p) => { const r = rnd(); return Object.assign({ muc: r < 0.75 ? 1 : r < 0.96 ? 2 : 3, muc_cu: null, can_cu: 'Dữ liệu giả lập' }, p); });
   const admin = `reset role; select set_config('request.jwt.claims', json_build_object('sub', ad, 'role', 'authenticated', 'email', 'gia@test')::text, true) from _id; set local role authenticated;`;
-  const mig = ['de_cuong_b_20270102', 'boc_ham_definer_20261231'].map((f) => fs.readFileSync(path.join(__dirname, '../../sql', f + '.sql'), 'utf8').replace(/^\s*(begin|commit);\s*$/gm, '')).join('\n'); // SPEC-036 B
+  const mig = ['de_cuong_b_20270102', 'de_cuong_c_20270102', 'boc_ham_definer_20261231'].map((f) => fs.readFileSync(path.join(__dirname, '../../sql', f + '.sql'), 'utf8').replace(/^\s*(begin|commit);\s*$/gm, '')).join('\n'); // SPEC-036 B, C
   const dung = `begin; set local lock_timeout = '5s'; set local statement_timeout = '100s';
 ${mig}
 create temp table _id as select (select id from public.profiles where role::text = 'admin' limit 1) as ad; grant select on _id to authenticated;
@@ -42,7 +42,7 @@ delete from ahp_submissions; delete from criteria_weights;
 update delphi_criteria set trang_thai = case when ma_tieu_chi = any (array(select jsonb_object_keys(${J(W)}))) then 'giu_lai' else 'loai' end;
 insert into criteria_weights (ma_tieu_chi, nhom, w_nhom, w_cuc_bo, w_toan_cuc) select c.ma_tieu_chi, c.nhom, 1, (e.value #>> '{}')::numeric, (e.value #>> '{}')::numeric from jsonb_each(${J(W)}) e join delphi_criteria c on c.ma_tieu_chi = e.key;
 insert into research_datasets (id, ten, loai, ky_xet_tu, ky_xet_den, nguong_ap_luc_m, thong_so_nhom_a) values ('gia2026', 'Bộ giả lập', 'chinh', '2026-01-01', '2026-12-31', 10, '{coli_tong,ecoli,mau,muivi,ph,do_duc,asen,clo_du,pec,amoni}');
-insert into research_points (dataset_id, diem_id, lat, lng) select 'gia2026', diem_id, lat, lng from jsonb_to_recordset(${J(diem)}) x(diem_id text, lat numeric, lng numeric);
+insert into research_points (dataset_id, diem_id, lat, lng, loai_mau) select 'gia2026', diem_id, lat, lng, loai_mau from jsonb_to_recordset(${J(diem)}) x(diem_id text, lat numeric, lng numeric, loai_mau text);
 insert into research_kenh_khoa (id, khoa_bam) values (1, encode(sha256(repeat('g', 40)::bytea), 'hex')) on conflict (id) do update set khoa_bam = excluded.khoa_bam;
 set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', true);
 do $$ begin assert (research_points_sync(repeat('g', 40), 'gia2026', ${J(thuocTinh)})->>'n')::int = 462, 'dong bo thuoc tinh'; end $$;
@@ -58,8 +58,9 @@ reset role; select x from _kq; rollback;`);
   ok(g.p.length === 462 && g.p.every((p) => p.muc_dinh_vi) && g.p.some((p) => p.gan_o_nhiem) && g.p.some((p) => p.gan_o_nhiem === false), `462 điểm; XR08 tính được cho ${g.p.filter((p) => p.gan_o_nhiem !== null).length} điểm, BP02 cho ${g.p.filter((p) => p.khoang_cach_diem !== null).length} điểm`);
 
   console.log('\n[2] Chấm R, R_NC và sinh kết cục giả có quan hệ biết trước với R_NC');
-  const wr = Object.keys(W).sort().map((c) => ({ ma_tieu_chi: c, w_toan_cuc: W[c] })), kq = SC.chamBoDuLieu(g.p, wr, g.bb); kq.nguong = { XR02: 10, XR08: 500, HQ02: 300 };
+  const wr = Object.keys(W).sort().map((c) => ({ ma_tieu_chi: c, w_toan_cuc: W[c] })), kq = SC.chamBoDuLieu(g.p, wr, g.bb); Object.assign(kq, { nguong: { XR02: 10, XR08: 500, HQ02: 300 }, trong_so_bo_cap_nuoc: Object.fromEntries(Object.keys(W).map((c, i, a) => [c, W[c] + (i % 2 ? -1 : 1) * 0.01])), ly_do_bo_cap_nuoc: null });
   ok(kq.n_r > 300 && !kq.chong_lan.length && kq.jenks_r_nc, `${kq.n_r}/462 điểm có R, ${kq.n_r_nc} có R_NC, ngưỡng Jenks ${kq.jenks_r_nc.map((x) => x.toFixed(4)).join(' và ')}`);
+  ok(kq.bo_muc3 > 0 && kq.bo_gieng > 0 && kq.n + kq.bo_muc3 + kq.bo_gieng === 462 && kq.diem.every((d) => !d.ngoai_pham_vi || (d.r === null && d.r_nc === null)), `${kq.bo_muc3} điểm Mức 3 và ${kq.bo_gieng} điểm giếng khoan không được chấm; ${kq.n} điểm trong phạm vi`);
   const nc = kq.diem.map((d) => d.r_nc).filter((x) => x !== null), tb = nc.reduce((s, x) => s + x, 0) / nc.length;
   const mau = diem.map((p, i) => { const r = kq.diem[i].r_nc === null ? tb : kq.diem[i].r_nc, u = rnd();
     return { ma: 'MAU-' + p.diem_id, diem_id: p.diem_id, lat: p.lat, lng: p.lng, loai: i < 449 ? 'dinh_ky' : 'dot_xuat', ngay: `2026-${String(1 + (i % 12)).padStart(2, '0')}-15`, hl: co(0.02) ? null : u < 1 / (1 + Math.exp(2.6 - 11 * (r - tb))) ? 'K' : 'Đ', a: !co(0.1) }; });
@@ -79,6 +80,9 @@ do $$ declare k jsonb; t timestamptz; begin
   k := research_lock('gia2026', ${J(goi)}, ${J(dc)}, 'Người thử', t); assert (k->>'n')::int = 462, 'khoa';
   assert pg_temp.loi($q$update criteria_weights set w_toan_cuc = 0.5$q$, 'đang khóa'), 'sua trong so khi khoa';
   assert pg_temp.loi($q$select research_tinh_tieu_chi('gia2026', 20)$q$, 'đang khóa'), 'doi nguong khi khoa';
+  reset role; insert into research_dataset_samples select dataset_id, 'THEM', diem_id, 'dinh_ky' from research_points where dataset_id = 'gia2026' limit 1; set local role authenticated;
+  assert pg_temp.loi($q$select ${mo}$q$, 'Danh sách mẫu đã khác'), 'mo khi danh sach mau khac luc khoa';
+  reset role; delete from research_dataset_samples where sample_code = 'THEM' and dataset_id = 'gia2026'; set local role authenticated;
   insert into _mo select ${mo};
 end $$;
 create temp table _kq as select json_build_object('mo', (select x from _mo), 'khoa', (select payload from research_locks where dataset_id = 'gia2026'), 'p', (select json_agg(r order by diem_id) from research_points r where dataset_id = 'gia2026')) x;
@@ -88,7 +92,7 @@ reset role; select x from _kq; rollback;`);
   ok(mau.every((m) => { const v = m.hl === null ? null : m.hl === 'K' ? 1 : 0, d = theo[m.diem_id]; return m.loai === 'dinh_ky' ? d.khong_dat === v : d.khong_dat === null && d.khong_dat_gop_dot_xuat === v; }), 'kết cục mở ra khớp từng mẫu giả; mẫu đột xuất không lọt vào phân tích chính; mẫu chưa kết luận để trống');
 
   console.log('\n[4] Kiểm chứng bằng stats_core.py trên dữ liệu ĐỌC NGƯỢC từ DB, rồi tính lại độc lập');
-  const khoa = x.khoa.payload, dn = SC.phuongAnDoNhay(x.p, khoa), cb = SC.chuanBiDiem(x.p), codes = Object.keys(khoa.trong_so).filter((c) => /^(KN|HQ)/.test(c)).sort();
+  const khoa = x.khoa.payload, dn = SC.phuongAnDoNhay(x.p, khoa), cb = SC.chuanBiDiem(x.p, false, khoa.xr07_cach_do || undefined), codes = Object.keys(khoa.trong_so).filter((c) => /^(KN|HQ)/.test(c)).sort();
   ok(dn.goc.diem.every((d, i) => d.r_nc === null ? x.khoa.diem[i].r_nc === null : Math.abs(d.r_nc - x.khoa.diem[i].r_nc) < 1e-9 && d.nhom_nc === x.khoa.diem[i].nhom_nc), 'chấm lại từ DB trùng bản khóa');
   const vao = x.p.map((p, i) => { const k = theo[p.diem_id], bien = {}; codes.forEach((c) => { const v = SC.getFeatureValue(cb[i], SC.CRITERIA_MAP[c]); bien[SC.maHienThi(c)] = v === null ? null : Number(v); });
     return { cum: p.ma_xa, nhom: dn.goc.diem[i].nhom_nc, r_nc: dn.goc.diem[i].r_nc, khong_dat: k.khong_dat, khong_dat_gop: k.khong_dat_gop_dot_xuat, khong_dat_mau_dau: k.khong_dat_mau_dau, n_mau: k.n_mau, du_nhom_a: k.du_nhom_a, khong_dat_nhom_a: k.khong_dat_nhom_a, muc_dinh_vi: p.muc_dinh_vi, giap_ranh: p.giap_ranh, bien }; });
@@ -98,12 +102,14 @@ reset role; select x from _kq; rollback;`);
   const s = stats(vao, 2000), dl = doc(vao, s);
   dl.forEach(([ten, w, d, dat]) => ok(dat, `${ten}: web ${Number(w).toPrecision(6)} | độc lập ${Number(d).toPrecision(6)}`));
   ok(s.chinh.auc > 0.6 && s.chinh.ci95[0] > 0.5, `tìm lại được quan hệ cài sẵn: AUC ${s.chinh.auc.toFixed(3)}, KTC 95% ${s.chinh.ci95.map((v) => v.toFixed(3)).join(' đến ')}, ${s.chinh.n_khong_dat} điểm không đạt, kết luận "${s.chinh.ket_luan}"`);
-  // biến cố hiếm: giữ 12 rồi 5 điểm không đạt -> nhánh Fisher–Freeman–Halton và quy tắc dưới 10 biến cố
+  // biến cố hiếm: 12, 5, 3 điểm không đạt -> p chính xác, quy tắc dưới 10 và dưới 5
+  const luat = (c) => c.n_khong_dat < 10 ? 'khong_ket_luan' : Math.min(c.ci95[0], c.ci95_hm[0]) > 0.5 ? 'co_tin_hieu' : Math.max(c.ci95[1], c.ci95_hm[1]) < 0.5 ? 'nguoc_chieu' : 'chua_xac_dinh';
+  ok(s.chinh.ket_luan === luat(s.chinh), `kết luận theo hai khoảng tin cậy: ${s.chinh.ket_luan}`);
   const dungDuoc = (v) => v.r_nc !== null && v.muc_dinh_vi === 1 && v.khong_dat === 1;
-  [[12, 'tham_do'], [5, 'khong_ket_luan']].forEach(([n, kl]) => {
+  [12, 5, 3].forEach((n) => {
     let con = n; const hiem = vao.map((v) => { const o = Object.assign({}, v); if (v.khong_dat === 1 && !(dungDuoc(v) && con-- > 0)) ['khong_dat', 'khong_dat_gop', 'khong_dat_mau_dau', 'khong_dat_nhom_a'].forEach((c) => { if (o[c] === 1) o[c] = 0; }); return o; });
     const h = stats(hiem, 200), d = doc(hiem, h), xau = d.filter((r) => !r[3]);
-    ok(h.chinh.n_khong_dat === n && h.phu.so_sanh_nhom.phep === 'Fisher–Freeman–Halton' && h.chinh.ket_luan === kl && !xau.length, `biến cố hiếm, ${n} điểm không đạt: ${h.phu.so_sanh_nhom.phep}, p ${h.phu.so_sanh_nhom.p.toFixed(4)}, ${d.length - xau.length}/${d.length} chỉ số khớp tính độc lập, kết luận "${h.chinh.ket_luan}" ${JSON.stringify(xau)}`);
+    ok(h.chinh.n_khong_dat === n && h.phu.so_sanh_nhom.phep === 'Fisher–Freeman–Halton' && h.chinh.ket_luan === luat(h.chinh) && !!h.chinh.ci95 === n >= 5 && !!h.chinh.vi_tri === n < 5 && h.phu.mann_whitney.p_chinh_xac !== null && !xau.length, `biến cố hiếm, ${n} điểm không đạt: ${h.phu.so_sanh_nhom.phep}, p ${h.phu.so_sanh_nhom.p.toFixed(4)}, ${d.length - xau.length}/${d.length} chỉ số khớp tính độc lập, kết luận "${h.chinh.ket_luan}" ${JSON.stringify(xau)}`);
   });
   if (process.argv[2]) fs.writeFileSync(path.join(process.argv[2], 'ket_qua_gia_2026.json'), JSON.stringify({ p: x.p, khoa: x.khoa, mo: x.mo, w: wr, bb: g.bb, vao, kq: s, doi_chieu: dl }));
 

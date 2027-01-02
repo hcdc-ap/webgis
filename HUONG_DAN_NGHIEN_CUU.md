@@ -158,7 +158,7 @@ Xuất lại sau khi đã chốt KAMET và thu xong AHP để đối chiếu c�
 | R, R_NC, thứ hạng, nhóm | `doi_chieu_diem_nguy_co_<ngày>.csv` (nút **Xuất số liệu đối chiếu**) | Trước khi khóa |
 | χ²/Fisher, xu hướng, Mann–Whitney, AUC, Youden, tỷ lệ phát hiện 20% | `kiem_chung_2026_<ngày>.csv` (nút **Xuất kết quả để người thứ hai tính lại**) | Sau khi mở kết quả |
 
-Chưa có người thứ hai thì biên bản ghi **CHỜ NGƯỜI THỨ HAI KIỂM CHỨNG**. Thành viên kiểm chứng tự mở sổ Excel, xem công thức, bấm Lưu, rồi chạy lệnh `so-sanh` với `--nguoi-1` là tên mình; biên bản mới có đủ hai người để ký. Chỉ ghi tên người thật sự đã làm. Phần Excel không tính lại được (bootstrap, p chính xác, DeLong, hồi quy, vị trí ngưỡng Jenks, độ nhạy) được liệt kê trong biên bản. Biên bản ghi Stata không được dùng.
+Chưa có người thứ hai thì biên bản ghi **CHỜ NGƯỜI THỨ HAI KIỂM CHỨNG**. Thành viên kiểm chứng tự mở sổ Excel, xem công thức, bấm Lưu, rồi chạy lệnh `so-sanh` với `--nguoi-1` là tên mình; biên bản mới có đủ hai người để ký. Chỉ ghi tên người thật sự đã làm. Phần Excel không tính lại được (bootstrap, p chính xác, DeLong, hồi quy, vị trí ngưỡng Jenks, độ nhạy) được liệt kê trong biên bản. Có Stata 17 trở lên thì người kiểm chứng chạy thêm `tools/kiem_chung_2026.do` với tệp `kiem_chung_2026_<ngày>.csv`; tệp `.do` này chưa được chạy trên Stata, nên phải thử trước với `test/fixtures/kiem_chung_gia_12.csv` và `kiem_chung_gia_60.csv` (dữ liệu giả), dòng cuối phải báo lệch: 0.
 
 ### Quy trình tự động (nút "QUY TRÌNH TỰ ĐỘNG", chỉ admin)
 
@@ -285,16 +285,20 @@ Bấm **CHẤM ĐIỂM NGUY CƠ**. **Đề tài chỉ cần làm mục 3.0.** M�
 **Chấm và khóa (admin, nút **Chấm điểm nguy cơ**, khối "Bộ dữ liệu nghiên cứu 2026"):**
 1. **Rà lớp ranh XR08:** đối chiếu các khu công nghiệp, bãi chôn lấp, nghĩa trang lấy từ OpenStreetMap với danh mục chính thức, chọn **Dùng** hoặc **Bỏ**. Còn vùng chờ rà thì XR08 để trống.
 2. **Tính tiêu chí từ bản đồ:** HQ01, HQ02, XR08, BP01, BP02 (12 tháng trước kỳ xét là năm 2025). Ngưỡng XR02 (10 m) và bán kính XR08 (500 m) điền sẵn theo đề cương; chỉ đổi khi có căn cứ, thay đổi được ghi vào biên bản khóa. XR08 chưa xét xâm nhập mặn khi chưa có dữ liệu.
-3. **Chấm thử R và R_NC:** xem tỷ lệ có dữ liệu; tiêu chí bắt buộc dưới 70% tự chuyển sang tùy chọn. Chấm thử không lưu gì.
+3. **Chấm thử R và R_NC:** xem tỷ lệ có dữ liệu; tiêu chí bắt buộc có dữ liệu ở dưới 70% số điểm, hoặc dưới 50% ở một trong ba khu vực, tự chuyển sang tùy chọn. Điểm Mức 3 và điểm giếng khoan tự khai thác không được chấm. Tiêu chí mà mọi điểm cùng một giá trị bị bỏ cùng trọng số. Mỗi lần chấm thử phải ghi lý do; hệ thống lưu người chấm, thời điểm và lý do, không lưu điểm số.
 4. **Xuất số liệu đối chiếu** cho người tính thứ hai làm lại bằng Excel; lệch quá 0,001 phải giải thích trước khi khóa.
 5. **Khóa tiêu chí và trọng số:** mọi điểm phải được xếp mức định vị trước: phần lớn tự nhận từ cột "Tọa độ hiện có đúng vị trí lấy mẫu không?" mà đơn vị cấp nước trả lời trên trang `Data_2026`. Bấm **Mức định vị** để xem số còn thiếu, nhận Mức 2 cho điểm khớp bản đồ và xử lý điểm cần xem; chỉ dùng tệp Excel cho điểm phải xếp riêng. Ghi người tham dự, hệ thống lưu mã băm. Sau đó không sửa được phiếu, tiêu chí, trọng số, thuộc tính. Hủy khóa phải ghi lý do và bản khóa cũ vẫn được giữ.
 6. **Mở kết quả và kiểm chứng:** chỉ chạy được khi đang khóa. Hệ thống tính lại điểm và so với bản khóa **trước khi hỏi mở**; lệch thì dừng và kết quả vẫn chưa bị mở. Lần đầu phải gõ xác nhận; thời điểm mở được ghi vĩnh viễn. Nếu sau đó hủy khóa và khóa lại, mọi kết quả mới mang nhãn "phân tích bổ sung".
 
 **Hình kiểu Stata:** kết quả hiện thành từng khối theo bố cục Stata (`tabulate`, `ci`, `nptrend`, `ranksum`, `roctab`, `bootstrap`, `logistic`) và đồ thị ROC. Bấm **Tải hình** để lấy PNG chèn vào Word, hoặc **Sao chép tất cả**, **Tải tệp .txt**. Số do webapp tính theo công thức của lệnh Stata tương ứng, không phải do phần mềm Stata chạy, nên hình có dòng "Nguồn: HCDC-Sentinel"; phần phương pháp của báo cáo phải ghi đúng như vậy.
 
-**Đọc kết quả kiểm chứng:** phân tích chính là AUC của R_NC trên mẫu định kỳ. Dưới 10 điểm không đạt thì không kết luận; từ 10 điểm thì kết luận ở mức thăm dò. Định vị Mức 3 và mẫu chưa có kết luận đạt/không đạt bị loại, không tính là đạt. Mỗi điểm chỉ có một mẫu nên phân tích "chỉ mẫu đầu tiên" trùng với phân tích chính. Nút xuất cuối trang cho người thứ hai đủ số liệu để tính lại.
+**Đọc kết quả kiểm chứng:** phân tích chính là AUC của R_NC trên mẫu định kỳ. Dưới 10 điểm không đạt thì không kết luận; từ 10 điểm thì có tín hiệu phân biệt chỉ khi cả hai khoảng tin cậy 95% (bootstrap theo phường/xã và Hanley–McNeil) nằm trên 0,5. Dưới 5 điểm không đạt thì chỉ nêu AUC và vị trí các điểm đó. Định vị Mức 3 và mẫu chưa có kết luận đạt/không đạt bị loại, không tính là đạt. Mỗi điểm chỉ có một mẫu nên phân tích "chỉ mẫu đầu tiên" trùng với phân tích chính. Nút xuất cuối trang cho người thứ hai đủ số liệu để tính lại.
 
-**Chưa có:** bản đồ xâm nhập mặn cho XR08; XR09 (tính khi tiêu chí được giữ lại sau Delphi); vùng mù lưới 500 m.
+**Chưa có:** bản đồ xâm nhập mặn cho XR08; XR09 (tính khi tiêu chí được giữ lại sau Delphi).
+
+**Rà kết luận đạt/không đạt:** sau khi mở, hệ thống đối chiếu kết luận của từng mẫu với bảng ngưỡng đã khóa. Mẫu lệch phải có người xem phiếu gốc, chọn kết luận đúng, ghi tên và căn cứ, rồi mới chạy được kiểm chứng. Kết luận cũ trong phiếu mẫu không bị sửa. Ghi nhầm thì bấm **Sửa kết luận đã rà**: dòng cũ vẫn được giữ, kết luận mới nhất có hiệu lực, và phải chạy lại kiểm chứng.
+
+**Vùng mù của vùng thử nghiệm 2026:** mở bản đồ ưu tiên, mục dò vùng mù, chọn bộ 2026 (cần bản khóa đang có hiệu lực).
 
 ### 3.1. Bộ nền 2025, BƯỚC 1: GỘP MẪU → ĐIỂM
 1. Bấm **BƯỚC 1: GỘP MẪU → ĐIỂM**.

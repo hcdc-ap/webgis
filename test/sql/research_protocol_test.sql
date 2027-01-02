@@ -131,14 +131,15 @@ do $$ begin
 end $$;
 
 
--- khóa
+-- khóa (SPEC-036: phải đủ mức định vị mới khóa được)
+create temp table _muc as select diem_id, muc_dinh_vi m from research_points where dataset_id = 'tt'; update research_points set muc_dinh_vi = 1 where dataset_id = 'tt';
 delete from ahp_submissions;
 update delphi_criteria set trang_thai = 'ung_vien';
 update delphi_criteria set trang_thai = 'giu_lai' where ma_tieu_chi in ('KN01', 'HQ01'); delete from criteria_weights;
 insert into criteria_weights (ma_tieu_chi, nhom, w_nhom, w_cuc_bo, w_toan_cuc) select ma_tieu_chi, nhom, 0.5, 1, 0.5 from delphi_criteria where trang_thai = 'giu_lai';
 create temp table _d as select jsonb_agg(jsonb_build_object('diem_id', diem_id, 'do_phu_r', 1, 'r', v, 'xep_hang', hg, 'do_phu_nc', 1, 'r_nc', v, 'nhom_nc', case when v <= 0.2 then 'Thấp' when v <= 0.3 then 'Trung bình' else 'Cao' end) order by diem_id) d, max(cap_nhat) t from (select *, rank() over (order by v desc) hg from (select *, (0.1 * (1 + right(diem_id, 1)::int % 4)) v from research_points where dataset_id = 'tt') a) b; grant select on _d to authenticated;
 update delphi_criteria set bat_buoc = true where trang_thai = 'giu_lai';
-create function pg_temp.pl(sua jsonb default '{}') returns jsonb language sql as $f$ select '{"trong_so":{"KN01":0.5,"HQ01":0.5},"tieu_chi":[{"ma":"KN01","du_kien":"BB"},{"ma":"HQ01","du_kien":"BB"}],"chong_lan":[],"jenks_r_nc":[0.2,0.3],"nguong":{"XR02":10,"XR08":500,"HQ02":300}}'::jsonb || sua $f$;
+create function pg_temp.pl(sua jsonb default '{}') returns jsonb language sql as $f$ select '{"trong_so":{"KN01":0.5,"HQ01":0.5},"tieu_chi":[{"ma":"KN01","du_kien":"BB"},{"ma":"HQ01","du_kien":"BB"}],"chong_lan":[],"jenks_r_nc":[0.2,0.3],"nguong":{"XR02":10,"XR08":500,"HQ02":300},"ly_do_bo_cap_nuoc":"chưa ghi nhóm"}'::jsonb || sua $f$;
 set local role authenticated;
 do $$ declare k jsonb; begin
   assert pg_temp.loi($q$select research_lock('trong', pg_temp.pl(), '[]', 'Nguoi A', null)$q$, 'chưa có điểm'), 'khoa bo rong';
@@ -169,7 +170,7 @@ do $$ declare k jsonb; begin
   update delphi_criteria set mqi = 1;
   perform research_tinh_tieu_chi('tt'); assert (select count(ap_luc_yeu) from research_points where dataset_id = 'tt') = 0, 'xoa nguong phai xoa XR02';
 end $$;
-reset role;
+reset role; update research_points p set muc_dinh_vi = m from _muc where p.dataset_id = 'tt' and p.diem_id = _muc.diem_id;
 create temp table _rl as select * from risk_locations; delete from risk_locations; set local role authenticated;
 do $$ begin assert pg_temp.loi($q$select research_tinh_tieu_chi('tt')$q$, 'Thiếu lớp trường học'), 'thieu lop ma HQ02 thanh 0'; end $$;
 reset role;
@@ -258,8 +259,11 @@ drop table _d; create temp table _d as select jsonb_agg(jsonb_build_object('diem
 set local role authenticated;
 do $$ begin
   assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'Chưa khóa'), 'mo khi chua khoa'; assert pg_temp.loi($q$select research_open_outcome('khong-co', null)$q$, 'Chưa khóa'), 'bo la';
+  assert pg_temp.loi($q$select research_lock('tt', pg_temp.pl(), d, 'Nguoi A', t) from _d$q$, 'chưa xếp mức'), 'khoa khi chua xep muc dinh vi';
+  reset role; update research_points set muc_dinh_vi = 1 where dataset_id = 'tt'; update _d set t = (select max(cap_nhat) from research_points where dataset_id = 'tt') where true; set local role authenticated;
   perform research_lock('tt', pg_temp.pl(), d, 'Nguoi A', t) from _d;
-  assert pg_temp.loi($q$select research_open_outcome('tt', gen_random_uuid())$q$, 'đã thay đổi'), 'mo ban khoa khac'; assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'chưa xếp mức'), 'chua xep muc dinh vi';
+  assert pg_temp.loi($q$select research_open_outcome('tt', gen_random_uuid())$q$, 'đã thay đổi'), 'mo ban khoa khac';
+  reset role; update research_points set muc_dinh_vi = null where dataset_id = 'tt' and diem_id = 'T01'; set local role authenticated; assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'chưa xếp mức'), 'chua xep muc dinh vi';
   assert pg_temp.loi($q$select research_dinh_vi_nap('tt', pg_temp.dv())$q$, 'đang khóa'), 'dang khoa van xep muc';
   reset role; update research_points set muc_dinh_vi = 1 where dataset_id = 'tt'; set local role authenticated;
   assert pg_temp.loi($q$select pg_temp.mo('tt')$q$, 'không khớp đúng một'), 'thieu ket qua xet nghiem';

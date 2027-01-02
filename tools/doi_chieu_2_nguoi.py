@@ -204,7 +204,7 @@ def so_sanh(xlsx, src, nguoi1, nguoi2, ra):
     with open(os.path.join(ra, "bien_ban_doi_chieu.md"), "w", encoding="utf-8") as f:
         f.write(f"# Biên bản đối chiếu hai lần tính\n\n- Tệp dữ liệu: {os.path.basename(src)}\n- Thời điểm: {datetime.now():%d/%m/%Y %H:%M}\n"
                 + (f"- Người 1 (kiểm chứng bằng Excel): {nguoi1}\n" if nguoi1 else f"- Sổ Excel: {nguoi2} cho chạy tự động\n- **CHỜ NGƯỜI THỨ HAI KIỂM CHỨNG**: chưa có ai khác kiểm tra độc lập\n")
-                + f"- Người 2 (HCDC-Sentinel): {nguoi2}\n- Công cụ: Microsoft Excel (công thức) và HCDC-Sentinel. Stata: không dùng\n- SHA-256 dữ liệu: `{sha}`\n"
+                + f"- Người 2 (HCDC-Sentinel): {nguoi2}\n- Công cụ: Microsoft Excel (công thức) và HCDC-Sentinel\n- SHA-256 dữ liệu: `{sha}`\n"
                 f"- Số chỉ số so sánh: {len(dong)}; khớp: {len(dong)-lech}; lệch hoặc thiếu: {lech}\n"
                 f"- Chênh lệch tuyệt đối lớn nhất: {lon:.6f} (ngưỡng {NGUONG_LECH})\n- Kết luận: {'ĐẠT' if not lech else 'CHƯA ĐẠT, phải giải thích và xử lý trước khi báo cáo'}\n")
         if lech:

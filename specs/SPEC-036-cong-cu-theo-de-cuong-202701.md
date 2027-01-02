@@ -159,9 +159,9 @@ Không dùng kết quả xét nghiệm thật của 2026 trong bất kỳ test n
 - [x] Spec được duyệt trước khi viết mã
 - [ ] Giai đoạn A: test đạt, review chéo, migration áp, gửi thử nội bộ đủ ba loại thư
 - [x] Giai đoạn B: test đạt, review chéo, migration áp, số mẫu ngoại kiểm 2025 được báo
-- [ ] Giai đoạn C: test đạt, review chéo, migration áp, chạy toàn quy trình trên kết cục giả
+- [x] Giai đoạn C: test đạt, review chéo, migration áp, chạy toàn quy trình trên kết cục giả
 - [ ] Số nền 2025 không đổi; hai bản `stats_core.py` giống hệt
-- [ ] `?v=`, `README.md`, `00`, `01`, `02` cập nhật
+- [x] `?v=`, `README.md`, `00`, `01`, `02` cập nhật
 
 ## 11. Trạng thái triển khai
 
@@ -187,7 +187,18 @@ Không dùng kết quả xét nghiệm thật của 2026 trong bất kỳ test n
 - Review chéo hai vòng. Đã sửa: máy chủ kiểm chuyên gia đủ hai vòng Delphi; khóa ô khi đang gửi; gửi lại do mất mạng không tiêu lần xem lại (`lan_nop` bắt buộc khớp); hết lượt mà không ai đạt thì báo cần xử lý; CR hiện bốn chữ số. Không sửa: chuyên gia nộp sau khi đã lưu trọng số (thiết kế sẵn có: bảng điều phối đòi tính lại, `research_lock` từ chối bộ trọng số cũ hơn phiếu); số vùng mù hiện 0 khi không có mẫu ngoại kiểm (đã có dòng báo BP để trống ngay bên dưới). Để giai đoạn C: chấm điểm theo loại BB/TC đã chốt.
 - Chưa chốt được danh sách thật: 462 điểm chưa có mức định vị.
 
-Giai đoạn C: chưa làm.
+**Giai đoạn C (02/01/2027): đã áp CSDL cùng bước bọc 23 hàm trong một giao dịch, đã đưa lên web.**
+
+- Migration `sql/de_cuong_c_20270102.sql` (kèm tệp quay lui); áp sau B, rồi chạy lại `boc_ham_definer_20261231.sql`.
+- Thêm so với mục 4.1: bảng `research_ra_ket_luan` (kết luận đã rà, chỉ thêm, chỉ sau khi mở) và các hàm nội bộ `_research_bam_mau`, `_research_bam_nguong`, `_research_ket_luan_ra`. `water_reports` không bị sửa.
+- Khoảng R chia cho tổng trọng số gốc của các tiêu chí còn lại sau khi bỏ tiêu chí cùng giá trị, để điểm đủ dữ liệu có R thấp = R = R cao.
+- Nhóm 1 đạt toàn bộ. Phần tính của mô phỏng 2026 khớp cách tính độc lập ở 60, 12, 5 và 3 điểm không đạt; sổ Excel tính lại khớp.
+- Đã chạy trên trình duyệt với dữ liệu giả 462 điểm: chấm thử, khóa, bản đồ, rà kết luận, kiểm chứng bằng Pyodide (55 giây), vùng mù (ranh giới giả).
+- Review chéo: đã sửa đọc lại kết cục sau khi rà; không hiện R cho người vừa rà; không đọc kết luận đã rà trước khi mở; nhật ký đọc đủ trang; mã hiển thị được mã hóa HTML; sổ Excel và phép tính độc lập khi mọi tiêu chí XR, HQ bị bỏ. Khi kiểm chứng ý của review, phát hiện mã băm trọng số gửi kèm tiền tố `sha256:` nên máy chủ sẽ từ chối mọi lần chấm thử; đã sửa và test bắt được. Không sửa: nhật ký chấm do trình duyệt của admin ghi (toàn bộ phép chấm vốn chạy ở trình duyệt); bản khóa theo cấu trúc cũ; ô CSV của mã điểm (mã do hệ thống đặt).
+- Bổ sung theo yêu cầu người dùng (02/01/2027): (a) màn hình **Sửa kết luận đã rà**, chỉ thêm dòng mới, kết quả chạy trước lần sửa không còn được đưa vào biên bản; (b) bảng độ ổn định thứ hạng R khi đổi trọng số ±10%, ±20% tính riêng trong từng khu vực và loại mẫu (`ScoringCore.onDinhTheo`, hệ số Spearman thấp nhất, lưu ở `on_dinh`), theo mục hạn chế rò rỉ thông tin (v) của đề cương; (c) tệp `.do` tự cộng p chính xác của xu hướng; (d) p chính xác của Mann–Whitney dùng bảng gọn, trường hợp 462 điểm chia đều tính dưới 1 giây thay vì cần khoảng 300 MB.
+- Test `ROLLBACK` trên CSDL thật (02/01/2027) đạt: `run_de_cuong_c_test.sh` (gồm quay lui), `run_research_protocol_test.sh`, `run_research_mo_ta_test.sh`, `nghien_cuu_2026_db_rollback.js`, `quy_trinh_db_rollback.js`. Số dòng, cột, chính sách và hàm trước và sau giống hệt.
+- Mô phỏng phát hiện điểm có R bằng nhau bị tách hạng do sai số dấu phẩy động; đã làm tròn R, R_NC ở chữ số thập phân thứ 12 trong `chamBoDuLieu` (số nền 2025 không đổi). Review sau bổ sung: biên bản chỉ dùng kết quả kiểm chứng đọc sau kết luận rà mới nhất; Bảng 3.6 và S-CVI/Ave giữ kết luận Delphi của tiêu chí bị loại khi chốt danh sách AHP.
+- Giới hạn: `tools/kiem_chung_2026.do` chưa chạy trên Stata vì máy phát triển không có phần mềm này. Chạy thử bằng hai tệp dữ liệu giả `test/fixtures/kiem_chung_gia_12.csv`, `kiem_chung_gia_60.csv` trước khi dùng với số liệu thật; kết quả đúng là "lệch: 0".
 
 ## 12. Duyệt
 

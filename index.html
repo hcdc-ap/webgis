@@ -978,22 +978,22 @@
       <script defer src="https://unpkg.com/leaflet.browser.print@2.0.2/dist/leaflet.browser.print.min.js" integrity="sha384-Ew157ulXB/iD4kg1NWyrQ1RU/ROFfBNeg5eSj6phTDE9xIbsbHSJboOcyC0R14IO" crossorigin="anonymous"></script>
       <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js" integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2" crossorigin="anonymous"></script>
       <!-- MODULE 2: lõi tính toán AHP dùng chung (đã kiểm định qua test/ahp_test.js) -->
-      <script defer src="ahp-core.js?v=20270102b"></script>
+      <script defer src="ahp-core.js?v=20270102c"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
-      <script defer src="scoring-core.js?v=20270102a"></script>
-      <script defer src="stata-core.js?v=20261230c"></script>
+      <script defer src="scoring-core.js?v=20270102b"></script>
+      <script defer src="stata-core.js?v=20270102a"></script>
       <script defer src="init-core.js?v=20270101a"></script>
       <script defer src="csccn-core.js?v=20261216a"></script>
       <script defer src="water-value-core.js?v=20261230a"></script>
       <script defer src="report-core.js?v=20270101a"></script>
-      <script defer src="mota-core.js?v=20261230e"></script>
-      <script defer src="app.js?v=20270102c"></script>
+      <script defer src="mota-core.js?v=20270102a"></script>
+      <script defer src="app.js?v=20270102d"></script>
       <script defer src="delphi-import-core.js?v=20270102a"></script>
       <script defer src="pipeline-core.js?v=20270102b"></script>
       <script defer src="pipeline.js?v=20270102b"></script>
-      <script defer src="idw-core.js?v=20261212k"></script>
+      <script defer src="idw-core.js?v=20270102a"></script>
       <script defer src="kriging-core.js?v=20261212k"></script>
-      <script defer src="idw-blind.js?v=20261213a"></script>
+      <script defer src="idw-blind.js?v=20270102a"></script>
       <script defer src="planner-core.js?v=20261230b"></script>
       <script defer src="plan-ui.js?v=20261216b"></script>
 
@@ -1753,6 +1753,9 @@
           <details class="admin-only" style="padding: 0 16px 8px; font-size: 12.5px">
             <summary style="cursor: pointer; font-weight: 500"><i class="fa-solid fa-braille"></i> Dò vùng mù giám sát bằng nội suy IDW / Kriging (phụ trợ, không tham gia điểm R)</summary>
             <div style="margin-top: 6px; line-height: 2">
+              <label>Dữ liệu <select id="idw-bo" onchange="syncBlindBo()" style="width: 230px"><option value="2025">Năm 2025 (điểm R)</option><option value="2026">Đề tài 2026 đã khóa (điểm R_NC)</option></select></label>
+              <label id="idw-chon-2026" style="display: none">· Vùng thử nghiệm, mã khu vực hoặc phường/xã <input id="idw-vung" type="text" placeholder="701" style="width: 160px" /></label>
+              <span id="idw-chon-2025">
               Phương pháp
               <select id="idw-method" onchange="syncBlindMethodUi()" style="width: 120px">
                 <option value="idw">IDW</option>
@@ -1764,6 +1767,7 @@
               <span class="idw-only">· ngưỡng mù D (m) <input id="idw-d" type="number" value="1000" min="100" step="100" style="width: 70px" /></span>
               <span class="krig-only" style="display: none">· ngưỡng chưa giải thích (0–1) <input id="idw-rv" type="number" value="0.5" min="0.05" max="1" step="0.05" style="width: 65px" /></span>
               · mật độ dân cư tối thiểu (người/km²) <input id="idw-dens" type="number" value="1000" min="0" step="500" style="width: 80px" />
+              </span>
               <button id="idw-run" class="btn-execute" style="margin: 0 0 0 8px; padding: 4px 12px" onclick="runIdwBlind()">Dò vùng mù</button>
               <button class="btn-secondary" style="margin: 0 0 0 4px; padding: 4px 10px" onclick="clearIdw()">Xóa lớp</button>
             </div>

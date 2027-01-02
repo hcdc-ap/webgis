@@ -12,12 +12,12 @@ const vao = JSON.parse(fs.readFileSync(0, 'utf8'));
 """
 DIEM = CHUNG + r"""
 let a = vao.seed; const r = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }, th = (p, v) => (r() < p ? null : v), so = (x) => Number(x.toFixed(1));
-const W = { KN01: .2, KN02: .15, KN03: .1, KN06: .15, KN07: .1, HQ01: .15, HQ02: .05, DBP01: .05, DBP02: .05 }, w = Object.keys(W).sort().map((c) => ({ ma_tieu_chi: c, w_toan_cuc: W[c] }));
+const W = { KN01: .2, KN02: .15, KN03: .05, KN04: .05, KN06: .15, KN07: .1, HQ01: .15, HQ02: .05, DBP01: .05, DBP02: .05 }, w = Object.keys(W).sort().map((c) => ({ ma_tieu_chi: c, w_toan_cuc: W[c] }));
 const points = Array.from({ length: 200 }, (_, i) => ({ diem_id: 'G' + i, uoc_luong: r() < .05 ? ['KN03'] : [], vi_tri_mang: th(.05, ['Đầu', 'Giữa', 'Cuối'][Math.floor(r() * 3)]), ap_luc_yeu: th(.05, r() < .3), water_age_gio: th(.6, so(r() * 90)), qua_be_chua: th(.03, r() < .4), ty_le_gieng: th(vao.gieng, so(r() * 40)), nguon_gieng: r() < .3,
-  mat_do_dan_cu: r() * 20000, gan_co_so_nhay_cam: r() < .3, vung_mu: th(.4, r() < .2), khoang_cach_diem: r() * 2000 }));
+  mat_do_dan_cu: r() * 20000, gan_co_so_nhay_cam: r() < .3, vung_mu: th(.4, r() < .2), khoang_cach_diem: r() * 2000, tuoi_ong_nam: 12, ma_xa: ['70100001', '71100001', '71700001'][i % 3], muc_dinh_vi: i % 40 === 5 ? 3 : 1, loai_mau: i % 45 === 9 ? 'NGHD' : 'HGD' }));
 const kq = SC.chamBoDuLieu(points, w, ['KN01', 'KN02', 'HQ01', 'DBP01']); kq.nguong = { XR02: 10, XR08: 500, HQ02: 300 };
-g.ncChay = (t, f) => f(); g.ncTaiVaCham = async () => ({ kq, points }); vm.runInContext(ham('ncXuatCsv') + ';this.f=ncXuatCsv;', g);
-g.f().then(() => { fs.writeFileSync(vao.tep, csv); console.log(JSON.stringify(kq.diem)); });
+g.ncChay = (t, f) => f(); g.ncGhiCham = async () => {}; g.ncTaiVaCham = async () => ({ kq, points }); vm.runInContext(ham('ncXuatCsv') + ';this.f=ncXuatCsv;', g);
+g.f().then(() => { fs.writeFileSync(vao.tep, csv); if (kq.bo_cung_gia_tri.join() !== 'KN04' || !kq.bo_muc3 || !kq.bo_gieng) throw new Error('du lieu thu thieu truong hop'); console.log(JSON.stringify(kq.diem)); });
 """
 KIEM = CHUNG + r"""
 g.x = vao; vm.runInContext('let ncKiem = { kq: x.kq, points: x.points, vao: x.vao, dn: { phuong_an: [] } };' + ham('ncXuatKiemChung') + ';ncXuatKiemChung();', g); fs.writeFileSync(vao.tep, csv); console.log('{}');
@@ -27,12 +27,12 @@ def node(ma, vao): return json.loads(subprocess.run(["node", "-e", ma], cwd=GOC,
 with tempfile.TemporaryDirectory(prefix="dc 'x ") as d:   # tên có dấu nháy và khoảng trắng
     def chay(ten, mong=0):
         ra = os.path.join(d, ten + "_ra"); rc = T.main(["tu-dong", os.path.join(d, ten + ".csv"), "--nguoi-2", "B", "--ra", ra]); bb = open(os.path.join(ra, "bien_ban_doi_chieu.md"), encoding="utf-8").read()
-        assert rc == mong, bb; assert "CHỜ NGƯỜI THỨ HAI KIỂM CHỨNG" in bb and "Stata: không dùng" in bb and "Chưa đối chiếu được bằng Excel" in bb, bb; return ra, bb
+        assert rc == mong, bb; assert "CHỜ NGƯỜI THỨ HAI KIỂM CHỨNG" in bb and "Stata" not in bb and "Chưa đối chiếu được bằng Excel" in bb, bb; return ra, bb
     diem = None
     for seed, gieng in ((1, .1), (2, .6)):   # XR07 theo tỷ lệ, rồi theo Có/Không
         ten = f"diem{seed}"; diem = node(DIEM, dict(seed=seed, gieng=gieng, tep=os.path.join(d, ten + ".csv"))); ra, bb = chay(ten)
     assert any(x["r"] is None for x in diem) and any(x["r"] is not None for x in diem), "dữ liệu thử phải có cả điểm thiếu"
-    for k in (60, 12, 0):   # χ², Fisher–Freeman–Halton, không có điểm không đạt
+    for k in (60, 12, 3, 0):   # χ², Fisher–Freeman–Halton và p xu hướng chính xác, dưới 5 điểm thì không có khoảng, không có điểm không đạt
         co = sorted((i for i, x in enumerate(diem) if x["r_nc"] is not None), key=lambda i: -diem[i]["r_nc"]); xau = set(co[::max(1, len(co) // k)][:k // 2] + co[: k - k // 2]) if k else set()
         vao = [dict(cum=str(i % 30), nhom=x["nhom_nc"], r_nc=x["r_nc"], khong_dat=None if i % 40 == 7 else int(i in xau), khong_dat_gop=0, khong_dat_mau_dau=0, khong_dat_nhom_a=None, n_mau=1, du_nhom_a=None, muc_dinh_vi=3 if i % 50 == 3 else 1, giap_ranh=False, bien={}) for i, x in enumerate(diem)]
         kq = S.run_research_validation(vao, [], bootstrap_n=50); kq.update(khoa={"id": "L"}, bo_sung=False, xr08_khong_xet_man=False)

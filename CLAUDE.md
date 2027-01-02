@@ -82,6 +82,7 @@ bash test/sql/run_research_protocol_test.sh   # SPEC-018 đợt 2, 3: bộ dữ 
 bash test/sql/run_research_mo_ta_test.sh  # SPEC-027: mô tả 2026, phần có kết quả chỉ ra sau khi đã mở (ROLLBACK)
 bash test/sql/run_de_cuong_a_test.sh      # SPEC-036 A: cổng AHP, nhóm chuyên gia, quay lui (ROLLBACK)
 bash test/sql/run_de_cuong_b_test.sh      # SPEC-036 B: BP chỉ ngoại kiểm, chốt danh sách AHP, nộp AHP tối đa hai lần, quay lui (ROLLBACK)
+bash test/sql/run_de_cuong_c_test.sh      # SPEC-036 C: nhật ký chấm, điều kiện khóa, mã băm khi mở, rà kết luận, quay lui (ROLLBACK)
 bash test/sql/run_kamet_commit_test.sh    # SPEC-025: chốt KAMET một giao dịch (ROLLBACK)
 bash test/sql/run_boc_ham_definer_test.sh # SPEC-030: 23 hàm bọc qua private cho kết quả y hệt, chặn tự duyệt mẫu (ROLLBACK)
 bash test/sql/run_xem_mau_theo_don_vi_test.sh # SPEC-031: mọi tài khoản thấy đúng mẫu đơn vị mình (ROLLBACK)

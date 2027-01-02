@@ -13,7 +13,7 @@ A = [20, 23, 21, 25, 18, 17, 18, 24, 20, 24, 23, 19]; B = [24, 25, 21, 22, 23, 1
 fuel = tm([0] * 12 + [1] * 12, [float(v) for v in A + B], ['Thấp'] * 24)
 S.NHOM3 = ['a', 'b', 'c']   # ba nhóm: so với công thức hồi quy tính tay
 y = [1] * 5 + [0] * 45 + [1] * 10 + [0] * 40 + [1] * 20 + [0] * 30; ba = tm(y, list(range(150)), ['a'] * 50 + ['b'] * 50 + ['c'] * 50); S.NHOM3 = ['Thấp', 'Trung bình', 'Cao']
-print(json.dumps(dict(fuel=fuel, ba=ba, thuong=bo(314, 60), hiem=bo(314, 5), nho=bo(120, 12, trung=True), khong=bo(100, 0), het=bo(50, 50), hai=bo(150, 20, ['Thấp', 'Cao']))))`;
+print(json.dumps(dict(fuel=fuel, ba=ba, thuong=bo(314, 60), hiem=bo(314, 5), it=bo(314, 4), nho=bo(120, 12, trung=True), khong=bo(100, 0), het=bo(50, 50), hai=bo(150, 20, ['Thấp', 'Cao']))))`;
 const D = JSON.parse(cp.execFileSync('python', ['-X', 'utf8', '-c', PY], { cwd: path.join(__dirname, '..'), encoding: 'utf8', maxBuffer: 1 << 27 }));
 const gan = (a, b, s) => assert.ok(Math.abs(a - b) <= s, `${a} khac ${b}`), chu = (kq, ma) => (C.khoi(kq).find((k) => k.ma === ma) || { dong: [] }).dong.join('\n');
 
@@ -26,8 +26,12 @@ assert.match(chu(t, 'tabulate'), /^\. tabulate nhom khong_dat, row chi2\n[\s\S]*
 gan(t.stata.logistic.bien[0][1], t.hoi_quy.ket_qua.result.variables.XR01.OR_adjusted, 1e-9);
 assert.match(chu(D.hiem, 'tabulate'), /row exact[\s\S]*Fisher's exact = +\d\.\d{3}$/); assert.match(C.nguon(D.hiem), /không kết luận/); assert.ok(!/không kết luận/.test(C.nguon(t))); assert.ok(!chu(D.hiem, 'logistic'));
 assert.match(chu(D.nho, 'ranksum'), /Adjustment for ties +-\d[\s\S]*Exact prob = \d\.\d{4}$/); assert.strictEqual(D.nho.phu.mann_whitney.p, D.nho.stata.ranksum.p_chinh_xac);
+assert.match(chu(D.hiem, 'nptrend'), /\n +Exact prob = +[01]\.\d{4}\n\(HCDC/); assert.ok(!/Exact prob/.test(chu(D.thuong, 'nptrend')));
+// SPEC-036: dưới 20 điểm không đạt thì có p chính xác dù trên 200 điểm; dưới 5 thì không khối nào có khoảng tin cậy của AUC
+assert.match(chu(D.hiem, 'ranksum'), /^\. ranksum r_nc, by\(khong_dat\) exact\n[\s\S]*Exact prob = \d\.\d{4}$/); assert.match(chu(D.nho, 'ranksum'), /^\. ranksum r_nc, by\(khong_dat\)\n/);
+assert.deepStrictEqual(C.khoi(D.it).map((k) => k.ma), ['tabulate', 'ci', 'nptrend', 'ranksum', 'detail']); assert.ok(C.khoi(D.hiem).some((k) => k.ma === 'roctab'));
 for (const [k, m] of [['khong', ['tabulate']], ['het', ['tabulate', 'ci']]]) { assert.deepStrictEqual(C.khoi(D[k]).map((x) => x.ma), m); assert.strictEqual(C.rocSvg(D[k]), ''); }
 assert.match(chu(D.hai, 'tabulate'), /chi2\(1\)|Fisher/); assert.ok(!/departure/.test(chu(D.hai, 'nptrend'))); assert.match(chu(D.hai, 'nptrend'), /groups = +2/);
-for (const k of ['thuong', 'hiem', 'nho', 'khong', 'het', 'hai']) { const v = C.vanBan(D[k]); assert.ok(!/NaN|undefined|null|Infinity/.test(v), k); assert.match(v, /Nguồn: HCDC-Sentinel\./); assert.ok(!/StataCorp|Stata\/|Serial/i.test(v)); C.khoi(D[k]).forEach((b) => b.dong.slice(1).forEach((d) => assert.ok(d.length <= 84, `${k} ${b.ma}: dong dai ${d.length}: ${d}`))); }
+for (const k of ['thuong', 'hiem', 'it', 'nho', 'khong', 'het', 'hai']) { const v = C.vanBan(D[k]); assert.ok(!/NaN|undefined|null|Infinity/.test(v), k); assert.match(v, /Nguồn: HCDC-Sentinel\./); assert.ok(!/StataCorp|Stata\/|Serial/i.test(v)); C.khoi(D[k]).forEach((b) => b.dong.slice(1).forEach((d) => assert.ok(d.length <= 84, `${k} ${b.ma}: dong dai ${d.length}: ${d}`))); }
 assert.strictEqual((C.vanBan(t).match(/\( >= /g) || []).length, t.stata.nguong.length + 1); assert.match(C.rocSvg(t), /Area under ROC curve = 0\.\d{4}/); assert.deepStrictEqual(C.khoi({ chinh: {} }), []);
 console.log('✅ stata_core: tất cả đạt');

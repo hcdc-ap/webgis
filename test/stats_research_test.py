@@ -31,14 +31,20 @@ def bo(k, n=449, **sua):
 pa = lambda p: [dict(ma="kn", ten="KN", loai="phu", r_nc=[q["r_nc"] for q in p]), dict(ma="bang", ten="Bằng", loai="do_nhay", r_nc=[None if i < 100 else q["r_nc"] for i, q in enumerate(p)]),
                 dict(ma="xr08_250", ten="XR08", loai="do_nhay", ly_do="không giữ"), dict(ma="w", ten="XR01 +10%", loai="trong_so", muc=10, r_nc=[q["r_nc"] for q in p]), dict(ma="w", ten="XR01 -10%", loai="trong_so", muc=10, r_nc=[None if q["r_nc"] is None else -q["r_nc"] for q in p])]
 def chay(p, B=200): k = S.run_research_validation(p, pa(p), bootstrap_n=B); json.dumps(k, allow_nan=False); return k
-for k, kl in ((0, "mo_ta"), (1, "khong_ket_luan"), (9, "khong_ket_luan"), (10, "tham_do"), (60, "tham_do")):
+for k, kl in ((0, "mo_ta"), (3, "khong_ket_luan"), (5, "khong_ket_luan"), (9, "khong_ket_luan"), (12, "co_tin_hieu"), (25, "co_tin_hieu"), (60, "co_tin_hieu")):
     x = chay(bo(k)); c = x["chinh"]; assert (c["ket_luan"], c["n"], c["n_khong_dat"], c["n_khong_co_ket_cuc"]) == (kl, 449, k, 13), c
     assert ("auc" in c) == (k > 0) and ("roc" in x["phu"]) == (k > 0)
     dn = {v["ma"]: v for v in x["do_nhay"]}
-    assert dn["gop_dot_xuat"]["n_khong_dat"] == k + 13 and dn["bang"]["n"] == 349 and "trùng" in dn["mau_dau"]["ly_do"] and all("ly_do" in dn[m] for m in ("so_mau", "nhom_a", "muc_2", "xr08_250")), dn
+    assert dn["gop_dot_xuat"]["n_khong_dat"] == k + 13 and dn["bang"]["n"] == 349 and all("không áp dụng" in dn[m]["ly_do"] for m in ("mau_dau", "so_mau")) and all("ly_do" in dn[m] for m in ("so_mau", "nhom_a", "muc_2", "xr08_250")), dn
     assert ("ket_qua" in x["hoi_quy"]) == (k >= 20), x["hoi_quy"]
     if k: assert abs(x["trong_so"][0]["auc_thap"] + x["trong_so"][0]["auc_cao"] - 1) < 1e-9 and x["phu"]["auc_kn"]["auc"] == c["auc"]
-    if k in (1, 10): assert x["phu"]["so_sanh_nhom"]["phep"].startswith("Fisher")
+    # mốc 5: dưới 5 thì không AUC nào có khoảng, kể cả khối theo bố cục Stata; từ 5 thì đủ hai khoảng
+    for v in (c, dn["bang"], x["phu"]["auc_kn"]):
+        if k: assert ("ci95" in v) == ("ci95_hm" in v) == ("ly_do_ktc" not in v) == (v["n_khong_dat"] >= 5), v
+    assert ("roctab" in x["stata"]) == (k >= 5) and c["muc"] == ("0" if k == 0 else "1–4" if k < 5 else "5–9" if k < 10 else "từ 10") and ("vi_tri" in c) == (k == 3)
+    if k: assert (x["phu"]["mann_whitney"]["p_chinh_xac"] is not None) == (x["phu"]["xu_huong"]["p_chinh_xac"] is not None) == (k < 20) and not x["phu"]["ly_do"]
+    else: assert set(x["phu"]["ly_do"]) == {"so_sanh_nhom", "xu_huong", "mann_whitney", "youden", "top20"}
+    if k in (3, 12): assert x["phu"]["so_sanh_nhom"]["phep"].startswith("Fisher")
     if k == 60: assert x["phu"]["so_sanh_nhom"]["phep"] == "χ²" and sum(v["khong_dat"] for v in x["phu"]["nhom"]) == 60
 # bảng có ô 0: xu hướng tính tay, không được cộng 0,5
 p = [dict(q, nhom=g, r_nc=.1 * i, khong_dat=int(j < k)) for i, (g, k) in enumerate(zip(S.NHOM3, (0, 1, 5))) for j, q in enumerate(bo(1)[:100])]
@@ -57,4 +63,36 @@ p = bo(20); p[0]["cum"] = None; p[1]["cum"] = None; p[2]["r_nc"] = None; p[2]["n
 for i, v in enumerate(p): v["muc_dinh_vi"] = 1 + i % 2; v["du_nhom_a"] = i % 3 > 0; v["khong_dat_nhom_a"] = v["khong_dat"] if i % 3 > 0 else None
 x = chay(p); dn = {v["ma"]: v for v in x["do_nhay"]}; assert x["chinh"]["n"] == 448 and x["chinh"]["n_khong_co_diem"] == 1 and x["chinh"]["n_cum"] == 136 and dn["muc_2"]["n"] == 224 and dn["nhom_a"]["n"] == 298, (x["chinh"], dn["muc_2"], dn["nhom_a"])
 k = S.run_research_validation(bo(20), pa(bo(20))); print("2.000 lần lặp:", k["metadata"]["elapsed_seconds"], "s")
+
+# ===== SPEC-036 (5.4): đối chiếu cách tính độc lập =====
+# Hanley–McNeil: viết lại từ công thức gốc, chỉ dùng math
+def hm(a, m, n):
+    se = math.sqrt((a*(1-a) + (m-1)*(a/(2-a) - a*a) + (n-1)*(2*a*a/(1+a) - a*a)) / (m*n)); l = math.log(a/(1-a)); w = 1.959963984540054*se/(a*(1-a)); return [math.exp(v)/(1+math.exp(v)) for v in (l-w, l+w)]
+for a, m, n in ((.7, 10, 440), (.55, 5, 300), (.93, 25, 40)): assert np.allclose(S._hanley_mcneil(a, m, n), hm(a, m, n), atol=1e-12)
+# p chính xác so với liệt kê MỌI cách gán nhãn
+r = np.random.RandomState(5)
+for _ in range(40):
+    n, k = r.randint(6, 12), r.randint(1, 5); s = r.randint(0, 5, n) / 4; g = np.sort(r.randint(0, 3, n)); y = np.zeros(n, int); y[r.choice(n, k, False)] = 1
+    for diem, ham in ((st.rankdata(s), lambda: S._ranksum_chinh_xac(y, s)), (g + 1., lambda: S._xu_huong_chinh_xac(np.array([[((g == i) & (y == v)).sum() for v in (0, 1)] for i in range(3) if (g == i).any()]), [i + 1 for i in range(3) if (g == i).any()]))):
+        ky = k * diem.mean(); tat = [abs(diem[list(c)].sum() - ky) for c in itertools.combinations(range(n), k)]; quan = abs(diem[y == 1].sum() - ky)
+        assert abs(ham() - sum(t >= quan - 1e-9 for t in tat) / len(tat)) < 1e-12, (y, s, g)
+# bảng quyết định: cả hai khoảng cùng phía; AUC 0 hoặc 1 theo p; không có khoảng thì không kết luận
+K = S._ket_luan
+assert [K(9, 1., None, None, 0), K(10, .8, [.6, .9], [.55, .9], 0), K(10, .8, [.6, .9], [.49, .9], 0), K(10, .8, [.49, .9], [.6, .9], 0), K(10, .2, [.1, .4], [.1, .45], 0), K(10, .2, [.1, .4], [.1, .51], 0), K(10, 1., None, None, .049), K(10, 0., None, None, .049), K(10, 1., None, None, .05), K(10, .8, [None, None], [.6, .9], 0)] == \
+    ["khong_ket_luan", "co_tin_hieu", "chua_xac_dinh", "chua_xac_dinh", "nguoc_chieu", "chua_xac_dinh", "co_tin_hieu", "nguoc_chieu", "chua_xac_dinh", "chua_xac_dinh"]
+def tach_han(k, dau=1):   # k điểm không đạt có R_NC cao nhất (dau = 1) hoặc thấp nhất
+    p = bo(k)[:449]
+    for i, q in enumerate(sorted(p, key=lambda q: -dau * q["r_nc"])): q["khong_dat"] = int(i < k)
+    return chay(p)
+for k in (12, 25): assert [tach_han(k, d)["chinh"]["ket_luan"] for d in (1, -1)] == ["co_tin_hieu", "nguoc_chieu"]
+x = tach_han(12); assert "ci95" not in x["chinh"] and "0 hoặc 1" in x["chinh"]["ly_do_ktc"] and "roctab" not in x["stata"] and x["phu"]["top20"]["ty_le"] == 1
+# vị trí từng điểm khi có 1–4 điểm không đạt; điểm không đạt thiếu R_NC được đếm riêng; đồng hạng
+p = bo(0)[:100]; cao = sorted(range(100), key=lambda i: -p[i]["r_nc"])
+for h in (0, 9, 49): p[cao[h]]["khong_dat"] = 1
+p[cao[10]]["r_nc"] = p[cao[9]]["r_nc"]; p[cao[99]].update(r_nc=None, nhom=None, khong_dat=1); c = chay(p)["chinh"]
+assert sorted((v["hang"], v["cung_hang"], v["i"]) for v in c["vi_tri"]) == [(1, 1, cao[0]), (10, 2, cao[9]), (50, 1, cao[49])] and c["n_khong_dat_bi_loai"] == 1, c
+# ví dụ của đề cương: nhóm 10 điểm đồng hạng có 2 điểm không đạt, 5 điểm nằm trong mốc thì tính 1; khoảng Wilson
+s = np.r_[np.full(5, .9), np.full(10, .5), np.full(35, .1)]; y = np.zeros(50, int); y[[0, 6, 7, 40]] = 1
+d = S.pd.DataFrame(dict(y=y, s=s, cum="a", nhom="Cao")); t = S._nghien_cuu_phu(d)["top20"]; assert t["ty_le"] == .5 and t["so_diem"] == 10 and np.allclose(t["ci95"], st.binomtest(2, 4).proportion_ci(method="wilson"), atol=1e-9), t
+assert "một nhóm" in S._nghien_cuu_phu(d)["ly_do"]["xu_huong"]
 print("✅ stats_research: tất cả đạt")

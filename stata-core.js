@@ -45,11 +45,12 @@
     if (x) them('nptrend', 'Xu hướng Cochran–Armitage', 'nptrend khong_dat, group(nhom) carmitage notable', ['Cochran–Armitage test for trend', '',
       '   Number of observations =' + P(nghin(n), 10), '         Number of groups =' + P(t.bang.filter(function (o) { return o[0] + o[1]; }).length, 10), 'Number of response levels =' + P(2, 10), '',
       '                Statistic =' + P(g(x.thong_ke), 10), '                Std. err. =' + P(g(x.se), 10), '                        z =' + P(f(x.z, 3), 10), '               Prob > |z| =' + P(f(x.p, 4), 10)]
-      .concat(x.lech_df > 0 ? ['', 'Test of departure from trend:', P('chi2(' + x.lech_df + ') =', 27) + P(f(x.lech_chi2, 2), 10), '              Prob > chi2 =' + P(f(x.lech_p, 4), 10)] : []));
+      .concat(x.lech_df > 0 ? ['', 'Test of departure from trend:', P('chi2(' + x.lech_df + ') =', 27) + P(f(x.lech_chi2, 2), 10), '              Prob > chi2 =' + P(f(x.lech_p, 4), 10)] : [])
+      .concat(co(t.xu_huong_p_chinh_xac) ? ['', '               Exact prob =' + P(f(t.xu_huong_p_chinh_xac, 4), 10), '(HCDC-Sentinel liệt kê đủ mọi bảng; nptrend, exact lấy mẫu ngẫu nhiên)'] : []));
     var r = t.ranksum;
     if (r) {
       var hang = function (ten, o, s, e) { return P(ten, 12) + ' |' + P(nghin(o), 9) + P(g(s), 12) + P(g(e), 12); }, k0 = gach(13) + '+' + gach(33);
-      them('ranksum', 'Mann–Whitney', 'ranksum r_nc, by(khong_dat)', ['Two-sample Wilcoxon rank-sum (Mann–Whitney) test', '', '   khong_dat |      Obs    Rank sum    Expected', k0,
+      them('ranksum', 'Mann–Whitney', 'ranksum r_nc, by(khong_dat)' + (co(r.p_chinh_xac) && n >= 200 ? ' exact' : ''), ['Two-sample Wilcoxon rank-sum (Mann–Whitney) test', '', '   khong_dat |      Obs    Rank sum    Expected', k0,
         hang(0, n - k, r.tong_0, (n - k) * (n + 1) / 2), hang(1, k, r.tong_1, k * (n + 1) / 2), k0, hang('Combined', n, n * (n + 1) / 2, n * (n + 1) / 2), '',
         'Unadjusted variance ' + P(f(r.var, 2), 11), 'Adjustment for ties ' + P(f(r.trung === 0 ? 0 : r.trung, 2), 11), P(gach(10), 31), 'Adjusted variance   ' + P(f(r.var + r.trung, 2), 11), '',
         'H0: r_nc(khong_dat==0) = r_nc(khong_dat==1)', '         z = ' + P(f(r.z, 3), 6), 'Prob > |z| = ' + f(r.p, 4)].concat(co(r.p_chinh_xac) ? ['Exact prob = ' + f(r.p_chinh_xac, 4)] : []));

@@ -104,5 +104,24 @@
     };
   }
 
-  return { distM: distM, nearest: nearest, idwAt: idwAt, quantile: quantile, looCV: looCV, nnDistanceQuantiles: nnDistanceQuantiles, makeGrid: makeGrid, analyze: analyze };
+  /**
+   * SPEC-036 (5.3), đề cương mục 2.5.3: vùng mù của vùng thử nghiệm. Ô là vùng mù khi có dân cư và cách điểm giám sát gần nhất quá D.
+   * points: mọi điểm giám sát [{lat,lng,v|null,trong}] (v = R_NC, trong = thuộc vùng thử nghiệm); cells: ô trong vùng [{lat,lng,density}].
+   * D = phân vị 90 (độ nhạy 75, 95) của khoảng cách tới điểm gần nhất, giữa các điểm trong vùng. Khoảng cách của ô xét cả điểm ngoài vùng,
+   * nếu không thì ô sát ranh bị báo mù oan. Nội suy chỉ dùng để xếp thứ tự khi giảm RMSE ít nhất 10%; nếu không thì xếp theo khoảng cách rồi mật độ dân cư.
+   */
+  function vungMu(points, cells) {
+    var opt = { power: 2, k: 12 }, trong = points.filter(function (p) { return p.trong; }), co = trong.filter(function (p) { return p.v !== null && p.v !== undefined; });
+    if (trong.length < 2) return { loi: 'vùng thử nghiệm có dưới 2 điểm giám sát' };
+    var D = nnDistanceQuantiles(trong, [0.75, 0.9, 0.95]), cv = co.length > 2 ? looCV(co, opt) : null, tin = !!cv && cv.skillScore !== null && cv.skillScore >= 0.1 - 1e-12;
+    var out = cells.map(function (c) {
+      var d1 = nearest(points, c.lat, c.lng, 1, -1)[0].d, dan = c.density > 0;
+      return { lat: c.lat, lng: c.lng, density: c.density === undefined ? null : c.density, d1: d1, est: tin ? idwAt(co, c.lat, c.lng, opt, -1).est : null, mu75: dan && d1 > D[0], blind: dan && d1 > D[1], mu95: dan && d1 > D[2], priority: false };
+    });
+    var xep = out.filter(function (c) { return c.blind; }).sort(function (a, b) { return (tin ? b.est - a.est : 0) || b.d1 - a.d1 || b.density - a.density; });
+    var dem = function (k) { return out.filter(function (c) { return c[k]; }).length; };
+    return { options: opt, D: D, cv: cv, tin: tin, cells: out, xep: xep, n_diem: trong.length, n_co_gia_tri: co.length, n75: dem('mu75'), n90: xep.length, n95: dem('mu95'), nCells: out.length };
+  }
+
+  return { vungMu: vungMu, distM: distM, nearest: nearest, idwAt: idwAt, quantile: quantile, looCV: looCV, nnDistanceQuantiles: nnDistanceQuantiles, makeGrid: makeGrid, analyze: analyze };
 });

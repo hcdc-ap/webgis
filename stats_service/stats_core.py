@@ -7,6 +7,8 @@
 # mọi phép tính đều gọi thư viện đã kiểm định (scipy/statsmodels/sklearn).
 # =====================================================================
 from __future__ import annotations
+import itertools
+import math
 import time
 import numpy as np
 import pandas as pd
@@ -641,6 +643,8 @@ def sensitivity_analyses(df: pd.DataFrame, feature_cols: list, alpha: float = 0.
 # SPEC-018 mục 4.9 — Kiểm chứng trên bộ nghiên cứu 2026 (R_NC, 3 nhóm Jenks). Tách khỏi run_full_validation để số nền 2025 không đổi.
 # =====================================================================
 NHOM3 = ["Thấp", "Trung bình", "Cao"]
+# SPEC-036 (5.4): mốc theo số điểm không đạt trong phân tích chính, chỉ đặt ở đây
+BC_CO_KTC, BC_KET_LUAN, BC_CHINH_XAC = 5, 10, 20   # từ 5: có khoảng tin cậy của AUC; từ 10: được kết luận; dưới 20: p chính xác
 
 
 def _so_khong_dat(y):
@@ -665,6 +669,42 @@ def _auc_cum(y, s, cum, n_boot, seed):
     return {"auc": safe_float(a), "ci95": ci, "n_lap_hop_le": len(kq), "n_cum": int(len(uniq)), "lech_boot": safe_float(np.mean(kq) - a) if kq else None, "se_boot": safe_float(np.std(kq, ddof=1)) if len(kq) > 1 else None}
 
 
+def _tuyet_doi(a):
+    """AUC bằng 0 hoặc 1: hai nhóm tách hẳn, không tính được khoảng tin cậy."""
+    return a < 1e-12 or a > 1 - 1e-12
+
+
+def _hanley_mcneil(a, n1, n0):
+    """KTC 95% của AUC với sai số chuẩn Hanley–McNeil (1982), tính trên thang logit. Giả định các điểm độc lập."""
+    q1, q2 = a / (2 - a), 2 * a * a / (1 + a)
+    se = np.sqrt((a * (1 - a) + (n1 - 1) * (q1 - a * a) + (n0 - 1) * (q2 - a * a)) / (n1 * n0))
+    l, w = np.log(a / (1 - a)), st.norm.ppf(0.975) * se / (a * (1 - a))
+    return [safe_float(1 / (1 + np.exp(-v))) for v in (l - w, l + w)]
+
+
+def _ket_luan(k, auc, ci, ci_hm, p):
+    """Cách đọc định trước khi có từ 10 điểm không đạt: cả hai khoảng cùng một phía của 0,5; AUC bằng 0 hoặc 1 thì theo p chính xác."""
+    if k < BC_KET_LUAN:
+        return "khong_ket_luan"
+    if _tuyet_doi(auc):
+        return "chua_xac_dinh" if p >= 0.05 else "co_tin_hieu" if auc > 0.5 else "nguoc_chieu"
+    if None in (ci[0], ci_hm[0]):
+        return "chua_xac_dinh"
+    return "co_tin_hieu" if min(ci[0], ci_hm[0]) > 0.5 else "nguoc_chieu" if max(ci[1], ci_hm[1]) < 0.5 else "chua_xac_dinh"
+
+
+def _xu_huong_chinh_xac(obs, diem):
+    """p chính xác hai phía của Cochran–Armitage: mọi bảng cùng tổng biên, lệch khỏi kỳ vọng ít nhất bằng bảng quan sát. Số nguyên nên không sai số."""
+    n = [int(v) for v in obs.sum(1)]; x = [int(v) for v in obs[:, 1]]; N, k = sum(n), sum(x)
+    lech = lambda v: abs(N * sum(d * a for d, a in zip(diem, v)) - k * sum(d * m for d, m in zip(diem, n)))
+    t0 = lech(x); tong = 0
+    for v in itertools.product(*[range(min(m, k) + 1) for m in n[:-1]]):
+        v = (*v, k - sum(v))
+        if 0 <= v[-1] <= n[-1] and lech(v) >= t0:
+            tong += math.prod(math.comb(m, a) for m, a in zip(n, v))
+    return tong / math.comb(N, k)
+
+
 def _fisher_3x2(obs):
     """Fisher-Freeman-Halton chính xác cho bảng r x 2 (r <= 3): liệt kê mọi bảng cùng tổng biên, xác suất siêu bội từ scipy."""
     n = obs.sum(1).astype(int); k = int(obs[:, 1].sum())
@@ -686,12 +726,27 @@ def _phat_hien_top(y, s, ty_le=0.2):
 
 def _ranksum_chinh_xac(y, s):
     """p hai phía từ phân phối hoán vị đầy đủ của tổng hạng (kể cả khi trùng hạng)."""
-    h = np.rint(2 * st.rankdata(s)).astype(int); k = int(min(y.sum(), len(y) - y.sum())); nho = y == (1 if y.sum() == k else 0)
-    dp = np.zeros((k + 1, int(np.sort(h)[-k:].sum()) + 1)); dp[0, 0] = 1
-    for v in h:
-        dp[1:, v:] += dp[:-1, :dp.shape[1] - v].copy()
-    e = k * (len(y) + 1); lech = np.abs(np.arange(dp.shape[1]) - e)
-    return float(min(1.0, dp[k][lech >= abs(h[nho].sum() - e)].sum() / dp[k].sum()))
+    h = np.rint(2 * st.rankdata(s)).astype(int); n = len(h); k = int(min(y.sum(), n - y.sum())); nho = y == (1 if y.sum() == k else 0)
+    e = k * (n + 1); d = abs(int(h[nho].sum()) - e)
+
+    def duoi(v):   # số cách chọn k hạng có tổng cách kỳ vọng từ d trở lên về phía dưới; chỉ giữ phần dư so với tổng nhỏ nhất nên bảng gọn
+        x = e - d - int(v[:k].sum())
+        if x < 0:
+            return 0.0
+        dp = np.zeros((k + 1, x + 1)); dp[0, 0] = 1
+        for i, g in enumerate(v):
+            for j in range(min(i + 1, k), 0, -1):
+                c = g - v[j - 1]
+                if c > x:
+                    break
+                dp[j, c:] += dp[j - 1, :x + 1 - c]
+        return float(dp[k].sum())
+    h.sort()
+    return min(1.0, (duoi(h) + duoi(2 * (n + 1) - h[::-1])) / math.comb(n, k))
+
+
+def _tinh_chinh_xac(y, s):
+    return y.sum() < BC_CHINH_XAC or len(y) <= 200 or _tuyet_doi(roc_auc_score(y, s))   # từ 200 điểm trở xuống: như ranksum của Stata
 
 
 def _bang_stata(chinh, h, cot, co_hoi_quy):
@@ -706,13 +761,15 @@ def _bang_stata(chinh, h, cot, co_hoi_quy):
         diem = np.arange(1.0, 4) - (np.arange(1.0, 4) * obs.sum(1)).sum() / n; sxx = (obs.sum(1) * diem ** 2).sum()
         b = (diem * obs[:, 1]).sum() / sxx; se = np.sqrt(k / n * (1 - k / n) / sxx); lech = max(0.0, chi2 - (b / se) ** 2)
         ra["chi2"] = {"chi2": safe_float(chi2), "df": int(df), "p": safe_float(p)}
+        if k < BC_CHINH_XAC:
+            ra["xu_huong_p_chinh_xac"] = safe_float(_xu_huong_chinh_xac(obs[co], (np.arange(1, 4)[co]).tolist()))
         ra["xu_huong"] = {"thong_ke": safe_float(b), "se": safe_float(se), "z": safe_float(b / se), "p": safe_float(2 * st.norm.sf(abs(b / se))), "lech_chi2": safe_float(lech), "lech_df": int(df) - 1, "lech_p": safe_float(st.chi2.sf(lech, df - 1)) if df > 1 else None}
     hang = st.rankdata(s); t = np.unique(s, return_counts=True)[1].astype(float); v0 = (n - k) * k * (n + 1) / 12; dc = -(n - k) * k * (t ** 3 - t).sum() / (12 * n * (n - 1))
     ra["ranksum"] = {"tong_0": safe_float(hang[y == 0].sum()), "tong_1": safe_float(hang[y == 1].sum()), "var": safe_float(v0), "trung": safe_float(dc)}
     if v0 + dc > 0:
         z = (hang[y == 0].sum() - (n - k) * (n + 1) / 2) / np.sqrt(v0 + dc)
-        ra["ranksum"].update({"z": safe_float(z), "p": safe_float(2 * st.norm.sf(abs(z))), "p_chinh_xac": safe_float(_ranksum_chinh_xac(y, s)) if n <= 200 else None})
-    if min(k, n - k) > 1:   # sai số chuẩn DeLong
+        ra["ranksum"].update({"z": safe_float(z), "p": safe_float(2 * st.norm.sf(abs(z))), "p_chinh_xac": safe_float(_ranksum_chinh_xac(y, s)) if _tinh_chinh_xac(y, s) else None})
+    if min(k, n - k) > 1 and k >= BC_CO_KTC and not _tuyet_doi(roc_auc_score(y, s)):   # sai số chuẩn DeLong; dưới 5 điểm không đạt thì không báo cáo khoảng tin cậy nào của AUC
         c = s[y == 1][:, None] - s[y == 0][None, :]; c = (c > 0) + 0.5 * (c == 0); se = np.sqrt(c.mean(1).var(ddof=1) / k + c.mean(0).var(ddof=1) / (n - k))
         ra["roctab"] = {"auc": safe_float(c.mean()), "se": safe_float(se), "ci95": [safe_float(max(0.0, c.mean() - st.norm.ppf(0.975) * se)), safe_float(min(1.0, c.mean() + st.norm.ppf(0.975) * se))]}
     ra["nguong"] = [[float(c), float((s[y == 1] >= c).mean()), float((s[y == 0] < c).mean()), float(((s >= c) == (y == 1)).mean())] for c in np.unique(s)]   # ngưỡng, độ nhạy, độ đặc hiệu, tỷ lệ xếp đúng
@@ -725,9 +782,11 @@ def _bang_stata(chinh, h, cot, co_hoi_quy):
     return ra
 
 
-def _nghien_cuu_phu(d, n_boot, seed):
+def _nghien_cuu_phu(d):
+    """Phân tích phụ. Chỉ số nào không có thì ra["ly_do"][tên chỉ số] nói vì sao."""
     y, s = d["y"].values.astype(int), d["s"].values.astype(float)
-    ra = {}
+    vi_sao = "không có điểm nào vừa có kết cục vừa có R_NC" if not len(y) else "không có điểm không đạt" if not y.sum() else "không có điểm đạt" if y.all() else None
+    ra = {"ly_do": {c: vi_sao for c in ("so_sanh_nhom", "xu_huong", "mann_whitney", "youden", "top20")} if vi_sao else {}}
     co = [g for g in NHOM3 if (d["nhom"] == g).any()]
     obs = np.array([[int(((d["nhom"] == g) & (y == v)).sum()) for v in (0, 1)] for g in co], dtype=float).reshape(-1, 2)
     ra["nhom"] = [{"nhom": g, "n": int(o.sum()), "khong_dat": int(o[1]), "ty_le": safe_float(o[1] / o.sum()),
@@ -739,13 +798,16 @@ def _nghien_cuu_phu(d, n_boot, seed):
         ra["so_sanh_nhom"] = {"phep": "Fisher–Freeman–Halton" if it and len(co) > 2 else "Fisher" if it else "χ²", "thong_ke": None if it else safe_float(chi2),
                               "p": safe_float(p), "p_hien": format_p(p), "ky_vong_nho_nhat": safe_float(ky_vong.min())}
         x = Table(obs, shift_zeros=False).test_ordinal_association(row_scores=np.array([NHOM3.index(g) + 1.0 for g in co]), col_scores=np.array([0.0, 1.0]))
-        z = x.zscore * np.sqrt(obs.sum() / (obs.sum() - 1)); p = 2 * st.norm.sf(abs(z))   # SPEC-026: phương sai chia N như nptrend của Stata; statsmodels chia N - 1
-        ra["xu_huong"] = {"z": safe_float(z), "p": safe_float(p), "p_hien": format_p(p)}
-    if len(np.unique(y)) < 2:
+        z = x.zscore * np.sqrt(obs.sum() / (obs.sum() - 1)); xx = 2 * st.norm.sf(abs(z))   # SPEC-026: phương sai chia N như nptrend của Stata; statsmodels chia N - 1
+        cx = _xu_huong_chinh_xac(obs, [NHOM3.index(g) + 1 for g in co]) if y.sum() < BC_CHINH_XAC else None; p = xx if cx is None else cx
+        ra["xu_huong"] = {"z": safe_float(z), "p": safe_float(p), "p_hien": format_p(p), "p_xap_xi": safe_float(xx), "p_chinh_xac": safe_float(cx)}
+    elif not vi_sao:
+        ra["ly_do"].update(dict.fromkeys(("so_sanh_nhom", "xu_huong"), "các điểm chỉ thuộc một nhóm R_NC"))
+    if vi_sao:
         return ra
-    # SPEC-026: không hiệu chỉnh liên tục; từ 200 điểm trở xuống dùng p chính xác, như ranksum của Stata
+    # SPEC-026, 036: không hiệu chỉnh liên tục; p chính xác khi dưới 20 điểm không đạt, hoặc từ 200 điểm trở xuống như ranksum của Stata
     u, xx = st.mannwhitneyu(s[y == 1], s[y == 0], alternative="two-sided", method="asymptotic", use_continuity=False)
-    cx = _ranksum_chinh_xac(y, s) if len(y) <= 200 else None; p = xx if cx is None else cx
+    cx = _ranksum_chinh_xac(y, s) if _tinh_chinh_xac(y, s) else None; p = xx if cx is None else cx
     ra["mann_whitney"] = {"u": safe_float(u), "p": safe_float(p), "p_hien": format_p(p), "p_xap_xi": safe_float(xx), "p_chinh_xac": safe_float(cx), "trung_vi_khong_dat": safe_float(np.median(s[y == 1])), "trung_vi_dat": safe_float(np.median(s[y == 0]))}
     f, t, _ = roc_curve(y, s)
     ra["roc"] = {"fpr": f.tolist(), "tpr": t.tolist()}
@@ -754,13 +816,10 @@ def _nghien_cuu_phu(d, n_boot, seed):
         dt = s >= cat; tp, fn, tn, fp = int((dt & (y == 1)).sum()), int((~dt & (y == 1)).sum()), int((~dt & (y == 0)).sum()), int((dt & (y == 0)).sum())
         ra["youden"] = {"nguong": cat, "do_nhay": tp / (tp + fn), "do_nhay_ci95": [safe_float(v) for v in _wilson_ci(tp, tp + fn)],
                         "do_dac_hieu": tn / (tn + fp), "do_dac_hieu_ci95": [safe_float(v) for v in _wilson_ci(tn, tn + fp)]}
+    else:
+        ra["ly_do"]["youden"] = "không có ngưỡng nào tốt hơn xếp ngẫu nhiên"
     v, k = _phat_hien_top(y, s)
-    uniq, g = np.unique(d["cum"].values, return_inverse=True); tv = [np.where(g == i)[0] for i in range(len(uniq))]; rng, bs = np.random.RandomState(seed), []
-    for _ in range(n_boot):
-        ix = np.concatenate([tv[i] for i in rng.choice(len(uniq), size=len(uniq), replace=True)])
-        if y[ix].sum():
-            bs.append(_phat_hien_top(y[ix], s[ix])[0])
-    ra["top20"] = {"ty_le": v, "so_diem": k, "ci95": [safe_float(np.percentile(bs, 2.5)), safe_float(np.percentile(bs, 97.5))]}
+    ra["top20"] = {"ty_le": v, "so_diem": k, "ci95": list(_wilson_ci(v * y.sum(), int(y.sum())))}   # v * y.sum() có thể lẻ khi đồng hạng ở mốc 20%
     return ra
 
 
@@ -786,19 +845,27 @@ def run_research_validation(points: list, phuong_an: list, bootstrap_n: int = 20
         y = d["y"].values.astype(int); o = {"n": int(len(d)), "n_khong_dat": _so_khong_dat(y)}
         if len(np.unique(y)) < 2:
             return {**o, "ly_do": "không có điểm không đạt" if o["n_khong_dat"] == 0 else "không có điểm đạt"}
-        s = d["s"].values.astype(float)
-        return {**o, **(_auc_cum(y, s, d["cum"].values.astype(str), bootstrap_n, random_state) if boot else {"auc": safe_float(roc_auc_score(y, s))})}
+        s = d["s"].values.astype(float); a = float(roc_auc_score(y, s)); k = o["n_khong_dat"]; o["auc"] = a
+        if not boot:
+            return o
+        if k < BC_CO_KTC or _tuyet_doi(a):
+            return {**o, "ly_do_ktc": f"dưới {BC_CO_KTC} điểm không đạt" if k < BC_CO_KTC else "AUC bằng 0 hoặc 1"}
+        return {**o, **_auc_cum(y, s, d["cum"].values.astype(str), bootstrap_n, random_state), "ci95_hm": _hanley_mcneil(a, k, len(y) - k)}
 
-    chinh = tach(kq_cot["r_nc"]); pc = auc(chinh); k = pc["n_khong_dat"]
-    pc["ket_luan"] = "thieu_du_lieu" if pc["n"] == 0 else "mo_ta" if k == 0 else "mot_lop" if k == pc["n"] else "khong_ket_luan" if k < 10 else "tham_do"
+    chinh = tach(kq_cot["r_nc"]); pc = auc(chinh); k = pc["n_khong_dat"]; phu = _nghien_cuu_phu(chinh)
+    pc["ket_luan"] = "thieu_du_lieu" if pc["n"] == 0 else "mo_ta" if k == 0 else "mot_lop" if k == pc["n"] else _ket_luan(k, pc["auc"], pc.get("ci95"), pc.get("ci95_hm"), phu["mann_whitney"]["p"])
+    pc["muc"] = "0" if k == 0 else f"1–{BC_CO_KTC - 1}" if k < BC_CO_KTC else f"{BC_CO_KTC}–{BC_KET_LUAN - 1}" if k < BC_KET_LUAN else f"từ {BC_KET_LUAN}"
+    if 0 < k < BC_CO_KTC and "auc" in pc:   # vị trí từng điểm không đạt trong bảng xếp hạng R_NC; i = thứ tự trong points
+        r = chinh["s"]; pc["vi_tri"] = [{"i": int(i), "hang": int((r > r[i]).sum()) + 1, "cung_hang": int((r == r[i]).sum())} for i in chinh.index[chinh["y"] == 1]]
+    pc["n_khong_dat_bi_loai"] = int((kq_cot["khong_dat"].eq(1) & kq_cot["r_nc"].isna()).sum())
     pc["n_muc_3"] = int(muc_3.sum()); pc["n_khong_co_ket_cuc"] = int(kq_cot["khong_dat"].isna().sum() - muc_3.sum()); pc["n_khong_co_diem"] = int((kq_cot["khong_dat"].notna() & kq_cot["r_nc"].isna()).sum())
     s = chinh["s"]
     pc["phan_bo"] = {t: safe_float(v) for t, v in zip(("nho_nhat", "q1", "trung_vi", "q3", "lon_nhat"), np.percentile(s, [0, 25, 50, 75, 100]))} if len(s) else None
 
-    do_nhay, phu, muc = [], _nghien_cuu_phu(chinh, bootstrap_n, random_state) if len(chinh) else {}, {}
+    do_nhay, muc = [], {}
     for v in phuong_an:
         if v.get("ly_do"):
-            (do_nhay.append(v) if v["loai"] != "phu" else phu.__setitem__("auc_kn", v)); continue
+            (do_nhay.append(v) if v["loai"] != "phu" else phu.__setitem__("auc_" + v["ma"], v)); continue
         d = tach(pd.to_numeric(pd.Series(v["r_nc"]), errors="coerce"))
         if v["loai"] == "trong_so":
             x = auc(d, False)
@@ -807,7 +874,7 @@ def run_research_validation(points: list, phuong_an: list, bootstrap_n: int = 20
             continue
         x = {"ma": v["ma"], "ten": v["ten"], **auc(d)}
         if v["loai"] == "phu":
-            phu["auc_kn"] = x
+            phu["auc_" + v["ma"]] = x   # auc_kn, auc_hq
         else:
             do_nhay.append(x)
 
@@ -815,9 +882,9 @@ def run_research_validation(points: list, phuong_an: list, bootstrap_n: int = 20
         do_nhay.append({"ma": ma, "ten": ten, "ly_do": ly_do} if ly_do else {"ma": ma, "ten": ten, **auc(tach(kq_cot["r_nc"], **kw))})
     them("gop_dot_xuat", "Gộp thêm mẫu đột xuất", y=kq_cot["khong_dat_gop"])
     mot_mau = bool((df["n_mau"] <= 1).all())
-    them("mau_dau", "Chỉ mẫu đầu tiên của mỗi điểm", "mỗi điểm chỉ có một mẫu nên trùng với phân tích chính" if mot_mau else None, y=kq_cot["khong_dat_mau_dau"])
+    them("mau_dau", "Chỉ mẫu đầu tiên của mỗi điểm", "không áp dụng, mỗi điểm chỉ có một mẫu định kỳ" if mot_mau else None, y=kq_cot["khong_dat_mau_dau"])
     if mot_mau:
-        them("so_mau", "Hiệu chỉnh theo số lần lấy mẫu", "mỗi điểm chỉ có một mẫu nên không áp dụng được")
+        them("so_mau", "Hiệu chỉnh theo số lần lấy mẫu", "không áp dụng, mỗi điểm chỉ có một mẫu định kỳ")
     else:
         do_nhay.append({"ma": "so_mau", "ten": "Hiệu chỉnh theo số lần lấy mẫu", **_hieu_chinh_so_mau(chinh.assign(n_mau=df["n_mau"]))})
     them("nhom_a", "Chỉ mẫu đủ thông số nhóm A", "chưa có danh mục nhóm A" if df["du_nhom_a"].isna().all() else None, y=kq_cot["khong_dat_nhom_a"])
@@ -843,7 +910,7 @@ def run_research_validation(points: list, phuong_an: list, bootstrap_n: int = 20
 def _hieu_chinh_so_mau(d):
     y = d["y"].astype(int)
     if y.sum() < 20 or (1 - y).sum() < 20:
-        return {"ly_do": "dưới 10 điểm không đạt cho mỗi biến"}
+        return {"ly_do": "số điểm không đạt hoặc số điểm đạt dưới 20"}
     kq, cb = _fit_logit_safe(y, sm.add_constant(pd.DataFrame({"r_nc": d["s"].astype(float), "log_so_mau": np.log(d["n_mau"].astype(float))})))
     return {"n": int(len(d)), "n_khong_dat": int(y.sum()), "or_r_nc_moi_0_1": safe_float(np.exp(kq.params["r_nc"] / 10)), "p": safe_float(kq.pvalues["r_nc"])} if kq is not None else {"ly_do": "; ".join(cb)}
 

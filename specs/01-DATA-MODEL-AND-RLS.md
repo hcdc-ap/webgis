@@ -89,8 +89,11 @@ Ký hiệu: **R** đọc, **W** ghi (insert/update/delete tùy chính sách), **
 | `profiles` | — | R chính mình | R chính mình (chính sách chỉ cho xem hồ sơ của chính người dùng) |
 
 Lưu ý đã quan sát (chưa kết luận lỗi, cần spec mới nếu muốn đổi): `ai_daily_insights` chỉ `service_role` ghi; `criteria_weights`, `delphi_criteria` đọc công khai theo thiết kế hiện tại. `delphi_experts` đóng đọc công khai từ SPEC-018 (hiệu lực trên DB khi áp `sql/delphi_ahp_de_cuong_20261225.sql`).
+| `research_nhat_ky_cham`, `research_ra_ket_luan` | `dataset_id` | SPEC-036 C. Chỉ admin đọc và **chỉ thêm**, không ai sửa hay xóa; người nhập và thời điểm do máy chủ ghi. Nhật ký chấm: mã băm trọng số, số điểm có R, lý do. Rà kết luận: chỉ sau khi mở kết quả, cột `truoc` do trigger lấy từ phiếu mẫu, lần rà mới nhất có hiệu lực, `water_reports` giữ nguyên. |
 
 ## 4. Hàm RPC chính và quyền thực thi
+
+`research_lock` (SPEC-036 C) từ chối thêm khi còn điểm chưa xếp mức định vị, điểm Mức 3 hoặc giếng khoan có R, phân loại tiêu chí khác danh sách đã chốt trước AHP, hoặc thiếu bộ trọng số bỏ nhóm cấp nước mà không ghi lý do; lưu `bam_mau`, `bam_nguong` vào `research_locks`. `research_open_outcome` tính lại hai mã này và từ chối mở khi danh sách mẫu hoặc bảng ngưỡng đã đổi.
 
 `research_chot_danh_sach_ahp(p_dataset, p_ket_qua, p_cap_nhat)` (SPEC-036, chỉ admin): ghi danh sách do `ScoringCore.chonTieuChi` tính, từ chối khi danh sách không khớp tiêu chí được giữ sau Delphi, thiếu mức định vị, dữ liệu điểm đã đổi, quá 7 tiêu chí một nhóm, hoặc đổi danh sách khi đã có phiếu AHP.
 

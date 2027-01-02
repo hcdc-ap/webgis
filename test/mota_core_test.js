@@ -50,4 +50,10 @@ const B2 = C.moTaB([mau[0]], [{ stt: 1, diem_id: 'P1', hl: 'Đ', gt: { ecoli: 0,
 assert.strictEqual(dong(B2.b32, 'Nhóm', 'Nhóm A').tong.n, 0); assert(B2.canh_bao.some((c) => /^1 giá trị/.test(c)));
 // Wilson: ví dụ 15/50 -> 0,1910 đến 0,4375
 assert.deepStrictEqual(C.wilson(15, 50).map((v) => +v.toFixed(4)), [0.191, 0.4375]); assert.deepStrictEqual(C.wilson(0, 0), [null, null]);
+// SPEC-036 (5.3): mẫu K/Đ lệch với từng thông số
+{
+  const ng = [{ param_code: 'ecoli', limit_min: null, limit_max: 0 }, { param_code: 'ph', limit_min: 6, limit_max: 8.5 }], m = (stt, hl_goc, gt, x) => ({ stt, diem_id: 'P' + stt, hl_goc, hl: hl_goc, da_ra: false, gt, ...x });
+  const ds = C.doiChieuKetLuan([m(1, 'K', { ecoli: '0', ph: '7' }), m(2, 'Đ', { ecoli: '3', ph: '9' }), m(3, null, { ph: '5' }), m(4, 'Đ', { ecoli: 'KPH', ph: '7,1' }), m(5, 'K', { ecoli: '<1', ph: '9' }), m(6, null, { ph: '7' }), m(7, 'Đ', { ecoli: '2' }, { hl: 'K', da_ra: true })], ng);
+  assert.deepStrictEqual(ds.map((x) => [x.stt, x.theo_thong_so, x.ngoai.map((t) => t.ma).join(), x.da_ra]), [[1, 'Đ', '', false], [2, 'K', 'ecoli,ph', false], [3, 'K', 'ph', false], [7, 'K', 'ecoli', true]]);
+}
 console.log('mota_core_test: đạt');

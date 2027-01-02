@@ -390,28 +390,33 @@
     var kv = Array.from(new Set(ds.map(khuVuc).filter(Boolean))).sort();
     return Object.assign(tl(ds), { khu_vuc: kv.map(function (k) { return Object.assign({ ma: k }, tl(ds.filter(function (p) { return khuVuc(p) === k; }))); }) });
   }
+  var pt = function (v) { return (100 * v).toFixed(1).replace('.', ',') + '%'; };
+  /** Tỷ lệ điểm có dữ liệu, chốt BB/TC (70% chung và 50% từng khu vực), tiêu chí cùng giá trị. cb: điểm trong phạm vi, đã qua chuanBiDiem. */
+  function xetDuLieu(cb, ma, batBuoc) {
+    var cf = CRITERIA_MAP[ma];
+    if (!cf) throw new Error('Tiêu chí không có cột dữ liệu: ' + ma);
+    var gt = function (p) { return getFeatureValue(p, cf); }, t = tyLeTheoKhuVuc(cb, function (p) { return gt(p) !== null; });
+    var bb = batBuoc && t.ty_le >= NGUONG_BAT_BUOC - 1e-12 && t.khu_vuc.every(function (k) { return k.ty_le >= NGUONG_KHU_VUC - 1e-12; });
+    return { ma: ma, n: t.n, tong: t.tong, ty_le: t.ty_le, khu_vuc: t.khu_vuc, du_kien: batBuoc ? 'BB' : 'TC', chot: bb ? 'BB' : 'TC',
+      ly_do_chuyen: batBuoc && !bb ? (t.ty_le < NGUONG_BAT_BUOC - 1e-12 ? 'Có dữ liệu ở ' + pt(t.ty_le) + ' số điểm, dưới 70%' : 'Có khu vực dưới 50% số điểm có dữ liệu') : null,
+      cung_gia_tri: t.n > 0 && new Set(cb.map(gt).filter(hopLe)).size === 1 };
+  }
   /**
    * Chọn tiêu chí vào AHP từ các tiêu chí được giữ sau Delphi, thứ tự cố định: cùng giá trị -> BB/TC -> TC thiếu dữ liệu -> chồng lấn -> tối đa 7 mỗi nhóm.
    * KHÔNG nhận và không đọc kết cục đạt/không đạt.
    * @param {Array} points dòng research_points  @param {Array<{ma_tieu_chi,nhom,bat_buoc,mqi,icvi}>} criteria dòng delphi_criteria
    */
   function chonTieuChi(points, criteria) {
-    var ds = points.filter(trongPhamVi), cach = cachDoGieng(ds), cb = chuanBiDiem(ds, false, cach), pt = function (v) { return (100 * v).toFixed(1).replace('.', ',') + '%'; };
+    var ds = points.filter(trongPhamVi), cach = cachDoGieng(ds), cb = chuanBiDiem(ds, false, cach);
     var tc = criteria.map(function (c) {
-      var cf = CRITERIA_MAP[c.ma_tieu_chi];
-      if (!cf) throw new Error('Tiêu chí không có cột dữ liệu: ' + c.ma_tieu_chi);
-      var gt = function (p) { return getFeatureValue(p, cf); }, t = tyLeTheoKhuVuc(cb, function (p) { return gt(p) !== null; });
-      var thap = t.khu_vuc.filter(function (k) { return k.ty_le < NGUONG_KHU_VUC - 1e-12; });
-      var bb = !!c.bat_buoc && t.ty_le >= NGUONG_BAT_BUOC - 1e-12 && !thap.length;
-      return { ma: c.ma_tieu_chi, nhom: c.nhom, mqi: Number(c.mqi), icvi: Number(c.icvi), n: t.n, tong: t.tong, ty_le: t.ty_le, khu_vuc: t.khu_vuc, du_kien: c.bat_buoc ? 'BB' : 'TC', chot: bb ? 'BB' : 'TC',
-        ly_do_chuyen: c.bat_buoc && !bb ? (t.ty_le < NGUONG_BAT_BUOC - 1e-12 ? 'Có dữ liệu ở ' + pt(t.ty_le) + ' số điểm, dưới 70%' : 'Có khu vực dưới 50% số điểm có dữ liệu') : null,
-        giu: true, ly_do: null, _mot: t.n > 0 && new Set(cb.map(gt).filter(hopLe)).size === 1 };
+      var x = xetDuLieu(cb, c.ma_tieu_chi, !!c.bat_buoc);
+      return Object.assign({ ma: x.ma, nhom: c.nhom, mqi: Number(c.mqi), icvi: Number(c.icvi) }, x, { giu: true, ly_do: null });
     });
     var bo = function (t, ly) { t.giu = false; t.ly_do = ly; };
     tc.forEach(function (t) {
-      if (t._mot) bo(t, 'Cùng một giá trị ở mọi điểm có dữ liệu, không phân biệt được các điểm');
+      if (t.cung_gia_tri) bo(t, 'Cùng một giá trị ở mọi điểm có dữ liệu, không phân biệt được các điểm');
       else if (t.chot === 'TC' && t.ty_le < NGUONG_TUY_CHON - 1e-12) bo(t, 'Có dữ liệu ở ' + pt(t.ty_le) + ' số điểm, dưới 50%');
-      delete t._mot;
+      delete t.cung_gia_tri;
     });
     var hon = function (a, b, coTyLe) { return b.mqi - a.mqi || b.icvi - a.icvi || (coTyLe ? b.ty_le - a.ty_le : 0) || (a.ma < b.ma ? -1 : 1); }, con = function () { return tc.filter(function (t) { return t.giu; }); };
     var cap = capChongLan(cb, con().map(function (t) { return t.ma; }));
@@ -456,20 +461,25 @@
    */
   function chamBoDuLieu(points, weightRows, batBuocDuKien, tuy) {
     tuy = tuy || {};
-    var cachDo = tuy.cachDoGieng || cachDoGieng(points), ds = chuanBiDiem(points, tuy.giuUocLuong, cachDo), codes = weightRows.map(function (w) { return w.ma_tieu_chi; });
-    var W = tuy.trongSoBang ? codes.map(function (c) { return { ma_tieu_chi: c, w_toan_cuc: 1 / codes.length }; }) : weightRows;
-    var la = codes.filter(function (c) { return !CRITERIA_MAP[c]; });
-    if (la.length) throw new Error('Tiêu chí không có cột dữ liệu: ' + la.join(', '));
-    var tieuChi = codes.map(function (c) {
-      var n = ds.filter(function (p) { return getFeatureValue(p, CRITERIA_MAP[c]) !== null; }).length, tl = ds.length ? n / ds.length : 0, dk = batBuocDuKien.indexOf(c) >= 0;
-      return { ma: c, n: n, ty_le: tl, du_kien: dk ? 'BB' : 'TC', chot: dk && tl >= NGUONG_BAT_BUOC - 1e-12 ? 'BB' : 'TC' };
-    });
-    var BB = tieuChi.filter(function (t) { return t.chot === 'BB'; }).map(function (t) { return t.ma; });
+    // SPEC-036 (5.3): điểm Mức 3 và giếng khoan tự khai thác vẫn có dòng kết quả nhưng không được chấm và không tham gia phép tính nào
+    var trong = points.filter(trongPhamVi), cachDo = tuy.cachDoGieng || cachDoGieng(trong), ds = chuanBiDiem(trong, tuy.giuUocLuong, cachDo), moiTC = weightRows.map(function (w) { return w.ma_tieu_chi; });
+    var tieuChi = moiTC.map(function (c) { return xetDuLieu(ds, c, batBuocDuKien.indexOf(c) >= 0); });
+    var codes = tieuChi.filter(function (t) { return !t.cung_gia_tri; }).map(function (t) { return t.ma; });   // tiêu chí cùng giá trị: bỏ khỏi phép tính và khỏi tổng trọng số
+    var W = tuy.trongSoBang ? codes.map(function (c) { return { ma_tieu_chi: c, w_toan_cuc: 1 / codes.length }; }) : weightRows.filter(function (w) { return codes.indexOf(w.ma_tieu_chi) >= 0; });
+    var BB = tieuChi.filter(function (t) { return t.chot === 'BB' && !t.cung_gia_tri; }).map(function (t) { return t.ma; }), tongW = W.reduce(function (s, w) { return s + Number(w.w_toan_cuc); }, 0);
     var ch = computeNormalizationParams(ds, codes, tuy.phanVi), WN = W.filter(function (w) { return laNguyCo(w.ma_tieu_chi); });
-    var tinh = function (p, w, bb) { return w.length ? computeRiskScoreForPoint(p, w, ch, { minCoverage: DO_PHU_TOI_THIEU, requiredCodes: bb }) : { R: null, coverage: 0 }; };
-    var diem = ds.map(function (p) {
-      var r = tinh(p, W, BB), n = tinh(p, WN, BB.filter(laNguyCo));
-      return { diem_id: p.diem_id, do_phu_r: r.coverage, r: r.R, xep_hang: null, do_phu_nc: n.coverage, r_nc: n.R, nhom_nc: null };
+    var tinh = function (p, w, bb) {
+      var k = w.length ? computeRiskScoreForPoint(p, w, ch, { minCoverage: DO_PHU_TOI_THIEU, requiredCodes: bb }) : { R: null, coverage: 0 };
+      if (k.R !== null) k.R = Number(k.R.toFixed(12));   // điểm bằng nhau không được tách hạng vì sai số dấu phẩy động
+      return k;
+    };
+    var cb = new Map(ds.map(function (p) { return [p.diem_id, p]; }));
+    var diem = points.map(function (p) {
+      if (!cb.has(p.diem_id)) return { diem_id: p.diem_id, do_phu_r: 0, r: null, r_thap: null, r_cao: null, xep_hang: null, do_phu_nc: 0, r_nc: null, nhom_nc: null, ngoai_pham_vi: Number(p.muc_dinh_vi) === 3 ? 'muc_3' : 'gieng' };
+      var q = cb.get(p.diem_id), r = tinh(q, W, BB), n = tinh(q, WN, BB.filter(laNguyCo));
+      // khoảng R khi thay mọi giá trị thiếu bằng 0 rồi bằng 1, dùng trọng số gốc
+      var thap = r.R === null ? null : Math.min(1, Object.keys(r.detail).reduce(function (s, c) { return s + r.detail[c].w_goc * r.detail[c].gia_tri_chuan_hoa; }, 0) / tongW);
+      return { diem_id: p.diem_id, do_phu_r: r.coverage, r: r.R, r_thap: thap, r_cao: thap === null ? null : Math.min(1, thap + 1 - r.coverage), xep_hang: null, do_phu_nc: n.coverage, r_nc: n.R, nhom_nc: null };
     });
     var R = diem.map(function (d) { return d.r; }).filter(hopLe), NC = diem.map(function (d) { return d.r_nc; }).filter(hopLe);
     var jenks = jenksBreaks(NC, 3), tert = tertileBreaks(NC), giong = 0;
@@ -477,15 +487,26 @@
       if (hopLe(d.r)) d.xep_hang = 1 + R.filter(function (x) { return x > d.r; }).length;
       d.nhom_nc = nhom3(d.r_nc, jenks); if (d.nhom_nc && d.nhom_nc === nhom3(d.r_nc, tert)) giong++;
     });
+    var haiDiem = diem.filter(function (d) { return hopLe(d.r) && hopLe(d.r_nc); }), coBP = codes.some(function (c) { return !laNguyCo(c); });
     return {
-      diem: diem, tieu_chi: tieuChi, bat_buoc: BB, chuan_hoa: ch, jenks_r_nc: jenks, tertile_r_nc: tert,
+      diem: diem, tieu_chi: tieuChi, bat_buoc: BB, bo_cung_gia_tri: moiTC.filter(function (c) { return codes.indexOf(c) < 0; }),
+      // không còn BP01, BP02 trong phép tính thì R trùng R_NC: không báo cáo tương quan
+      r_trung_r_nc: !coBP, rho_r_r_nc: coBP && haiDiem.length > 2 ? spearman(haiDiem.map(function (d) { return d.r; }), haiDiem.map(function (d) { return d.r_nc; })) : null,
+      bo_muc3: diem.filter(function (d) { return d.ngoai_pham_vi === 'muc_3'; }).length, bo_gieng: diem.filter(function (d) { return d.ngoai_pham_vi === 'gieng'; }).length,
+      chuan_hoa: ch, jenks_r_nc: jenks, tertile_r_nc: tert,
       chuan_hoa_p5_p95: computeNormalizationParams(ds, codes, [0.05, 0.95]),   // khóa sẵn cho phân tích độ nhạy
       khop_tertile: jenks && NC.length ? giong / NC.length : null, chong_lan: capChongLan(ds, codes),
-      xr08_khong_xet_man: codes.indexOf('KN08') >= 0 && khongXetMan(points),
-      xr07_cach_do: codes.indexOf('KN07') >= 0 ? cachDo : null,
+      xr08_khong_xet_man: moiTC.indexOf('KN08') >= 0 && khongXetMan(trong),
+      xr07_cach_do: moiTC.indexOf('KN07') >= 0 ? cachDo : null,
       n: ds.length, n_r: R.length, n_r_nc: NC.length, ty_le_du_dieu_kien: ds.length ? R.length / ds.length : 0,
-      trong_so: W.reduce(function (o, w) { o[w.ma_tieu_chi] = Number(w.w_toan_cuc); return o; }, {}),
+      trong_so: (tuy.trongSoBang ? W : weightRows).reduce(function (o, w) { o[w.ma_tieu_chi] = Number(w.w_toan_cuc); return o; }, {}),   // bản gốc, gồm cả tiêu chí cùng giá trị
     };
+  }
+  /** Tỷ lệ điểm đủ điều kiện xếp hạng theo từng nhóm (khu vực, loại mẫu); chỉ tính điểm trong phạm vi. diem: kết quả chamBoDuLieu, cùng thứ tự với points. */
+  function duDieuKienTheo(points, diem, tenNhom) {
+    var o = new Map();
+    points.forEach(function (p, i) { if (!trongPhamVi(p)) return; var t = tenNhom(p), x = o.get(t) || { ten: t, n: 0, tong: 0 }; x.tong++; if (hopLe(diem[i].r)) x.n++; o.set(t, x); });
+    return Array.from(o.values()).map(function (x) { return Object.assign(x, { ty_le: x.n / x.tong }); }).sort(function (a, b) { return a.ten < b.ten ? -1 : 1; });
   }
 
   /**
@@ -497,11 +518,13 @@
     var W = Object.keys(khoa.trong_so).sort().map(function (c) { return { ma_tieu_chi: c, w_toan_cuc: khoa.trong_so[c] }; });
     var BB = khoa.tieu_chi.filter(function (t) { return t.du_kien === 'BB'; }).map(function (t) { return t.ma; }), co = function (c) { return c in khoa.trong_so; };
     // mọi phương án giữ cách đo XR07 của phân tích chính
-    var cd = cachDoGieng(points), cham = function (p, w, bb, tuy) { return chamBoDuLieu(p, w, bb, Object.assign({ cachDoGieng: cd }, tuy)); };
+    var cd = cachDoGieng(points.filter(trongPhamVi)), cham = function (p, w, bb, tuy) { return chamBoDuLieu(p, w, bb, Object.assign({ cachDoGieng: cd }, tuy)); };
     var goc = cham(points, W, BB), pa = [], lay = function (k) { return k.diem.map(function (d) { return d.r_nc; }); };
     var them = function (ma, ten, loai, k) { pa.push({ ma: ma, ten: ten, loai: loai, r_nc: lay(k) }); };
-    var kn = W.filter(function (w) { return /^KN/.test(w.ma_tieu_chi); });
-    if (kn.length) them('kn', 'Chỉ nhóm Khả năng xảy ra', 'phu', cham(points, kn, BB)); else pa.push({ ma: 'kn', ten: 'Chỉ nhóm Khả năng xảy ra', loai: 'phu', ly_do: 'không còn tiêu chí nào của nhóm này' });
+    [['kn', /^KN/, 'Chỉ nhóm Khả năng xảy ra'], ['hq', /^HQ/, 'Chỉ nhóm Hậu quả']].forEach(function (x) {
+      var w = W.filter(function (v) { return x[1].test(v.ma_tieu_chi) && goc.bo_cung_gia_tri.indexOf(v.ma_tieu_chi) < 0; });
+      if (w.length) them(x[0], x[2], 'phu', cham(points, w, BB)); else pa.push({ ma: x[0], ten: x[2], loai: 'phu', ly_do: 'không còn tiêu chí nào của nhóm này' });
+    });
     them('bang', 'Trọng số bằng nhau', 'do_nhay', cham(points, W, BB, { trongSoBang: true }));
     them('p5_95', 'Chuẩn hóa theo phân vị 5–95', 'do_nhay', cham(points, W, BB, { phanVi: [0.05, 0.95] }));
     them('uoc_luong', 'Dùng cả giá trị ước lượng', 'do_nhay', cham(points, W, BB, { giuUocLuong: true }));
@@ -517,12 +540,20 @@
     if (con.length === W.length) pa.push({ ma: 'bo_su_viec', ten: tenSV, loai: 'do_nhay', ly_do: 'không tiêu chí nào trong ba tiêu chí này được giữ sau Delphi' });
     else if (!con.some(function (w) { return laNguyCo(w.ma_tieu_chi); })) pa.push({ ma: 'bo_su_viec', ten: tenSV, loai: 'do_nhay', ly_do: 'không còn tiêu chí nào khác để tính R_NC' });
     else them('bo_su_viec', tenSV, 'do_nhay', cham(points, con, BB));
-    if (goc.ty_le_du_dieu_kien < 0.7) them('bo_bb', 'Cho phép thiếu tiêu chí bắt buộc (thăm dò)', 'do_nhay', cham(points, W, []));
+    var bcn = khoa.trong_so_bo_cap_nuoc, tenCN = 'Bỏ nhóm chuyên gia đơn vị cấp nước';
+    if (bcn) them('bo_cap_nuoc', tenCN, 'do_nhay', cham(points, W.map(function (w) { return { ma_tieu_chi: w.ma_tieu_chi, w_toan_cuc: bcn[w.ma_tieu_chi] }; }), BB));
+    else pa.push({ ma: 'bo_cap_nuoc', ten: tenCN, loai: 'do_nhay', ly_do: khoa.ly_do_bo_cap_nuoc || 'bản khóa không có bộ trọng số này' });
+    // tiêu chí có dữ liệu ở mọi điểm được xếp hạng: không điểm nào phải chuẩn hóa lại trọng số
+    var cb = chuanBiDiem(points, false, cd), xep = cb.filter(function (p, i) { return hopLe(goc.diem[i].r); }), day = W.filter(function (w) { return xep.length && xep.every(function (p) { return getFeatureValue(p, CRITERIA_MAP[w.ma_tieu_chi]) !== null; }); });
+    var tenDay = 'Chỉ tiêu chí có dữ liệu ở mọi điểm được xếp hạng';
+    if (day.some(function (w) { return laNguyCo(w.ma_tieu_chi) && goc.bo_cung_gia_tri.indexOf(w.ma_tieu_chi) < 0; })) them('du_du_lieu', tenDay, 'do_nhay', cham(points, day, BB));
+    else pa.push({ ma: 'du_du_lieu', ten: tenDay, loai: 'do_nhay', ly_do: 'không tiêu chí nào của R_NC có dữ liệu ở mọi điểm được xếp hạng' });
+    them('bo_bb', 'Cho phép thiếu tiêu chí bắt buộc', 'do_nhay', cham(points, W, []));
     // từng trọng số thay đổi, các trọng số còn lại co giãn theo tỷ lệ để tổng bằng 1
     if (W.length > 1) [-0.2, -0.1, 0.1, 0.2].forEach(function (t) { W.forEach(function (w) {
       var moi = Math.min(1, w.w_toan_cuc * (1 + t));
       var k = cham(points, W.map(function (v) { return { ma_tieu_chi: v.ma_tieu_chi, w_toan_cuc: v === w ? moi : v.w_toan_cuc * (1 - moi) / (1 - w.w_toan_cuc) }; }), BB);
-      pa.push({ ma: 'w_' + w.ma_tieu_chi + '_' + t, ten: maHienThi(w.ma_tieu_chi) + (t > 0 ? ' +' : ' −') + Math.abs(t * 100) + '%', loai: 'trong_so', muc: Math.abs(t * 100), r_nc: lay(k), giu_hang: doOnDinhHang(goc.diem, k.diem) });
+      pa.push({ ma: 'w_' + w.ma_tieu_chi + '_' + t, ten: maHienThi(w.ma_tieu_chi) + (t > 0 ? ' +' : ' −') + Math.abs(t * 100) + '%', loai: 'trong_so', muc: Math.abs(t * 100), r_nc: lay(k), r: k.diem.map(function (d) { return d.r; }), giu_hang: doOnDinhHang(goc.diem, k.diem) });
     }); });
     return { goc: goc, phuong_an: pa };
   }
@@ -535,6 +566,18 @@
       return ds.map(function (d) { return hopLe(d.r) && d.r >= o - 1e-12; });
     }, tx = top(a), ty = top(b);
     return { spearman: spearman(x, y), giu_top20: tx.filter(function (z, i) { return z && ty[i]; }).length / tx.filter(Boolean).length };
+  }
+
+  // SPEC-036 (5.4): độ ổn định hạng R khi đổi trọng số, tính riêng trong từng khu vực hoặc loại mẫu. Hệ số thấp nhất của mỗi mức; dưới 3 điểm có R thì null. Không dùng kết cục.
+  function onDinhTheo(points, goc, phuongAn, tenNhom) {
+    var o = new Map(); points.forEach(function (p, i) { if (!trongPhamVi(p)) return; var t = tenNhom(p); if (!o.has(t)) o.set(t, []); o.get(t).push(i); });
+    return Array.from(o, function (x) {
+      var g = x[1].map(function (i) { return goc[i]; }), thap = function (muc) {
+        var v = phuongAn.filter(function (a) { return a.loai === 'trong_so' && Math.round(a.muc) === muc; }).map(function (a) { return doOnDinhHang(g, x[1].map(function (i) { return { r: a.r[i] }; })); }).filter(function (k) { return k && hopLe(k.spearman); });
+        return v.length ? Math.min.apply(null, v.map(function (k) { return k.spearman; })) : null;
+      };
+      return { ten: x[0], n: g.filter(function (d) { return hopLe(d.r); }).length, spearman_10: thap(10), spearman_20: thap(20) };
+    }).sort(function (a, b) { return a.ten < b.ten ? -1 : 1; });
   }
 
   // Đọc tệp xếp mức định vị (Bảng 2.6). Ô mức trống là chưa xếp, bỏ qua; không tự gán.
@@ -554,9 +597,9 @@
 
   return {
     docDinhVi: docDinhVi, NGUONG_DE_CUONG: NGUONG_DE_CUONG, cachDoGieng: cachDoGieng,
-    khongXetMan: khongXetMan, chuanBiDiem: chuanBiDiem, phuongAnDoNhay: phuongAnDoNhay,
+    khongXetMan: khongXetMan, chuanBiDiem: chuanBiDiem, phuongAnDoNhay: phuongAnDoNhay, onDinhTheo: onDinhTheo,
     maHienThi: maHienThi, boUocLuong: boUocLuong, jenksBreaks: jenksBreaks, tertileBreaks: tertileBreaks, nhom3: nhom3, spearman: spearman,
-    capChongLan: capChongLan, chonTieuChi: chonTieuChi, chamBoDuLieu: chamBoDuLieu,
+    capChongLan: capChongLan, chonTieuChi: chonTieuChi, chamBoDuLieu: chamBoDuLieu, trongPhamVi: trongPhamVi, khuVuc: khuVuc, duDieuKienTheo: duDieuKienTheo,
     roundTo5: roundTo5,
     getFeatureValue: getFeatureValue,
     makePointCode: makePointCode,

@@ -17,12 +17,13 @@ k = S.chamBoDuLieu(pts, W, ['KN01', 'KN02', 'DBP01']); d = Object.fromEntries(k.
 assert.deepStrictEqual(k.bat_buoc, ['KN01', 'DBP01'], 'KN02 co 3/5 du lieu phai chuyen TC'); assert.strictEqual(d.e.r, null); assert.ok(d.c.r !== null);
 k = S.chamBoDuLieu(pts.map((p) => p.diem_id === 'a' ? { ...p, vung_mu: null } : p), W, ['DBP01']); d = Object.fromEntries(k.diem.map((x) => [x.diem_id, x]));
 assert.strictEqual(d.a.r, null, 'thieu BP01 bat buoc'); gan(d.a.r_nc, 1, 'R_NC khong xet BP01');
-const muoi = Array.from({ length: 10 }, (_, i) => P('m' + i, i < 7 ? 'Đầu' : null, true, i, true)); assert.ok(S.chamBoDuLieu(muoi, W, ['KN01']).bat_buoc.includes('KN01'), 'dung 70% van la BB');
+const muoi = Array.from({ length: 10 }, (_, i) => P('m' + i, i < 7 ? (i ? 'Đầu' : 'Cuối') : null, true, i, true)); assert.ok(S.chamBoDuLieu(muoi, W, ['KN01']).bat_buoc.includes('KN01'), 'dung 70% van la BB');
 // ước lượng coi là thiếu; độ nhạy mới dùng
 k = S.chamBoDuLieu([P('a', 'Cuối', true, 1, true, ['KN01']), ...pts.slice(1)], W, []); assert.strictEqual(k.tieu_chi[0].n, 3);
 assert.strictEqual(S.chamBoDuLieu([P('a', 'Cuối', true, 1, true, ['KN01']), ...pts.slice(1)], W, [], { giuUocLuong: true }).tieu_chi[0].n, 4);
 // max = min -> 0; phân vị; giá trị ngoài khoảng bị kẹp; trọng số bằng nhau
-gan(S.chamBoDuLieu([P('x', 'Đầu', false, 5, false), P('y', 'Đầu', false, 5, false)], W, []).diem[0].r, 0);
+gan(S.normalizeValue('HQ01', 5, { HQ01: { min: 5, max: 5 } }), 0);
+assert.strictEqual(S.chamBoDuLieu([P('x', 'Đầu', false, 5, false), P('y', 'Đầu', false, 5, false)], W, []).diem[0].r, null, 'moi tieu chi cung gia tri thi khong cham duoc');
 gan(S.normalizeValue('HQ01', 999, { HQ01: { min: 0, max: 10 } }), 1); gan(S.normalizeValue('HQ01', -9, { HQ01: { min: 0, max: 10 } }), 0);
 const tr = Array.from({ length: 101 }, (_, i) => ({ mat_do_dan_cu: i })); assert.deepStrictEqual(S.computeNormalizationParams(tr, ['HQ01'], [0.05, 0.95]).HQ01, { min: 5, max: 95, n: 101 });
 { const b = S.chamBoDuLieu(pts, W, [], { trongSoBang: true }); gan(b.diem[0].r, 0.75); gan(b.trong_so.KN01, 0.25); assert.deepStrictEqual([b.chuan_hoa.HQ01.max, b.chuan_hoa_p5_p95.HQ01.max], [300, 285]); }
@@ -71,9 +72,17 @@ assert.deepStrictEqual(['KN08', 'HQ01', 'DBP02'].map(S.maHienThi), ['XR08', 'HQ0
     assert.match(S.docDinhVi([d('A', 1, 'GPS tại vòi'), d('A', null, null)]).loi[0], /lặp lại/); }
   { const X = (a, b) => [{ diem_id: 'a', gan_co_so_nhay_cam: true, mat_do_dan_cu: 0, uoc_luong: [] }, { diem_id: 'b', gan_co_so_nhay_cam: false, mat_do_dan_cu: 9, uoc_luong: [] }], z = Object.fromEntries(S.phuongAnDoNhay(X(), { trong_so: { HQ01: 0.5, HQ02: 0.5 }, tieu_chi: [] }).phuong_an.map((x) => [x.ma, x]));
     assert.ok(Math.abs(z['w_HQ02_0.2'].r_nc[0] - 0.6) < 1e-12 && Math.abs(z['w_HQ02_0.2'].r_nc[1] - 0.4) < 1e-12, 'tang 20% la 0,5 thanh 0,6'); }
+  // 462 điểm chỉ có tiêu chí Có/Không: điểm bằng nhau phải trùng hẳn, không lệch nhau ở chữ số thứ 16
+  { let a = 7; const r = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }, th = (v) => (r() < 0.1 ? null : v), w = { KN01: 0.17, KN02: 0.13, KN06: 0.19, KN08: 0.11, KN10: 0.07, HQ02: 0.23, DBP01: 0.1 };
+    const p = Array.from({ length: 462 }, (_, i) => ({ diem_id: 'G' + i, ma_xa: '70100001', loai_mau: 'HGD', muc_dinh_vi: 1, uoc_luong: [], vi_tri_mang: ['Đầu', 'Giữa', 'Cuối'][i % 3], ap_luc_yeu: r() < 0.3, qua_be_chua: th(r() < 0.3), gan_o_nhiem: th(r() < 0.3), co_khieu_nai: th(r() < 0.3), gan_co_so_nhay_cam: r() < 0.3, vung_mu: r() < 0.3 }));
+    const k = S.chamBoDuLieu(p, Object.entries(w).map(([ma_tieu_chi, w_toan_cuc]) => ({ ma_tieu_chi, w_toan_cuc })), ['KN01']);
+    ['r', 'r_nc'].forEach((c) => { const v = k.diem.map((d) => d[c]).sort((x, y) => x - y); assert.ok(v.every((x, i) => !i || x === v[i - 1] || x - v[i - 1] > 1e-13), c + ': điểm bằng nhau bị tách hạng'); }); }
+  // ổn định theo nhóm: một nhóm gồm mọi điểm thì trùng hệ số chung; nhóm dưới 3 điểm không có hệ số; đổi thứ tự trong nhóm phải thấy
+  { const g = [1, 2, 3, 4, 5].map((r) => ({ r })), p = g.map((_, i) => ({ diem_id: i, kv: i < 3 ? 'A' : 'B' })), a = (muc, r) => ({ loai: 'trong_so', muc, r }), pa = [a(10, [1, 2, 3, 4, 5]), a(20, [1, 2, 3, 5, 4]), a(20, [2, 1, 3, 4, 5]), { loai: 'do_nhay' }];
+    assert.deepStrictEqual(S.onDinhTheo(p, g, pa, (x) => x.kv), [{ ten: 'A', n: 3, spearman_10: 1, spearman_20: 0.5 }, { ten: 'B', n: 2, spearman_10: null, spearman_20: null }]); }
   const gh = m['w_HQ01_0.1'].giu_hang; assert.ok(gh.spearman > 0.9 && gh.giu_top20 > 0 && gh.giu_top20 <= 1);
   const e = S.phuongAnDoNhay(P.map((p) => ({ ...p, kc_nhay_cam_m: null })), { trong_so: { HQ02: 0.6, HQ01: 0.4 }, tieu_chi: [] }).phuong_an.filter((x) => x.ly_do).map((x) => x.ma);
-  assert.deepStrictEqual(e, ['kn', 'xr02_20', 'xr08_250', 'xr08_1000', 'hq02_200', 'hq02_500', 'bo_su_viec']);
+  assert.deepStrictEqual(e, ['kn', 'xr02_20', 'xr08_250', 'xr08_1000', 'hq02_200', 'hq02_500', 'bo_su_viec', 'bo_cap_nuoc']);
 }
 // SPEC-021: XR07 dùng tỷ lệ khi từ 70% điểm có tỷ lệ, không trộn hai cách đo; XR02 20 m; bỏ XR10, XR11, HQ03
 {
@@ -119,5 +128,33 @@ assert.deepStrictEqual(['KN08', 'HQ01', 'DBP02'].map(S.maHienThi), ['XR08', 'HQ0
   r = xem(ds.map((p, i) => ({ ...p, gan_o_nhiem: i % 9 === 0, water_age_gio: (i * i * 3) % 17 })), [C('KN01'), C('KN02'), C('KN03', { icvi: 0.9 }), C('KN05'), C('KN06'), C('KN08'), C('KN10', { mqi: 4.5 }), C('KN11'), C('HQ01')]);
   assert.deepStrictEqual(r.k.tieu_chi.filter((t) => !t.giu).map((t) => t.ma), ['KN03']); assert.match(r.m.KN03.ly_do, /đủ 7/); assert.throws(() => S.chonTieuChi(ds, [C('ZZ01')]), /không có cột dữ liệu/);
   assert.deepStrictEqual(xem(ds.map((p, i) => ({ ...p, khong_dat: i % 2, hl_vs: 'K' })), [C('KN01'), C('HQ01')]).k, xem(ds, [C('KN01'), C('HQ01')]).k, 'ket cuc khong anh huong');
+}
+// SPEC-036 (5.3): phạm vi, tiêu chí cùng giá trị, khoảng R, R trùng R_NC, phương án (xii)–(xiv)
+{
+  // ví dụ của đề cương: w = 0,45; 0,35; 0,20; cả hai điểm thiếu vị trí mạng. Hai điểm phụ giữ min = 0, max = 1 và làm XR01 không đồng giá trị
+  const w = [['KN01', 0.45], ['HQ01', 0.35], ['DBP01', 0.2]].map(([ma_tieu_chi, w_toan_cuc]) => ({ ma_tieu_chi, w_toan_cuc })), ds = [P('mot', null, null, 0.8, false), P('hai', null, null, 0.3, true), P('min', 'Đầu', null, 0, false), P('max', 'Cuối', null, 1, true)];
+  let k = S.chamBoDuLieu(ds, w, []), m = Object.fromEntries(k.diem.map((x) => [x.diem_id, x]));
+  gan(m.mot.r, 0.28 / 0.55); gan(m.mot.r_thap, 0.28); gan(m.mot.r_cao, 0.73); gan(m.hai.r, 0.305 / 0.55); gan(m.hai.r_thap, 0.305); gan(m.hai.r_cao, 0.755); gan(m.max.r_thap, 1); gan(m.max.r_cao, 1);
+  // Mức 3 và giếng khoan: còn dòng, không có điểm, không đổi kết quả của các điểm khác
+  const xa = [P('m3', 'Cuối', true, 99, true), P('g', 'Cuối', true, -99, true)]; xa[0].muc_dinh_vi = 3; xa[1].loai_mau = 'NGHD';
+  const q = S.chamBoDuLieu([xa[0], ...ds, xa[1]], w, []); assert.deepStrictEqual(q.diem.slice(1, 5), k.diem); assert.deepStrictEqual([q.chuan_hoa, q.jenks_r_nc, q.tieu_chi, q.ty_le_du_dieu_kien], [k.chuan_hoa, k.jenks_r_nc, k.tieu_chi, k.ty_le_du_dieu_kien]);
+  assert.deepStrictEqual([q.n, q.diem.length, q.bo_muc3, q.bo_gieng, q.diem[0].r, q.diem[0].r_nc, q.diem[0].ngoai_pham_vi, q.diem[5].ngoai_pham_vi], [4, 6, 1, 1, null, null, 'muc_3', 'gieng']);
+  assert.deepStrictEqual(S.duDieuKienTheo([xa[0], ...ds], S.chamBoDuLieu([xa[0], ...ds], w, ['KN01']).diem, (p) => (p.diem_id === 'mot' ? 'B' : 'A')), [{ ten: 'A', n: 3, tong: 3, ty_le: 1 }, { ten: 'B', n: 1, tong: 1, ty_le: 1 }], 'KN01 co 50% du lieu thi khong con BB');
+  // cùng giá trị: như thể không có tiêu chí đó, kể cả khi dự kiến bắt buộc; trọng số gốc vẫn được giữ để đối chiếu bản khóa
+  const c = ds.map((p) => ({ ...p, vung_mu: true })), a = S.chamBoDuLieu(c, w, ['DBP01']), b = S.chamBoDuLieu(ds, w.slice(0, 2), []);
+  a.diem.forEach((d, i) => { gan(d.do_phu_r, b.diem[i].do_phu_r); assert.strictEqual(d.r === null, b.diem[i].r === null); if (d.r !== null) { gan(d.r, b.diem[i].r); gan(d.r_thap, b.diem[i].r_thap); gan(d.r_cao, b.diem[i].r_cao); } });
+  assert.deepStrictEqual([a.bo_cung_gia_tri, a.bat_buoc, Object.keys(a.trong_so).length, a.r_trung_r_nc, a.rho_r_r_nc], [['DBP01'], [], 3, true, null]);
+  // 'mot', 'hai' thiếu XR01 nên R_NC chỉ đủ 0,35/0,80 trọng số: không có R_NC, không vào tương quan
+  assert.strictEqual(k.rho_r_r_nc, null, 'con 2 diem'); const r1 = S.chamBoDuLieu(pts, W, []), co = r1.diem.filter((x) => x.r !== null && x.r_nc !== null); gan(r1.rho_r_r_nc, S.spearman(co.map((x) => x.r), co.map((x) => x.r_nc)));
+  // mốc 50% từng khu vực cũng áp dụng khi chấm, trùng với danh sách đã chốt
+  const kv = Array.from({ length: 20 }, (_, i) => ({ ...P('k' + i, i % 2 ? 'Đầu' : 'Cuối', i % 3 === 0, i > 16 ? null : i, i % 4 === 0), ma_xa: (i < 15 ? '701' : '717') + '00001' }));
+  const ch = S.chamBoDuLieu(kv, W, ['HQ01', 'KN01']), ct = S.chonTieuChi(kv, W.map((v) => ({ ma_tieu_chi: v.ma_tieu_chi, nhom: 'X', bat_buoc: ['HQ01', 'KN01'].includes(v.ma_tieu_chi), mqi: 4, icvi: 1 })));
+  assert.deepStrictEqual(ch.bat_buoc, ['KN01']); assert.match(ch.tieu_chi.find((t) => t.ma === 'HQ01').ly_do_chuyen, /khu vực/); assert.deepStrictEqual(ch.tieu_chi.map((t) => t.chot), ct.tieu_chi.map((t) => t.chot));
+  // độ nhạy
+  const day = Array.from({ length: 12 }, (_, i) => P('d' + i, ['Đầu', 'Giữa', 'Cuối'][i % 3], i < 9 ? i % 2 === 0 : null, i * 10, i % 4 === 0)), kh = (x) => ({ trong_so: { KN01: 0.3, KN02: 0.2, HQ01: 0.3, DBP01: 0.2 }, tieu_chi: [{ ma: 'KN02', du_kien: 'BB' }], ...x }), pa = (x, d = day) => Object.fromEntries(S.phuongAnDoNhay(d, kh(x)).phuong_an.map((v) => [v.ma, v]));
+  let v = pa({ trong_so_bo_cap_nuoc: { KN01: 0.1, KN02: 0.1, HQ01: 0.6, DBP01: 0.2 } });
+  gan(v.bo_cap_nuoc.r_nc[1], (0.05 + 0.6 / 11) / 0.8); gan(v.hq.r_nc[11], 1); gan(v.hq.r_nc[1], 1 / 11); assert.ok(S.phuongAnDoNhay(day, kh()).goc.ty_le_du_dieu_kien === 0.75 && v.bo_bb.r_nc[10] !== null && v.hq.loai === 'phu', 'bo_bb luon chay');
+  gan(v.du_du_lieu.r_nc[1], (0.3 * 0.5 + 0.2 * 0 + 0.3 / 11) / 0.8); gan(pa({ tieu_chi: [] }).du_du_lieu.r_nc[1], (0.3 * 0.5 + 0.3 / 11) / 0.6, 'XR02 thieu o diem duoc xep hang thi bi bo');
+  assert.match(pa({ ly_do_bo_cap_nuoc: 'còn 2 chuyên gia chưa ghi nhóm' }).bo_cap_nuoc.ly_do, /2 chuyên gia/); assert.match(pa({}, day.map((p) => ({ ...p, mat_do_dan_cu: 5 }))).hq.ly_do, /không còn/);
 }
 console.log('✅ scoring_core: tất cả đạt');

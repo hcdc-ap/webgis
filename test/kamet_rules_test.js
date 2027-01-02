@@ -68,4 +68,8 @@ assert.deepStrictEqual([g.hop_le, g.phai_xem_lai], [['A1', 'A3'], ['A1', 'A2']])
 g = A.tongHopAhp(H, [...lan(bo('A1'), 1), ...kn('A1', maus, 2)], HD); assert.deepStrictEqual(g.hop_le, [], 'lần 2 không đạt thì không quay về lần 1');
 { const m = A.buildFullMatrix(4, (i, j) => [[0, 2, 4, 8], [0, 0, 2, 1 / 4], [0, 0, 0, 2]][i][j]); assert.deepStrictEqual(A.capMauThuanNhat(m, A.computeWeights(m).weights), [1, 3], 'ô 1/4 đáng ra là 4'); }
 assert.strictEqual(A.getRI(11), 1.51);
+// SPEC-036 C: bộ trọng số bỏ nhóm cấp nước, hoặc lý do không có
+{ const ph = HD.flatMap((e) => bo(e)), nhom = (f) => HD.map((m, i) => ({ ma_chuyen_gia: m, nhom_chuyen_gia: f(i) })), x = (p, f) => A.boNhomCapNuoc(H, p, HD, nhom(f));
+  const t = (r, l) => { assert.match(r.ly_do, l); }; t(x([], () => 'y_te'), /chưa có chuyên gia AHP/); t(x(ph, (i) => (i ? 'y_te' : null)), /còn 1 chuyên gia chưa ghi nhóm/); t(x(ph, () => 'y_te'), /không có chuyên gia nào thuộc/); t(x(ph, () => 'cap_nuoc'), /mọi chuyên gia/);
+  const r = x(ph, (i) => (i < 2 ? 'cap_nuoc' : 'doc_lap')); assert.strictEqual(r.ly_do, null); assert.strictEqual(r.kq.hop_le.length, 8); assert.ok(!r.kq.hop_le.includes('A1') && !r.kq.hop_le.includes('A2')); assert.ok(Math.abs(r.kq.globalWeights.reduce((a, w) => a + w.w_toan_cuc, 0) - 1) < 1e-9); }
 console.log('✅ kamet_rules_test: Bảng 1.3, I-CVI, dự trữ, ổn định, tổng hợp AHP');

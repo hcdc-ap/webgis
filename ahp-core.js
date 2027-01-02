@@ -339,6 +339,19 @@
   }
 
   /**
+   * Độ nhạy (xii) của đề cương: tính lại trọng số khi bỏ chuyên gia thuộc đơn vị cấp nước, cùng danh sách tiêu chí.
+   * ly_do khác null nghĩa là không có phương án này (chưa ghi đủ nhóm thì không suy ra được; không có ai thuộc nhóm thì trùng kết quả chính).
+   */
+  function boNhomCapNuoc(hierarchy, submissions, hoiDong, experts) {
+    var nhom = {}; experts.forEach(function (e) { nhom[e.ma_chuyen_gia] = e.nhom_chuyen_gia; });
+    var hl = tongHopAhp(hierarchy, submissions, hoiDong).hop_le, chua = hl.filter(function (m) { return !nhom[m]; }).length, cn = hl.filter(function (m) { return nhom[m] === 'cap_nuoc'; }).length;
+    return {
+      chua_ghi: chua, kq: chua ? null : tongHopAhp(hierarchy, submissions, hoiDong.filter(function (m) { return nhom[m] !== 'cap_nuoc'; })),
+      ly_do: !hl.length ? 'chưa có chuyên gia AHP hợp lệ' : chua ? 'còn ' + chua + ' chuyên gia chưa ghi nhóm' : !cn ? 'không có chuyên gia nào thuộc đơn vị cấp nước' : cn === hl.length ? 'mọi chuyên gia hợp lệ đều thuộc đơn vị cấp nước' : null,
+    };
+  }
+
+  /**
    * Gộp trung bình nhân -> trọng số toàn cục. CHỈ dùng chuyên gia hợp lệ: đủ MỌI ma trận bắt buộc, đúng bộ tiêu chí
    * hiện tại, lần nộp cuối của từng ma trận CR <= 0,10, và thuộc hoiDong (hoiDongAhp). Dưới 8 chuyên gia hợp lệ thì so_bo = true.
    * phai_xem_lai: chuyên gia trong hội đồng có ma trận nộp lần 1 CR > 0,10 (đề cương yêu cầu báo cáo số này).
@@ -413,6 +426,7 @@
     phanTichDelphi: phanTichDelphi,
     scviAve: scviAve,
     tongHopAhp: tongHopAhp,
+    boNhomCapNuoc: boNhomCapNuoc,
     RI_TABLE: RI_TABLE,
     getRI: getRI,
     buildFullMatrix: buildFullMatrix,

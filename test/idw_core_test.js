@@ -38,4 +38,20 @@ assert.strictEqual(I.looCV(Array.from({ length: 5 }, (_, i) => ({ lat: 10 + i * 
 // ngưỡng D tăng -> số ô mù không tăng
 assert.ok(I.analyze(pts, grid.cells, { blindDistM: 5000 }).nBlind <= res.nBlind);
 const q = I.nnDistanceQuantiles(pts, [0.5, 0.9]); assert.ok(q[0] > 0 && q[1] >= q[0]);
+// SPEC-036 (5.3): vùng mù của vùng thử nghiệm
+{
+  const V = [], rx = (i) => ((i * 7919) % 97) / 97;
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) V.push({ lat: 10 + i * 0.01, lng: 106 + j * 0.01, v: (i + j) / 10, trong: true });
+  const o1 = (lat, lng, density) => ({ lat, lng, density }), xa = 10 + 0.25;
+  const ngoai = { lat: xa, lng: 106, v: 0.5, trong: false };   // điểm giám sát ngoài vùng, sát ô (xa; 106)
+  const cells = [o1(10.005, 106.005, 500), o1(10.1, 106, 500), o1(10.15, 106, 800), o1(10.16, 106, 0), o1(xa, 106.001, 900)];
+  let r = I.vungMu(V.concat(ngoai), cells);
+  const d = I.nnDistanceQuantiles(V, [0.75, 0.9, 0.95]); assert.deepStrictEqual(r.D, d, 'D chi tinh giua cac diem trong vung');
+  assert.deepStrictEqual(r.cells.map((c) => c.blind), [false, true, true, false, false], 'o khong dan cu va o gan diem ngoai vung thi khong mu'); assert.deepStrictEqual([r.n_diem, r.n_co_gia_tri, r.n90], [36, 36, 2]);
+  assert.ok(r.tin && r.cv.skillScore >= 0.1 && r.xep[0].est >= r.xep[1].est && r.n75 >= r.n90 && r.n90 >= r.n95);
+  // R_NC nhiễu: không giảm được 10% RMSE nên không dùng nội suy, xếp theo khoảng cách
+  r = I.vungMu(V.map((p, i) => ({ ...p, v: rx(i) })), cells); assert.ok(!r.tin && r.cv.skillScore < 0.1); assert.ok(r.xep.every((c, i) => c.est === null && (!i || r.xep[i - 1].d1 >= c.d1)) && r.n90 === 3);
+  r = I.vungMu(V.map((p) => ({ ...p, v: null })), cells); assert.ok(r.n_co_gia_tri === 0 && r.cv === null && r.n90 === 3 && !r.tin);
+  assert.match(I.vungMu([V[0], { ...V[1], trong: false }], cells).loi, /dưới 2 điểm/);
+}
 console.log('idw_core_test OK: LOO skill trơn=' + cs.skillScore.toFixed(2) + ' nhiễu=' + cn.skillScore.toFixed(2) + ', ô=' + grid.cells.length + ', mù=' + res.nBlind + ', ưu tiên=' + res.nPriority);

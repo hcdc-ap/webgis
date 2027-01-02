@@ -118,5 +118,17 @@
     return { b32, diem, canh_bao: canhBao, khong_dat_theo_xa: khongDatXa };
   }
 
-  return { moTaA, moTaB, wilson, nhomLoaiMau, KHU_VUC, LOAI_MAU, SO_DE_CUONG };
+  /**
+   * SPEC-036 (5.3): mẫu có kết luận ghi trong dữ liệu (K/Đ) lệch với kết quả từng thông số theo bảng ngưỡng. Chỉ liệt kê, không tự sửa.
+   * kq, nguong: như moTaB; hl_goc là kết luận gốc, da_ra = đã có kết luận cuối theo phiếu gốc.
+   */
+  function doiChieuKetLuan(kq, nguong) {
+    return kq.map((k) => {
+      const r = nguong.map((c) => ({ ma: c.param_code, gia_tri: (k.gt || {})[c.param_code], ...WaterValueCore.evaluateValue((k.gt || {})[c.param_code], c, c.param_code) })).filter((x) => x.status !== 'missing');
+      const ngoai = r.filter((x) => x.status === 'value' && x.ok === false).map((x) => ({ ma: x.ma, gia_tri: x.gia_tri }));
+      return { stt: k.stt, diem_id: k.diem_id, goc: k.hl_goc, theo_thong_so: ngoai.length ? 'K' : 'Đ', ngoai, khong_doc: r.filter((x) => x.status !== 'value').length, da_ra: !!k.da_ra, cuoi: k.hl };
+    }).filter((x) => (ketLuan(x.goc) === 1 ? !x.ngoai.length : x.ngoai.length > 0));
+  }
+
+  return { doiChieuKetLuan, moTaA, moTaB, wilson, nhomLoaiMau, KHU_VUC, LOAI_MAU, SO_DE_CUONG };
 });
