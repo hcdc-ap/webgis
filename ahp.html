@@ -89,6 +89,15 @@
         border-radius: 6px;
         border: 1px solid #ccc;
       }
+      @media (max-width: 640px) {
+        .ahp-pair-row {
+          grid-template-columns: 1fr 1fr;
+        }
+        .ahp-pair-row select {
+          grid-column: 1 / -1;
+          order: 1;
+        }
+      }
       .ahp-cr-box {
         margin-top: 14px;
         padding: 10px 14px;
@@ -102,9 +111,13 @@
         border: 1px solid #1e7e34;
       }
       .ahp-cr-bad {
+        font-weight: 400;
         background: #fdf2f2;
         color: #c0392b;
         border: 1px solid #c0392b;
+      }
+      .ahp-cr-bad b {
+        font-weight: 700;
       }
       .ahp-single-note {
         background: #fef9e7;
@@ -167,8 +180,9 @@
         <b><i class="fa-solid fa-circle-info"></i> Hướng dẫn nhanh (thang Saaty 1-9):</b>
         1 = quan trọng ngang nhau · 3 = hơn một chút · 5 = hơn nhiều ·
         7 = rất quan trọng hơn · 9 = vô cùng quan trọng hơn (2,4,6,8 là mức trung gian).
-        Với mỗi cặp, chọn <b>bên quan trọng hơn</b> và <b>mức độ</b>. Hệ thống tự tính
-        Tỷ số nhất quán (CR); nếu CR&gt;0,10 bạn cần điều chỉnh lại trước khi gửi.
+        Với mỗi cặp, chọn <b>bên quan trọng hơn</b> và <b>mức độ</b>, theo đánh giá
+        của chính Anh/Chị. Sau khi gửi, nếu phần nào có các so sánh mâu thuẫn với nhau (CR &gt; 0,10),
+        trang sẽ chỉ ra và Anh/Chị có thể xem lại phần đó <b>một lần</b>.
       </div>
 
       <div id="ahp-matrices-container">
@@ -187,7 +201,7 @@
 
     <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="ahp-core.js?v=20270102a"></script>
-    <script src="ahp.js?v=20270102a"></script>
+    <script src="ahp-core.js?v=20270102b"></script>
+    <script src="ahp.js?v=20270102b"></script>
   </body>
 </html>

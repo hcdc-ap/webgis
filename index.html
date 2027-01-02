@@ -978,19 +978,19 @@
       <script defer src="https://unpkg.com/leaflet.browser.print@2.0.2/dist/leaflet.browser.print.min.js" integrity="sha384-Ew157ulXB/iD4kg1NWyrQ1RU/ROFfBNeg5eSj6phTDE9xIbsbHSJboOcyC0R14IO" crossorigin="anonymous"></script>
       <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11.26.25/dist/sweetalert2.all.min.js" integrity="sha384-nLoOnA/BDh8A/jxqtckg4DumuCGOBYUnNJLZdQz/zfYNp3wcjGSoWTAzgko06G/2" crossorigin="anonymous"></script>
       <!-- MODULE 2: lõi tính toán AHP dùng chung (đã kiểm định qua test/ahp_test.js) -->
-      <script defer src="ahp-core.js?v=20270102a"></script>
+      <script defer src="ahp-core.js?v=20270102b"></script>
       <!-- MODULE 3: lõi gộp mẫu->điểm + chấm điểm nguy cơ (đã kiểm định qua test/scoring_test.js) -->
-      <script defer src="scoring-core.js?v=20261230b"></script>
+      <script defer src="scoring-core.js?v=20270102a"></script>
       <script defer src="stata-core.js?v=20261230c"></script>
       <script defer src="init-core.js?v=20270101a"></script>
       <script defer src="csccn-core.js?v=20261216a"></script>
       <script defer src="water-value-core.js?v=20261230a"></script>
       <script defer src="report-core.js?v=20270101a"></script>
       <script defer src="mota-core.js?v=20261230e"></script>
-      <script defer src="app.js?v=20270102b"></script>
+      <script defer src="app.js?v=20270102c"></script>
       <script defer src="delphi-import-core.js?v=20270102a"></script>
-      <script defer src="pipeline-core.js?v=20270102a"></script>
-      <script defer src="pipeline.js?v=20270102a"></script>
+      <script defer src="pipeline-core.js?v=20270102b"></script>
+      <script defer src="pipeline.js?v=20270102b"></script>
       <script defer src="idw-core.js?v=20261212k"></script>
       <script defer src="kriging-core.js?v=20261212k"></script>
       <script defer src="idw-blind.js?v=20261213a"></script>
@@ -1555,6 +1555,7 @@
             <button class="btn-secondary" style="margin: 0" onclick="ncDinhVi()"><i class="fa-solid fa-map-pin"></i> Mức định vị</button>
             <button class="btn-secondary" style="margin: 0" onclick="ncLop()"><i class="fa-solid fa-draw-polygon"></i> Rà lớp ranh XR08</button>
             <button class="btn-secondary" style="margin: 0" onclick="ncTinhTieuChi()"><i class="fa-solid fa-layer-group"></i> Tính tiêu chí từ bản đồ</button>
+            <button class="btn-secondary" style="margin: 0" onclick="ncXemDanhSachAhp()"><i class="fa-solid fa-list-check"></i> Chốt danh sách AHP</button>
             <button class="btn-execute" onclick="ncChamThu()"><i class="fa-solid fa-calculator"></i> Chấm thử R và R_NC</button>
             <button class="btn-secondary" style="margin: 0" onclick="ncXuatCsv()"><i class="fa-solid fa-file-csv"></i> Xuất số liệu đối chiếu</button>
             <button id="nc-khoa" class="btn-stats" style="width: auto; margin: 0" onclick="ncKhoa()"><i class="fa-solid fa-lock"></i> Khóa tiêu chí và trọng số</button>

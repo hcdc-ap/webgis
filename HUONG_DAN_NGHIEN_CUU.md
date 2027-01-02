@@ -194,14 +194,14 @@ Thư có mã chuyên gia và nút mở phiếu; form vòng 1 được điền s�
 | CG01, bật để gửi ngày 05/01 | 05/01 | 08/01 | 11/01 | 14/01 |
 | CG02, bật muộn hơn, gửi ngày 10/01 | 10/01 | 13/01 | 16/01 | 19/01 |
 
-- **Đã nộp** thì không nhắc nữa ở vòng đó (AHP: phải nộp đủ các ma trận).
+- **Đã nộp** thì không nhắc nữa ở vòng đó (AHP: phải nộp đủ các ma trận; ma trận có CR > 0,10 phải được xem lại và gửi lần hai).
 - **Sang vòng mới** thì gửi thư mời mới và đếm lại từ đầu.
 - **Ngừng nhắc một người:** bỏ chọn Đang bật; khi đó họ cũng không nộp được phiếu.
 - **Nhắc thêm sau 4 thư:** xóa ô "Số lần gửi" của người đó, hệ thống gửi lại từ thư mời.
 - **Hết lịch nhắc không có nghĩa là đóng vòng.** Vòng chỉ đóng khi bạn bấm chốt.
 - Đổi khoảng cách hoặc số thư: sửa `CACH_NGAY` (3) và `TOI_DA_GUI` (4, gồm cả thư mời) ở đầu tệp Apps Script.
 
-**Chuyển vòng do bạn bấm:** đủ phiếu vòng 1 thì chốt để đóng vòng 1, thư vòng 2 đi vào sáng hôm sau, chỉ cho người đã nộp vòng 1. Đủ phiếu vòng 2 thì chốt bộ tiêu chí, thư AHP đi vào sáng hôm sau. Có ít nhất 8 chuyên gia nộp đủ AHP thì lưu trọng số, hệ thống ngừng gửi thư. Nếu có người bỏ dở vòng 2, bảng điều phối vẫn cho bạn duyệt khi mỗi tiêu chí đã có ít nhất 6 câu trả lời, và ghi rõ còn thiếu bao nhiêu phiếu.
+**Chuyển vòng do bạn bấm:** đủ phiếu vòng 1 thì chốt để đóng vòng 1, thư vòng 2 đi vào sáng hôm sau, chỉ cho người đã nộp vòng 1. Đủ phiếu vòng 2 thì chốt bộ tiêu chí, rồi **chốt danh sách AHP** (Bước 2, mục 2.0); thư AHP chỉ đi sau khi chốt danh sách này, vào sáng hôm sau, cho người đã trả lời đủ hai vòng. Có ít nhất 8 chuyên gia nộp đủ AHP thì lưu trọng số, hệ thống ngừng gửi thư. Nếu có người bỏ dở vòng 2, bảng điều phối vẫn cho bạn duyệt khi mỗi tiêu chí đã có ít nhất 6 câu trả lời, và ghi rõ còn thiếu bao nhiêu phiếu.
 
 Phiếu không vào được CSDL thì chủ form nhận email; sửa nguyên nhân rồi chạy `napLai`.
 
@@ -209,13 +209,13 @@ Trình tự trong bảng điều phối:
 
 1. **Thu phiếu vòng 1:** phiếu nộp trên form tự vào CSDL; nộp lại thì thay phiếu cũ, cho tới khi bạn chốt KAMET lần đầu (đóng vòng 1). Dự phòng khi kênh tự động hỏng: chọn file CSV tải từ Google Sheet (Tệp → Tải xuống → .csv). Hệ thống kiểm tra, hỏi xác nhận rồi ghi một lần. CSV có lỗi thì không ghi gì. Chỉ lưu mã chuyên gia và điểm. Nếu KAMET đã chốt trước đó, nhập lại sẽ đặt các tiêu chí về "ứng viên" (phiếu vòng 2 cũ vẫn còn, cần kiểm tra lại).
 2. **Tạo link chuyên gia:** nút "Hiện danh sách" cho link vòng 2 và AHP của từng người, kèm công tắc **Đang bật** (`active`). Link dạng `...#expert=CGxx&k=<mã bí mật>`; mã bí mật chỉ gửi riêng cho đúng người, không đăng công khai. Chỉ bật khi bắt đầu thu phiếu, tắt khi đóng.
-3. **Chạy tự động các bước tiếp theo:** hệ thống dừng ở **2 điểm cần bạn duyệt** (chốt KAMET, lưu trọng số) và khi **chờ chuyên gia nộp phiếu**. Vòng 2 chỉ chuyển sang chờ duyệt khi mỗi tiêu chí có ít nhất 6 câu trả lời. Nếu có phiếu mới hoặc phiếu sửa sau khi tính, hệ thống từ chối chốt: bấm Tính lại rồi chốt. Hệ thống chỉ chuyển sang bước lưu trọng số khi có ít nhất 8 chuyên gia nộp đủ ma trận hợp lệ (hội đồng dưới 8 người thì cần đủ cả hội đồng, kết quả ghi "sơ bộ").
+3. **Chạy tự động các bước tiếp theo:** hệ thống dừng ở **3 điểm cần bạn duyệt** (chốt KAMET, chốt danh sách AHP, lưu trọng số) và khi **chờ chuyên gia nộp phiếu**. Vòng 2 chỉ chuyển sang chờ duyệt khi mỗi tiêu chí có ít nhất 6 câu trả lời. Nếu có phiếu mới hoặc phiếu sửa sau khi tính, hệ thống từ chối chốt: bấm Tính lại rồi chốt. Hệ thống chỉ chuyển sang bước lưu trọng số khi có ít nhất 8 chuyên gia nộp đủ ma trận hợp lệ (hội đồng dưới 8 người thì cần đủ cả hội đồng, kết quả ghi "sơ bộ").
 4. Các bước còn lại (gộp mẫu, chấm điểm R, kiểm chứng thống kê) tự chạy ngay khi bạn mở bảng điều phối; bước cuối hướng dẫn mở tab Kết quả để xuất báo cáo.
 
 Lưu ý:
 - Chỉ có **2 vòng Delphi**. Nếu sau vòng 2 vẫn còn `vong_sau`, bảng điều phối dừng: kiểm tra mã chuyên gia ở hai vòng rồi tính lại KAMET.
 - Bảng điều phối không tự sửa dữ liệu chuyên gia: link vòng 2 và AHP chỉ mở được khi đúng mã bí mật và `active = true`. Migration: `sql/delphi_experts_cg06_cg10_20261212.sql`, `sql/delphi_round2_20261212.sql`, `sql/ahp_token_20261212.sql`, `sql/delphi_ahp_de_cuong_20261225.sql` (chạy theo thứ tự này, chạy lại an toàn).
-- Kiểm thử SQL (chạy trong giao dịch rồi hủy, không để lại dữ liệu): `bash test/sql/run_delphi_round2_test.sh`; AHP: `test/sql/ahp_token_test_body.sql`. Kiểm thử JS: `node test/pipeline_core_test.js`, `node test/delphi_import_core_test.js`.
+- Kiểm thử SQL (chạy trong giao dịch rồi hủy, không để lại dữ liệu): `bash test/sql/run_delphi_round2_test.sh`; AHP: `bash test/sql/run_de_cuong_b_test.sh`. Kiểm thử JS: `node test/pipeline_core_test.js`, `node test/delphi_import_core_test.js`.
 - Đã thử trọn 7 bước trên Supabase thật với 10 chuyên gia giả (12/2026), sau đó khôi phục dữ liệu như cũ. Dữ liệu thử không có giá trị nghiên cứu.
 
 **Cách thủ công (dự phòng, không dùng bảng điều phối)** — nạp kết quả Google Form vào `delphi_responses` bằng công cụ dòng lệnh:
@@ -231,6 +231,14 @@ Lưu ý:
 
 ## Bước 2. AHP: xác định trọng số
 
+### 2.0. Chốt danh sách tiêu chí vào AHP
+
+Cần có trước: đã chốt Delphi vòng 2, đủ dữ liệu thuộc tính, mọi điểm đã xếp mức định vị, đã bấm **Tính tiêu chí từ bản đồ**.
+
+1. Mở **CHẤM ĐIỂM NGUY CƠ**, bấm **Chốt danh sách AHP**. Màn hình liệt kê từng tiêu chí: tỷ lệ điểm có dữ liệu (chung và theo ba khu vực), loại bắt buộc/tùy chọn sau rà soát, vào AHP hay chuyển dự trữ kèm lý do. Bước này không dùng kết quả xét nghiệm.
+2. Kiểm tra rồi bấm **Chốt danh sách này**. Hệ thống lưu thời điểm, người chốt và toàn bộ bảng trên.
+3. Chưa có phiếu AHP nào thì chốt lại được. Có phiếu rồi thì không đổi danh sách. Nếu chốt lại KAMET làm tiêu chí thay đổi, AHP tự đóng cho tới khi chốt lại danh sách.
+
 ### 2A. Chuyên gia nộp ma trận so sánh cặp
 
 1. Với mỗi chuyên gia đã có trong `delphi_experts` (`active = true`), gửi **đường link riêng kèm mã bí mật** (lấy ở bảng "QUY TRÌNH TỰ ĐỘNG" → "Hiện danh sách", nút Sao chép cột AHP):
@@ -239,14 +247,14 @@ Lưu ý:
 
    Ví dụ `#expert=CG01&k=...`. Mã chuyên gia không phân biệt chữ hoa/thường. **Link chỉ có `?expert=CG01` mà thiếu mã bí mật `k` sẽ bị từ chối** (máy chủ kiểm mã theo từng chuyên gia). Mã sai, không có trong danh mục hoặc đã khóa thì trang báo lỗi và không cho nộp. Mã bí mật chỉ gửi riêng cho đúng người.
 2. Chuyên gia mở link, **không cần đăng nhập**, so sánh từng cặp tiêu chí trong bốn ma trận: **GROUP** (giữa các nhóm), **KN**, **HQ**, **DBP** (trong từng nhóm). Nếu chỉ còn một nhóm tiêu chí thì bỏ ma trận GROUP.
-3. Trang tự tính **CR (tỷ số nhất quán)** từng ma trận. **CR phải ≤ 0,10**; nếu cao hơn, chuyên gia cần xem lại các so sánh mâu thuẫn. Nút gửi chỉ mở khi mọi ma trận đạt.
-4. Chuyên gia bấm gửi. Nếu sửa và gửi lại, bản mới **ghi đè** bản cũ của chính chuyên gia đó (theo cặp chuyên gia + ma trận).
+3. Chuyên gia điền đủ thì gửi được, dù **CR (tỷ số nhất quán)** cao hay thấp. Trang không hiện CR trước khi gửi và không bao giờ hiện trọng số.
+4. Sau khi gửi, ma trận nào có **CR > 0,10** thì trang báo CR và cặp mâu thuẫn nhất; chuyên gia sửa và gửi lại **một lần**. Ma trận đã đạt thì khóa. Sau lần hai mà CR vẫn > 0,10 thì chuyên gia đó không được tính vào trọng số.
 5. Mở lại phiếu cũ sau khi bộ tiêu chí đã đổi: hệ thống khôi phục theo **mã tiêu chí**, không theo vị trí. Ma trận nào có tiêu chí thêm hoặc bớt thì không khôi phục: chuyên gia phải so sánh lại cả ma trận đó rồi mới gửi được.
 
 ### 2B. Admin tổng hợp
 
 1. Bấm **TỔNG HỢP TRỌNG SỐ AHP**.
-2. Hệ thống gộp các ma trận đã nộp bằng **trung bình nhân từng ô**, tính lại trọng số và CR tổng hợp cho từng ma trận (bảng hiển thị số chuyên gia, λmax, CI, CR).
+2. Hệ thống gộp các ma trận đã nộp bằng **trung bình nhân từng ô**, tính lại trọng số và CR tổng hợp cho từng ma trận (bảng hiển thị số chuyên gia, λmax, CI, CR). Chỉ tính chuyên gia đã trả lời đủ hai vòng Delphi. Trên bảng có số chuyên gia phải xem lại phiếu (cần báo cáo), trọng số khi bỏ nhóm cấp nước và trọng số bằng nhau để so sánh.
 3. Kiểm tra: **CR tổng hợp ≤ 0,10** ở mọi ma trận, và số chuyên gia đủ theo kế hoạch nghiên cứu.
 4. Bấm **TÍNH LẠI** nếu có chuyên gia nộp thêm. Hệ thống tính trọng số toàn cục = trọng số nhóm × trọng số cục bộ (tổng luôn = 1).
 5. Bấm **LƯU TRỌNG SỐ TOÀN CỤC** và xác nhận. Việc này **ghi đè** bảng `criteria_weights`. Nếu tổng trọng số lệch 1 quá 0,001 thì hệ thống từ chối lưu.

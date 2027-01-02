@@ -69,7 +69,7 @@ reset role;
 -- đối chiếu BP01, BP02 bằng cách tính khác (geography, làm lại từ đầu)
 do $$ declare s int; begin
   select count(*) into s from research_points p where dataset_id = 'tt' and abs(khoang_cach_diem - (select min(d) from (select ST_Distance(ST_SetSRID(ST_MakePoint(w.lng::float8, w.lat::float8), 4326)::geography, ST_SetSRID(ST_MakePoint(p.lng::float8, p.lat::float8), 4326)::geography) d
-    from water_reports w where status = 'approved' and extract(year from sampling_date) = 2025) q where d > 2)) > 0.002 * khoang_cach_diem + 1;
+    from water_reports w join units u on lower(trim(u.maphuong)) = lower(trim(w.maphuong_temp)) and u.mode = 'ngoaikiem' where status = 'approved' and extract(year from sampling_date) = 2025) q where d > 2)) > 0.002 * khoang_cach_diem + 1;
   assert s = 0, 'BP02 lech ' || s;
 end $$;
 

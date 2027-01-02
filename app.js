@@ -3473,7 +3473,8 @@ async function executeImport() {
             const [
               { data: criteria, error: errCrit },
               { data: submissions, error: errSub },
-              vong1,
+              phieu,
+              { data: nhomCg, error: errCg },
             ] = await Promise.all([
               supabaseClient
                 .from('delphi_criteria')
@@ -3482,12 +3483,14 @@ async function executeImport() {
                 .order('thu_tu', { ascending: true }),
               supabaseClient
                 .from('ahp_submissions')
-                .select('ma_chuyen_gia, ma_tran_key, items, matrix, thoi_gian'),
-              fetchAllRows('delphi_responses', 'ma_chuyen_gia', (q) => q.eq('vong', 1).order('id')),
+                .select('ma_chuyen_gia, ma_tran_key, items, matrix, lan_nop, thoi_gian'),
+              fetchAllRows('delphi_responses', 'ma_chuyen_gia, vong', (q) => q.order('id')),
+              supabaseClient.from('delphi_experts').select('ma_chuyen_gia, nhom_chuyen_gia'),
             ]);
 
             if (errCrit) throw errCrit;
             if (errSub) throw errSub;
+            if (errCg) throw errCg;
 
             if (!criteria || criteria.length === 0) {
               tableEl.innerHTML =
@@ -3498,7 +3501,12 @@ async function executeImport() {
             }
 
             const hierarchy = AHPCore.buildAhpHierarchy(criteria);
-            ahpAggregateResult = AHPCore.tongHopAhp(hierarchy, submissions || [], vong1.map((r) => r.ma_chuyen_gia));
+            const hoiDong = AHPCore.hoiDongAhp(phieu), capNuoc = nhomCg.filter((c) => c.nhom_chuyen_gia === 'cap_nuoc').map((c) => c.ma_chuyen_gia);
+            ahpAggregateResult = AHPCore.tongHopAhp(hierarchy, submissions || [], hoiDong);
+            // cùng danh sách tiêu chí, chỉ bỏ nhóm cấp nước; nhóm chưa ghi đủ thì không suy ra được
+            const chuaGhi = ahpAggregateResult.hop_le.filter((m) => !(nhomCg.find((c) => c.ma_chuyen_gia === m) || {}).nhom_chuyen_gia).length;
+            ahpAggregateResult.chuaGhiNhom = chuaGhi;
+            ahpAggregateResult.boCapNuoc = chuaGhi ? null : AHPCore.tongHopAhp(hierarchy, submissions || [], hoiDong.filter((m) => !capNuoc.includes(m)));
             // máy chủ từ chối lưu nếu có phiếu nộp sau mốc này
             ahpAggregateResult.soPhieu = (submissions || []).length;
             ahpAggregateResult.phieuMoiNhat = (submissions || []).map((s) => s.thoi_gian).sort().pop() || null;
@@ -3523,6 +3531,9 @@ async function executeImport() {
           let html = `
             <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">
               ${agg.hop_le.length} chuyên gia hợp lệ / ${experts.size} đã nộp · ${submissions.length} ma trận
+            </span>
+            <span class="kamet-summary-chip" style="background:#eef;border:1px solid #99a;color:#334">
+              ${agg.phai_xem_lai.length} chuyên gia phải xem lại phiếu (CR lần 1 &gt; 0,10)
             </span>
             <span class="kamet-summary-chip ${sumOk ? 'kamet-chip-giu' : 'kamet-chip-loai'}">
               Tổng trọng số toàn cục = ${agg.sumGlobal.toFixed(4)} ${
@@ -3556,6 +3567,7 @@ async function executeImport() {
             .join('');
 
           const groupLabel = { KN: 'Khả năng', HQ: 'Hậu quả', DBP: 'DBP' };
+          const bcn = agg.boCapNuoc && agg.boCapNuoc.hop_le.length ? new Map(agg.boCapNuoc.globalWeights.map((r) => [r.ma_tieu_chi, r.w_toan_cuc])) : null;
           let globalRows = [...agg.globalWeights]
             .sort((a, b) => b.w_toan_cuc - a.w_toan_cuc)
             .map(
@@ -3565,6 +3577,8 @@ async function executeImport() {
                 <td>${r.w_nhom.toFixed(4)}</td>
                 <td>${r.w_cuc_bo.toFixed(4)}</td>
                 <td><b>${r.w_toan_cuc.toFixed(4)}</b></td>
+                <td>${bcn ? bcn.get(r.ma_tieu_chi).toFixed(4) : 'chưa tính'}</td>
+                <td>${(1 / agg.globalWeights.length).toFixed(4)}</td>
               </tr>`
             )
             .join('');
@@ -3578,11 +3592,11 @@ async function executeImport() {
               matrixRows || '<tr><td colspan="5" class="text-muted">Chưa có dữ liệu</td></tr>'
             }</tbody>
             <thead class="table-dark">
-              <tr><th colspan="5">Trọng số toàn cục (w_nhom × w_cục_bộ)</th></tr>
-              <tr><th>Mã</th><th>Nhóm</th><th>w_nhóm</th><th>w_cục_bộ</th><th>w_toàn_cục</th></tr>
+              <tr><th colspan="7">Trọng số toàn cục (w_nhom × w_cục_bộ). Hai cột cuối chỉ để so sánh, không được lưu${agg.chuaGhiNhom ? `; còn ${agg.chuaGhiNhom} chuyên gia chưa ghi nhóm nên chưa tính được phương án bỏ nhóm cấp nước` : bcn ? `; bỏ nhóm cấp nước còn ${agg.boCapNuoc.hop_le.length} chuyên gia` : ''}</th></tr>
+              <tr><th>Mã</th><th>Nhóm</th><th>w_nhóm</th><th>w_cục_bộ</th><th>w_toàn_cục</th><th>Bỏ nhóm cấp nước</th><th>Trọng số bằng nhau</th></tr>
             </thead>
             <tbody>${
-              globalRows || '<tr><td colspan="5" class="text-muted">Chưa có dữ liệu</td></tr>'
+              globalRows || '<tr><td colspan="7" class="text-muted">Chưa có dữ liệu</td></tr>'
             }</tbody>
           `;
         }
@@ -3676,7 +3690,7 @@ async function executeImport() {
             const [{ data: criteria, error: e1 }, responses, { data: subs, error: e2 }] = await Promise.all([
               supabaseClient.from('delphi_criteria').select('ma_tieu_chi, ten_tieu_chi, nhom, thu_tu, trang_thai').order('thu_tu'),
               fetchAllRows('delphi_responses', 'ma_chuyen_gia, ma_tieu_chi, vong, can_thiet, phu_hop, kha_thi, kha_nang_do', (q) => q.order('id')),
-              supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, matrix').order('ma_chuyen_gia'),
+              supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, matrix, lan_nop').order('ma_chuyen_gia').order('lan_nop'),
             ]);
             if (e1 || e2) throw e1 || e2;
             if (!responses.some((r) => r.vong === 2)) return showToast('warning', 'Chưa có phiếu Delphi vòng 2 nên chưa đối chiếu được.');
@@ -3819,7 +3833,8 @@ async function executeImport() {
             if (!b.isConfirmed) return;
             const v = h.value.trim(), k = await ncRpc('research_tinh_tieu_chi', { p_dataset: NC_BO, p_nguong_ap_luc_m: Number(v.replace(',', '.')), p_ban_kinh_o_nhiem_m: Number(b.value) });
             ncCham = null;
-            ncHien(`Đã tính HQ01, HQ02, BP01, BP02 cho <b>${k.n}</b> điểm, dựa trên ${k.vi_tri_12_thang_truoc} vị trí ngoại kiểm trong 12 tháng trước kỳ xét.
+            ncHien(`Đã tính HQ01, HQ02, BP01, BP02 cho <b>${k.n}</b> điểm, dựa trên ${k.vi_tri_12_thang_truoc} vị trí ngoại kiểm trong 12 tháng trước kỳ xét (${k.mau_ngoai_kiem} mẫu ngoại kiểm; không dùng ${k.mau_noi_kiem} mẫu nội kiểm và ${k.mau_khong_ro} mẫu không tra được đơn vị lấy mẫu).
+              ${k.vi_tri_12_thang_truoc ? '' : '<br><b>Không có mẫu ngoại kiểm nào trong 12 tháng đó: BP01 và BP02 để trống.</b>'}
               Vùng mù: ${k.BP01} điểm. Gần trường học, bệnh viện, phòng khám: ${k.HQ02} điểm. Cách ranh giới phường dưới 200 m: ${k.giap_ranh} điểm.
               ${k.ngoai_ranh_gioi ? `<br><b>${k.ngoai_ranh_gioi} điểm nằm ngoài ranh giới hành chính</b>, cần kiểm tra tọa độ.` : ''}
               <br>${k.XR08 === null || k.XR08 === undefined ? 'Chưa tính XR08: lớp ranh chưa nạp hoặc còn vùng chờ rà (nút "Rà lớp ranh XR08").' : `XR08: ${k.XR08} điểm cách khu công nghiệp, bãi chôn lấp hoặc nghĩa trang không quá ${k.ban_kinh_o_nhiem_m} m; chưa xét xâm nhập mặn.`} Chưa tính XR09 (chỉ tính khi tiêu chí được giữ lại sau Delphi).`);
@@ -3852,6 +3867,46 @@ async function executeImport() {
             ncCham = null;
             showToast('success', duyet ? `Đã đổi tọa độ ${k.n} điểm (${k.mau} mẫu). Cần tính lại tiêu chí từ bản đồ.` : `Đã từ chối ${k.n} đề xuất.`);
             await ncBangToaDo();
+          });
+        }
+
+        // SPEC-036 (5.2): chốt danh sách tiêu chí vào AHP. Quy tắc ở ScoringCore.chonTieuChi; không đọc kết cục.
+        let ncChon = null;
+        function ncXemDanhSachAhp() {
+          return ncChay('Không lập được danh sách', async () => {
+            ncChon = null;
+            const [points, { data: tc, error: e1 }, { data: bo, error: e2 }] = await Promise.all([
+              fetchAllRows('research_points', '*', (q) => q.eq('dataset_id', NC_BO).order('diem_id')),
+              supabaseClient.from('delphi_criteria').select('ma_tieu_chi, nhom, bat_buoc, trang_thai, mqi, icvi'),
+              supabaseClient.from('research_datasets').select('nguong_ap_luc_m, danh_sach_ahp, chot_ahp_luc, chot_ahp_boi').eq('id', NC_BO).maybeSingle(),
+            ]);
+            if (e1 || e2) throw e1 || e2;
+            if (!points.length || !bo) throw new Error('chưa nạp bộ dữ liệu 2026');
+            if (tc.some((t) => t.trang_thai === 'ung_vien' || t.trang_thai === 'vong_sau')) throw new Error('chưa chốt xong Delphi vòng 2');
+            if (bo.nguong_ap_luc_m === null || points.some((p) => p.can_tinh_lai)) throw new Error('chưa có ngưỡng XR02, có điểm mới hoặc vừa đổi tọa độ. Bấm "Tính tiêu chí từ bản đồ" trước.');
+            // đã chốt và còn hiệu lực thì xét lại đúng danh sách ban đầu, gồm cả tiêu chí đã bỏ ở bước này
+            const hieuLuc = PipelineCore.chotAhp([bo], tc.map((t) => ({ ma: t.ma_tieu_chi, trang_thai: t.trang_thai }))), xet = hieuLuc ? bo.danh_sach_ahp.tieu_chi.map((t) => t.ma) : tc.filter((t) => t.trang_thai === 'giu_lai').map((t) => t.ma_tieu_chi);
+            if (!xet.length) throw new Error('chưa có tiêu chí nào được giữ sau Delphi');
+            const k = ScoringCore.chonTieuChi(points, tc.filter((t) => xet.includes(t.ma_tieu_chi))), giu = k.tieu_chi.filter((t) => t.giu), ten = ScoringCore.maHienThi;
+            const kv = (ma) => (MoTaCore.KHU_VUC.find((x) => x.tien_to === ma) || { ten: ma }).ten, chan = k.chua_xep_muc ? `còn ${k.chua_xep_muc} điểm chưa xếp mức định vị` : giu.length < 2 ? 'còn dưới 2 tiêu chí' : '';
+            if (!chan) ncChon = { k, capNhat: points.map((p) => p.cap_nhat).sort().pop() };
+            ncHien(`<p>${bo.chot_ahp_luc ? `Đã chốt lúc ${new Date(bo.chot_ahp_luc).toLocaleString('vi-VN')}, người chốt ${escapeHtml(bo.chot_ahp_boi || '')}${hieuLuc ? '' : ' nhưng <b>không còn hiệu lực</b> vì tiêu chí được giữ đã đổi: AHP đang đóng, cần chốt lại'}.<br>` : ''}
+              <b>${giu.length}/${k.tieu_chi.length}</b> tiêu chí vào AHP, tính trên ${k.n} điểm (bỏ ${k.bo_ngoai_pham_vi} điểm Mức 3 hoặc giếng khoan tự khai thác). Không dùng kết quả xét nghiệm.
+              <br>${ncPt(k.du_bb.ty_le)} số điểm có đủ mọi tiêu chí bắt buộc${k.du_bb.khu_vuc.map((x) => `; ${escapeHtml(kv(x.ma))} ${ncPt(x.ty_le)}`).join('')}.</p>
+              <div class="table-responsive"><table class="table table-bordered"><thead><tr><th>Tiêu chí</th><th>Mqi</th><th>I-CVI</th><th>Điểm có dữ liệu</th>${k.du_bb.khu_vuc.map((x) => `<th>${escapeHtml(kv(x.ma))}</th>`).join('')}<th>Dự kiến</th><th>Sau rà soát</th><th>Kết luận</th></tr></thead><tbody>
+              ${k.tieu_chi.map((t) => `<tr><td>${escapeHtml(ten(t.ma))}</td><td>${ncSo(t.mqi, 2)}</td><td>${ncSo(t.icvi, 2)}</td><td>${t.n}/${t.tong} (${ncPt(t.ty_le)})</td>${t.khu_vuc.map((x) => `<td>${ncPt(x.ty_le)}</td>`).join('')}<td>${t.du_kien}</td><td>${t.chot}${t.ly_do_chuyen ? `. ${escapeHtml(t.ly_do_chuyen)}` : ''}</td><td>${t.giu ? 'Vào AHP' : `<b>Dự trữ.</b> ${escapeHtml(t.ly_do)}`}</td></tr>`).join('')}</tbody></table></div>
+              ${chan ? `<p><b>Chưa chốt được:</b> ${chan}.</p>` : '<button class="btn-execute" onclick="ncChotDanhSachAhp()"><i class="fa-solid fa-list-check"></i> Chốt danh sách này</button>'}`);
+          });
+        }
+        function ncChotDanhSachAhp() {
+          return ncChay('Không chốt được', async () => {
+            if (!ncChon) throw new Error('cần xem danh sách trước khi chốt');
+            const { k, capNhat } = ncChon, giu = k.tieu_chi.filter((t) => t.giu).length;
+            const h = await Swal.fire({ icon: 'warning', title: `Chốt ${giu} tiêu chí vào AHP?`, text: `${k.tieu_chi.length - giu} tiêu chí chuyển sang dự trữ. Sau khi chốt, thư mời AHP được gửi vào lượt tự động kế tiếp nếu kênh đang bật. Có phiếu AHP rồi thì không đổi danh sách được nữa.`, showCancelButton: true, confirmButtonText: 'Chốt', cancelButtonText: 'Để sau' });
+            if (!h.isConfirmed) return;
+            const n = await ncRpc('research_chot_danh_sach_ahp', { p_dataset: NC_BO, p_ket_qua: k, p_cap_nhat: capNhat });
+            ncChon = null; ncCham = null; showToast('success', `Đã chốt ${n} tiêu chí vào AHP.`);
+            setTimeout(ncXemDanhSachAhp);
           });
         }
 
@@ -5258,18 +5313,18 @@ async function executeImport() {
           container.innerHTML = '<p class="text-muted p-3"><i class="fa-solid fa-spinner fa-spin"></i> Đang tải...</p>';
 
           try {
-            const [{ data: criteria, error: cErr }, { data: weights, error: wErr }, { data: submissions, error: sErr }, vong1] =
+            const [{ data: criteria, error: cErr }, { data: weights, error: wErr }, { data: submissions, error: sErr }, phieu] =
               await Promise.all([
                 supabaseClient.from('delphi_criteria').select('*').order('thu_tu', { ascending: true }),
                 supabaseClient.from('criteria_weights').select('*'),
-                supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, matrix'),
-                fetchAllRows('delphi_responses', 'ma_chuyen_gia', (q) => q.eq('vong', 1).order('id')),
+                supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, matrix, lan_nop'),
+                fetchAllRows('delphi_responses', 'ma_chuyen_gia, vong', (q) => q.order('id')),
               ]);
             if (cErr) throw cErr;
             if (wErr) throw wErr;
             if (sErr) throw sErr;
 
-            renderTab2(criteria || [], weights || [], submissions || [], vong1.map((r) => r.ma_chuyen_gia));
+            renderTab2(criteria || [], weights || [], submissions || [], AHPCore.hoiDongAhp(phieu));
             return true;
           } catch (err) {
             console.error('Lỗi tải Tab 2:', err);
@@ -5322,7 +5377,7 @@ async function executeImport() {
             })
             .join('');
           const nBoQua = new Set(submissions.map((s) => s.ma_chuyen_gia)).size - ahp.hop_le.length;
-          const ahpText = `${ahp.hop_le.length} chuyên gia AHP hợp lệ${ahp.so_bo ? ' (sơ bộ)' : ''}${nBoQua ? ` · ${nBoQua} người nộp không được tính` : ''}`;
+          const ahpText = `${ahp.hop_le.length} chuyên gia AHP hợp lệ${ahp.so_bo ? ' (sơ bộ)' : ''}${nBoQua ? ` · ${nBoQua} người nộp không được tính` : ''}${(ahp.phai_xem_lai || []).length ? ` · ${ahp.phai_xem_lai.length} người phải xem lại phiếu` : ''}`;
 
           const lyDoTam = weights.length ? AHPCore.lyDoTrongSoTam(giu.map((c) => c.ma_tieu_chi), weights.map((w) => w.ma_tieu_chi), ahp.hop_le.length, ahp.so_bo) : [];
           container.innerHTML = buildTab2Html(criteria, weights, kametRows, weightRows, crRows, sumW, sumOk, ahpText, lyDoTam);

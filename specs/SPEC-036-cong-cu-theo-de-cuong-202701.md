@@ -2,7 +2,7 @@
 
 | Mục | Giá trị |
 |---|---|
-| Trạng thái | **Đã duyệt 2027-01-02**, đang làm giai đoạn A |
+| Trạng thái | **Đã duyệt 2027-01-02**, xong giai đoạn A và B, còn giai đoạn C |
 | Ngày lập / cập nhật | 2027-01-02 |
 | Người đề xuất | Rà soát codebase sau khi chốt đề cương |
 | Người duyệt | Chủ dự án (2027-01-02) |
@@ -158,7 +158,7 @@ Không dùng kết quả xét nghiệm thật của 2026 trong bất kỳ test n
 
 - [x] Spec được duyệt trước khi viết mã
 - [ ] Giai đoạn A: test đạt, review chéo, migration áp, gửi thử nội bộ đủ ba loại thư
-- [ ] Giai đoạn B: test đạt, review chéo, migration áp, số mẫu ngoại kiểm 2025 được báo
+- [x] Giai đoạn B: test đạt, review chéo, migration áp, số mẫu ngoại kiểm 2025 được báo
 - [ ] Giai đoạn C: test đạt, review chéo, migration áp, chạy toàn quy trình trên kết cục giả
 - [ ] Số nền 2025 không đổi; hai bản `stats_core.py` giống hệt
 - [ ] `?v=`, `README.md`, `00`, `01`, `02` cập nhật
@@ -175,7 +175,19 @@ Không dùng kết quả xét nghiệm thật của 2026 trong bất kỳ test n
 - Còn mở: chạy lại `thuNghiem` sau khi áp CSDL; ghi nhóm chuyên gia trước khi bật.
 - Từ lúc áp A tới khi xong B, AHP đóng vì chưa có RPC chốt danh sách.
 
-Giai đoạn B, C: chưa làm.
+**Giai đoạn B (02/01/2027): đã áp CSDL cùng bước bọc 23 hàm trong một giao dịch, đã đưa lên web.**
+
+- Migration `sql/de_cuong_b_20270102.sql` (kèm tệp quay lui); áp sau A, rồi chạy lại `boc_ham_definer_20261231.sql` (nay 23 hàm).
+- "Khu vực" trong quy tắc 70%/50% là **ba khu vực do ba nhóm đơn vị cấp nước quản lý** (3 số đầu `ma_xa`: 701, 711, 717), không phải từng phường/xã. Ngưỡng 50% ở từng khu vực là quy tắc của spec này; đề cương mục 2.5.1 chỉ nêu 70% chung.
+- Loại BB/TC sau rà soát ghi trong `danh_sach_ahp`, không sửa `delphi_criteria.bat_buoc`. Giai đoạn C dùng lại đúng loại này khi chấm điểm.
+- Danh sách chốt chỉ có hiệu lực khi đúng bằng các tiêu chí đang `giu_lai`: chốt lại KAMET làm đổi tiêu chí thì AHP tự đóng. Có phiếu AHP rồi thì không đổi danh sách được.
+- Chuyên gia còn ma trận CR > 0,10 ở lần 1 vẫn nhận thư nhắc; gửi lại y nguyên cũng tính là đã xem lại.
+- Số mẫu 2025 có tọa độ hợp lệ (chỉ đọc): 1.360 ngoại kiểm ở 1.182 vị trí được dùng cho BP01, BP02; 1.155 nội kiểm bị loại; 0 mẫu không tra được đơn vị.
+- Nhóm 1 đạt toàn bộ (28 test Node, 2 test Python, `diff` `stats_core` không lệch), cùng `doi_chieu_2_nguoi_test.py` (Excel tính độc lập) và `simulation_e2e.js`. Test `ROLLBACK` trên CSDL thật đạt: `run_de_cuong_b_test.sh` (mới, gồm quay lui), bảy test SQL liên quan và hai mô phỏng toàn quy trình; sau đó CSDL không đổi. Trang AHP đã xem trên trình duyệt với máy chủ giả, màn hình rộng và hẹp (501 px).
+- Review chéo hai vòng. Đã sửa: máy chủ kiểm chuyên gia đủ hai vòng Delphi; khóa ô khi đang gửi; gửi lại do mất mạng không tiêu lần xem lại (`lan_nop` bắt buộc khớp); hết lượt mà không ai đạt thì báo cần xử lý; CR hiện bốn chữ số. Không sửa: chuyên gia nộp sau khi đã lưu trọng số (thiết kế sẵn có: bảng điều phối đòi tính lại, `research_lock` từ chối bộ trọng số cũ hơn phiếu); số vùng mù hiện 0 khi không có mẫu ngoại kiểm (đã có dòng báo BP để trống ngay bên dưới). Để giai đoạn C: chấm điểm theo loại BB/TC đã chốt.
+- Chưa chốt được danh sách thật: 462 điểm chưa có mức định vị.
+
+Giai đoạn C: chưa làm.
 
 ## 12. Duyệt
 

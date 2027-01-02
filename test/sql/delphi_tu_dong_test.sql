@@ -57,13 +57,15 @@ do $$ begin
   update delphi_criteria set trang_thai = case when ma_tieu_chi in ('KN01', 'KN02', 'HQ01') then 'giu_lai' else 'loai' end;
   update research_datasets set chot_ahp_luc = null where true;
   assert pg_temp.tt()->>'giai_doan' is null, 'chua chot danh sach AHP thi khong gui thu';
-  update research_datasets set chot_ahp_luc = now() where loai = 'chinh';
+  update research_datasets set chot_ahp_luc = now(), danh_sach_ahp = (select jsonb_build_object('tieu_chi', jsonb_agg(jsonb_build_object('ma', ma_tieu_chi, 'giu', true))) from delphi_criteria where trang_thai = 'giu_lai') where loai = 'chinh';
   assert pg_temp.tt()->>'giai_doan' = 'ahp' and not pg_temp.da_nop('CG01'), 'ahp chua nop';
   insert into ahp_submissions (ma_chuyen_gia, ma_tran_key, items, matrix, weights, thoi_gian) values ('CG01', 'KN', '[{"ma_tieu_chi":"KN02"},{"ma_tieu_chi":"KN01"}]', '[[1,2],[0.5,1]]', '[0.6,0.4]', now());
   assert not pg_temp.da_nop('CG01'), 'thieu GROUP';
   insert into ahp_submissions (ma_chuyen_gia, ma_tran_key, items, matrix, weights, thoi_gian) values ('CG01', 'GROUP', '[{"ma_tieu_chi":"KN"},{"ma_tieu_chi":"HQ"}]', '[[1,2],[0.5,1]]', '[0.6,0.4]', now());
   assert pg_temp.da_nop('CG01'), 'du ma tran';
   update delphi_criteria set trang_thai = 'giu_lai' where ma_tieu_chi = 'KN03';
+  assert pg_temp.tt()->>'giai_doan' is null, 'tieu chi doi thi cong AHP dong';
+  update research_datasets set danh_sach_ahp = (select jsonb_build_object('tieu_chi', jsonb_agg(jsonb_build_object('ma', ma_tieu_chi, 'giu', true))) from delphi_criteria where trang_thai = 'giu_lai') where loai = 'chinh';
   assert not pg_temp.da_nop('CG01'), 'bo tieu chi doi thi phai nop lai';
   update criteria_weights set updated_at = now();
   assert pg_temp.tt()->>'giai_doan' is null, 'da luu trong so thi thoi nhac';

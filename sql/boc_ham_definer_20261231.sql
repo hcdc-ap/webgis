@@ -1,6 +1,6 @@
--- SPEC-030: (1) người dùng thường không tự duyệt mẫu; (2) đưa phần xử lý của 22 hàm DEFINER sang lược đồ private,
+-- SPEC-030: (1) người dùng thường không tự duyệt mẫu; (2) đưa phần xử lý của 23 hàm (22, thêm research_chot_danh_sach_ahp từ SPEC-036 B) DEFINER sang lược đồ private,
 -- để lại ở public hàm trung gian INVOKER cùng tên, tham số, kiểu trả về và quyền. Chạy lại được.
--- CHẠY LẠI tệp này sau mỗi migration có "create or replace function public.<một trong 22 hàm>".
+-- CHẠY LẠI tệp này sau mỗi migration có "create or replace function public.<một trong 23 hàm>".
 -- Quay lui: sql/boc_ham_definer_20261231_quay_lui.sql
 begin;
 set local lock_timeout = '5s';
@@ -21,7 +21,7 @@ declare f record; goi text; n int := 0;
     'ahp_context','ahp_submit','delphi_admin_links','delphi_form_submit','delphi_kenh_trang_thai','delphi_r2_context','delphi_r2_submit',
     'research_dinh_vi_ban_do','research_dinh_vi_nap','research_dinh_vi_xem','research_lock','research_lop_duyet','research_lop_xem',
     'research_mo_ta_a','research_mo_ta_b','research_open_outcome','research_points_sync','research_tinh_tieu_chi',
-    'research_toado_cho','research_toado_duyet','research_toado_nhan','research_unlock'];
+    'research_toado_cho','research_toado_duyet','research_toado_nhan','research_unlock','research_chot_danh_sach_ahp'];
 begin
   for f in select p.oid, p.proname ten, pg_get_function_identity_arguments(p.oid) dinh_danh, pg_get_function_arguments(p.oid) tham_so,
                   pg_get_function_result(p.oid) tra_ve, p.proretset, p.pronargs,
@@ -44,6 +44,6 @@ begin
     execute format('drop function private.%I(%s)', f.ten, f.dinh_danh);
   end loop;
   if (select count(*) from pg_proc a join pg_proc b on b.proname = a.proname and b.proargtypes = a.proargtypes and b.pronamespace = 'public'::regnamespace and not b.prosecdef
-      where a.pronamespace = 'private'::regnamespace and a.prosecdef and a.proname = any (ds)) <> 22 then raise exception 'Khong du 22 cap ham (vua chuyen %)', n; end if;
+      where a.pronamespace = 'private'::regnamespace and a.prosecdef and a.proname = any (ds)) <> 22 + (to_regproc('public.research_chot_danh_sach_ahp') is not null)::int then raise exception 'Khong du cap ham (vua chuyen %)', n; end if;   -- hàm thứ 23 chỉ có sau de_cuong_b
 end $$;
 commit;

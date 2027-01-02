@@ -33,7 +33,9 @@ const W = { KN01: 0.13, KN02: 0.12, KN03: 0.08, KN04: 0.07, KN05: 0.05, KN06: 0.
       moi_dau_noi: thieu(0.1, co(0.15)), uoc_luong: co(0.08) ? ['KN04'] : [], nguon_du_lieu: 'Giả lập', ngay_thu_thap: '2027-01-15' }; });
   const muc = diem.map((p) => { const r = rnd(); return Object.assign({ muc: r < 0.75 ? 1 : r < 0.96 ? 2 : 3, muc_cu: null, can_cu: 'Dữ liệu giả lập' }, p); });
   const admin = `reset role; select set_config('request.jwt.claims', json_build_object('sub', ad, 'role', 'authenticated', 'email', 'gia@test')::text, true) from _id; set local role authenticated;`;
+  const mig = ['de_cuong_b_20270102', 'boc_ham_definer_20261231'].map((f) => fs.readFileSync(path.join(__dirname, '../../sql', f + '.sql'), 'utf8').replace(/^\s*(begin|commit);\s*$/gm, '')).join('\n'); // SPEC-036 B
   const dung = `begin; set local lock_timeout = '5s'; set local statement_timeout = '100s';
+${mig}
 create temp table _id as select (select id from public.profiles where role::text = 'admin' limit 1) as ad; grant select on _id to authenticated;
 create function pg_temp.loi(q text, can text) returns boolean language plpgsql as $f$ begin begin execute q; exception when others then return position(can in sqlerrm) > 0; end; return false; end $f$;
 delete from ahp_submissions; delete from criteria_weights;

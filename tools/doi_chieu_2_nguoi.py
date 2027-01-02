@@ -90,9 +90,9 @@ def tao_excel(src, out):
     k[f"A{n+3}"] = "scvi_ave"; k[f"B{n+3}"] = f'=IFERROR(AVERAGEIF(L2:L{n+1},"giu_lai",I2:I{n+1}),"")'
 
     can, byg = nhom_ahp(crit)
-    subs = {(s["ma_chuyen_gia"], s["ma_tran_key"]): s for s in d["submissions"]}
+    subs = {(s["ma_chuyen_gia"], s["ma_tran_key"]): s for s in sorted(d["submissions"], key=lambda s: s.get("lan_nop") or 1)}   # lần nộp cuối
     # chuyên gia có đủ mọi ma trận đúng bộ tiêu chí; CR từng người tính bằng công thức, người CR > 0,10 không được gộp
-    hoi_dong = {r["ma_chuyen_gia"] for r in resp if r["vong"] == 1}
+    hoi_dong = {r["ma_chuyen_gia"] for r in resp if r["vong"] == 1} & {r["ma_chuyen_gia"] for r in resp if r["vong"] == 2}
     du = [e for e in sorted({x[0] for x in subs} & hoi_dong) if can and all(
         (e, key) in subs and sorted(i["ma_tieu_chi"] for i in subs[e, key]["items"]) == sorted(ms) for key, ms in can.items())]
     if du:

@@ -47,11 +47,11 @@ function buildSignedSaatySelectOptions(labelLeft, labelRight) {
   const base = AHPCore.saatyOptions(); // [{value:1..9,label}]
   const opts = [];
   for (let k = 9; k >= 2; k--) {
-    opts.push({ value: k, text: `${labelLeft} quan trọng hơn — mức ${k}` });
+    opts.push({ value: k, text: `Mức ${k}: ${labelLeft} quan trọng hơn` });
   }
-  opts.push({ value: 1, text: 'Ngang nhau (mức 1)' });
+  opts.push({ value: 1, text: 'Mức 1: ngang nhau' });
   for (let k = 2; k <= 9; k++) {
-    opts.push({ value: -k, text: `${labelRight} quan trọng hơn — mức ${k}` });
+    opts.push({ value: -k, text: `Mức ${k}: ${labelRight} quan trọng hơn` });
   }
   return opts;
 }
@@ -69,6 +69,7 @@ async function initAhpPage() {
   const { data: ctx, error: ctxErr } = await supabaseClient.rpc('ahp_context', { p_expert: currentExpert, p_token: expertToken });
   if (ctxErr) {
     return showFatalError(/^Bước so sánh cặp chưa mở/.test(ctxErr.message) ? 'Bước so sánh cặp chưa mở. Nhóm nghiên cứu sẽ gửi thư mời khi đã chốt danh sách tiêu chí.'
+      : /đủ hai vòng Delphi/.test(ctxErr.message) ? 'Bước so sánh cặp dành cho chuyên gia đã trả lời đủ hai vòng Delphi. Nếu Anh/Chị đã trả lời cả hai vòng, xin báo nhóm nghiên cứu.'
       : 'Liên kết không hợp lệ hoặc chưa được kích hoạt. Vui lòng liên hệ quản trị viên để được cấp lại link.');
   }
   if (ctx.ho_ten) {
@@ -150,6 +151,7 @@ function initMatrixState(key, items, title) {
     n: n,
     pairValues: {}, // '0-1' -> giá trị Saaty có dấu (âm nghĩa là vế sau lớn hơn)
     result: null,
+    lan: 0, // số lần đã nộp ma trận này (tối đa 2)
   };
   renderMatrixCard(key, items, title);
 }
@@ -189,15 +191,12 @@ function renderMatrixCard(key, items, title) {
     (items.length * (items.length - 1)) / 2
   } cặp so sánh</small>
     <div class="ahp-pairs">${pairsHtml}</div>
-    <div class="ahp-cr-box" id="cr-box-${key}">Chưa nhập đủ dữ liệu để tính CR.</div>
+    <div class="ahp-cr-box" id="cr-box-${key}">Chưa nhập cặp nào.</div>
   `;
   container.appendChild(card);
 }
 
-/**
- * Xử lý khi người dùng đổi 1 ô so sánh: lưu giá trị có dấu, tính lại
- * ma trận đầy đủ + trọng số + CR NGAY LẬP TỨC (thuần JS, dùng ahp-core.js).
- */
+/** Đổi 1 ô so sánh: lưu giá trị có dấu rồi dựng lại ma trận. */
 function onPairChange(key, i, j, rawValue) {
   const state = matrixState[key];
   if (!state) return;
@@ -220,132 +219,95 @@ function signedToSaaty(signedValue) {
 function recomputeMatrix(key) {
   const state = matrixState[key];
   const n = state.n;
-  const crBox = document.getElementById(`cr-box-${key}`);
-
-  // Kiểm tra đã nhập đủ n*(n-1)/2 cặp chưa
   const requiredPairs = (n * (n - 1)) / 2;
-  let filledPairs = 0;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      if (state.pairValues[`${i}-${j}`] !== null && state.pairValues[`${i}-${j}`] !== undefined) {
-        filledPairs++;
-      }
-    }
+  const filledPairs = Object.values(state.pairValues).filter((v) => v !== null && v !== undefined).length;
+  state.matrix = state.result = null;
+  if (filledPairs === requiredPairs) {
+    state.matrix = AHPCore.buildFullMatrix(n, (i, j) => signedToSaaty(state.pairValues[`${i}-${j}`]));
+    state.result = AHPCore.computeWeights(state.matrix);
   }
-
-  if (filledPairs < requiredPairs) {
-    crBox.className = 'ahp-cr-box';
-    crBox.style.background = '#fef9e7';
-    crBox.style.color = '#b9770e';
-    crBox.style.border = '1px solid #b9770e';
-    crBox.innerHTML = `<i class="fa-solid fa-hourglass-half"></i> Đã nhập ${filledPairs}/${requiredPairs} cặp so sánh.`;
-    state.result = null;
-    updateOverallSubmitState();
-    return;
-  }
-
-  const matrix = AHPCore.buildFullMatrix(n, (i, j) =>
-    signedToSaaty(state.pairValues[`${i}-${j}`])
-  );
-  const result = AHPCore.computeWeights(matrix);
-  state.matrix = matrix;
-  state.result = result;
-
-  const crOk = result.cr <= 0.1;
-  crBox.className = `ahp-cr-box ${crOk ? 'ahp-cr-ok' : 'ahp-cr-bad'}`;
-  crBox.style.background = '';
-  crBox.style.color = '';
-  crBox.style.border = '';
-  crBox.innerHTML = `
-    <i class="fa-solid ${crOk ? 'fa-check-circle' : 'fa-triangle-exclamation'}"></i>
-    CR = ${result.cr.toFixed(4)} (λmax=${result.lambdaMax.toFixed(3)}, CI=${result.ci.toFixed(4)})
-    ${crOk ? '— Nhất quán, đạt yêu cầu (≤0,10).' : '— KHÔNG đạt (>0,10). Vui lòng điều chỉnh các cặp so sánh mâu thuẫn.'}
-    <br><small>Trọng số: ${state.items
-      .map((it, idx) => `${it.ten_tieu_chi || it.ma_tieu_chi}=${result.weights[idx].toFixed(3)}`)
-      .join(' · ')}</small>
-  `;
-
+  // Không hiện CR khi đang điền và không bao giờ hiện trọng số (đề cương: CR lần 1 phải là đánh giá ban đầu)
+  if (!state.lan) datHop(key, filledPairs === requiredPairs ? '<i class="fa-solid fa-check-circle"></i> Đã điền đủ.' : `<i class="fa-solid fa-hourglass-half"></i> Đã nhập ${filledPairs}/${requiredPairs} cặp so sánh.`, filledPairs === requiredPairs ? 'ok' : 'cho');
   updateOverallSubmitState();
 }
 
-/**
- * Cập nhật trạng thái chung + khóa/mở nút Gửi:
- * chỉ mở khi TẤT CẢ ma trận cần thiết đã có kết quả và CR <= 0.10.
- */
+const MAU_HOP = { ok: ['ahp-cr-box ahp-cr-ok', '', '', ''], sai: ['ahp-cr-box ahp-cr-bad', '', '', ''], cho: ['ahp-cr-box', '#fef9e7', '#8a5a00', '1px solid #b9770e'] };
+function datHop(key, html, kieu) {
+  const o = document.getElementById(`cr-box-${key}`);
+  [o.className, o.style.background, o.style.color, o.style.border] = MAU_HOP[kieu];
+  o.innerHTML = html;
+}
+
+/** Đề cương 2.3.3: chỉ ma trận CR > 0,10 được xem lại, và chỉ một lần. */
+const canXemLai = (state) => state.lan === 1 && state.cr > AHPCore.NGUONG.cr + 1e-9;
+const conMo = (state) => !state.lan || canXemLai(state);
+
+function khoaO(key, khoa) {
+  for (let i = 0; i < matrixState[key].n; i++) for (let j = i + 1; j < matrixState[key].n; j++) document.getElementById(`sel-${key}-${i}-${j}`).disabled = khoa;
+}
+
+/** Hiện kết quả sau khi nộp và khóa các ô không còn được sửa. */
+function hienSauNop(key) {
+  const state = matrixState[key];
+  khoaO(key, !conMo(state));
+  if (!state.lan) return;
+  if (!canXemLai(state)) return datHop(key, '<i class="fa-solid fa-check-circle"></i> Đã ghi nhận phần này, không cần làm gì thêm.', 'ok');
+  const [a, b] = AHPCore.capMauThuanNhat(state.matrix, state.result.weights).map((i) => escapeHtml(state.items[i].ten_tieu_chi || state.items[i].ma_tieu_chi));
+  datHop(key, `<i class="fa-solid fa-triangle-exclamation"></i> Các so sánh ở phần này còn mâu thuẫn với nhau: CR = ${state.cr.toFixed(4).replace('.', ',')}, mức chấp nhận là không quá 0,10.
+    <br>Cặp lệch nhiều nhất so với các so sánh còn lại: <b>${a}</b> và <b>${b}</b>. Anh/Chị có thể xem lại các cặp của phần này rồi gửi <b>một lần nữa</b>; nếu thấy đánh giá đã đúng ý thì gửi lại y nguyên để xác nhận.`, 'sai');
+}
+
+/** Trạng thái chung và nút Gửi: mở khi mọi phần còn được sửa đã điền đủ. */
 function updateOverallSubmitState() {
   const statusEl = document.getElementById('ahp-overall-status');
   const btn = document.getElementById('btn-ahp-submit');
-  const keys = Object.keys(matrixState);
-
-  if (keys.length === 0) {
-    statusEl.innerText = 'Không có ma trận nào cần nhập (bộ tiêu chí quá đơn giản).';
-    btn.disabled = false;
-    return;
-  }
-
-  const notReady = keys.filter((k) => !matrixState[k].result);
-  const badCr = keys.filter(
-    (k) => matrixState[k].result && matrixState[k].result.cr > 0.1
-  );
-
-  if (notReady.length > 0) {
-    statusEl.innerHTML = `<i class="fa-solid fa-hourglass-half"></i> Còn ${notReady.length}/${keys.length} ma trận chưa nhập đủ.`;
-    btn.disabled = true;
-  } else if (badCr.length > 0) {
-    statusEl.innerHTML = `<span style="color:#c0392b"><i class="fa-solid fa-ban"></i> Có ${badCr.length} ma trận CR&gt;0,10 (${badCr.join(
-      ', '
-    )}). Vui lòng điều chỉnh các cặp so sánh mâu thuẫn trước khi gửi.</span>`;
-    btn.disabled = true;
-  } else {
-    statusEl.innerHTML =
-      '<span style="color:#1e7e34"><i class="fa-solid fa-check-circle"></i> Tất cả ma trận đạt CR≤0,10. Có thể gửi kết quả.</span>';
-    btn.disabled = false;
-  }
+  const keys = Object.keys(matrixState), mo = keys.filter((k) => conMo(matrixState[k])), xemLai = mo.some((k) => matrixState[k].lan);
+  const thieu = mo.filter((k) => !matrixState[k].result).length;
+  btn.disabled = !mo.length || thieu > 0;
+  btn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> ${xemLai ? 'GỬI BẢN XEM LẠI' : 'GỬI KẾT QUẢ'}`;
+  statusEl.innerHTML = !mo.length
+    ? '<span style="color:#1e7e34"><i class="fa-solid fa-check-circle"></i> Anh/Chị đã hoàn thành phiếu so sánh. Xin cảm ơn.</span>'
+    : thieu ? `<i class="fa-solid fa-hourglass-half"></i> Còn ${thieu}/${mo.length} phần chưa điền đủ.`
+    : xemLai ? `<i class="fa-solid fa-circle-info"></i> Còn ${mo.length} phần có thể xem lại một lần.`
+    : '<i class="fa-solid fa-check-circle"></i> Đã điền đủ, có thể gửi.';
 }
 
-/**
- * Nạp lại các lượt nộp trước đó của chính chuyên gia này (nếu có) để họ
- * có thể xem/sửa (theo đề bài: "cho phép chuyên gia sửa và nộp lại").
- */
-async function loadExistingSubmissions() {
-  existingSubmissions.forEach((row) => {
+/** Khôi phục lần nộp cuối của chính chuyên gia này theo MÃ tiêu chí; bộ tiêu chí đã đổi thì để trống, không gán điểm cũ sang cặp khác. */
+function loadExistingSubmissions() {
+  AHPCore.lanNopCuoi(existingSubmissions).forEach((row) => {
     const state = matrixState[row.ma_tran_key];
     if (!state) return; // ma trận này không còn tồn tại trong hierarchy hiện tại
-
-    // Khôi phục lại các lựa chọn dropdown từ ma trận đã lưu
-    // Xếp lại theo MÃ tiêu chí: bộ tiêu chí đã đổi thì để trống, không gán điểm cũ sang cặp khác
     const savedMatrix = AHPCore.xepLaiMaTran(row, state.items.map((it) => it.ma_tieu_chi));
-    if (!savedMatrix) {
-      document.getElementById(`cr-box-${row.ma_tran_key}`).innerHTML =
-        '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Bộ tiêu chí đã thay đổi, xin so sánh lại phần này.';
-      return;
-    }
+    if (!savedMatrix) return datHop(row.ma_tran_key, '<i class="fa-solid fa-triangle-exclamation ic-warn"></i> Bộ tiêu chí đã thay đổi, xin so sánh lại phần này.', 'cho');
     for (let i = 0; i < state.n; i++) {
       for (let j = i + 1; j < state.n; j++) {
-        if (savedMatrix && savedMatrix[i] && savedMatrix[i][j] !== undefined) {
-          const aij = savedMatrix[i][j];
-          const signed = aij >= 1 ? Math.round(aij) : -Math.round(1 / aij);
-          state.pairValues[`${i}-${j}`] = signed;
-          const sel = document.getElementById(`sel-${row.ma_tran_key}-${i}-${j}`);
-          if (sel) sel.value = String(signed);
-        }
+        const aij = savedMatrix[i][j], signed = aij >= 1 ? Math.round(aij) : -Math.round(1 / aij);
+        state.pairValues[`${i}-${j}`] = signed;
+        document.getElementById(`sel-${row.ma_tran_key}-${i}-${j}`).value = String(signed);
       }
     }
+    state.lan = row.lan_nop || 1;
+    state.cr = Number(row.cr);
     recomputeMatrix(row.ma_tran_key);
+    hienSauNop(row.ma_tran_key);
   });
+  updateOverallSubmitState();
 }
 
-/**
- * Gửi (upsert) toàn bộ ma trận đã hoàn thành lên ahp_submissions.
- * Mỗi ma trận (GROUP/KN/HQ/DBP) là một dòng riêng, khóa duy nhất theo
- * (ma_chuyen_gia, ma_tran_key) -> chuyên gia sửa & gửi lại sẽ upsert đè.
- */
+/** Gửi các ma trận còn được sửa. Máy chủ tự đánh số lần nộp, tính lại CR và từ chối lần thứ ba. */
 async function submitAhpAll() {
-  const keys = Object.keys(matrixState);
+  const keys = Object.keys(matrixState).filter((k) => conMo(matrixState[k])), xemLai = keys.some((k) => matrixState[k].lan);
+  const h = await Swal.fire({
+    icon: 'question', title: xemLai ? 'Gửi bản xem lại?' : 'Gửi kết quả?',
+    text: xemLai ? 'Đây là lần gửi cuối cùng, sau đó phiếu được đóng.' : 'Sau khi gửi, chỉ những phần có so sánh mâu thuẫn mới được mở lại, mỗi phần một lần.',
+    showCancelButton: true, confirmButtonText: 'Gửi', cancelButtonText: 'Xem lại', confirmButtonColor: '#008b99',
+  });
+  if (!h.isConfirmed) return;
   const payload = keys.map((key) => {
     const state = matrixState[key];
     return {
       ma_tran_key: key,
+      lan_nop: state.lan + 1,
       items: state.items.map((it) => ({ ma_tieu_chi: it.ma_tieu_chi, nhom: it.nhom })),
       matrix: state.matrix,
       weights: state.result.weights,
@@ -356,30 +318,31 @@ async function submitAhpAll() {
   });
 
   const btn = document.getElementById('btn-ahp-submit');
+  keys.forEach((k) => khoaO(k, true)); // đang gửi thì không cho sửa, để màn hình khớp bản đã lưu
   btn.disabled = true;
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ĐANG GỬI...';
 
   try {
     const { error } = await supabaseClient.rpc('ahp_submit', { p_expert: currentExpert, p_token: expertToken, p_rows: payload });
-
     if (error) throw error;
-
+    keys.forEach((k) => { const st = matrixState[k]; st.lan += 1; st.cr = st.result.cr; hienSauNop(k); });
+    const con = keys.filter((k) => canXemLai(matrixState[k])).length;
     await Swal.fire({
-      icon: 'success',
-      title: 'Đã gửi thành công',
-      html: `Cảm ơn chuyên gia <b>${escapeHtml(currentExpert)}</b> đã hoàn thành khảo sát AHP (${keys.length} ma trận). Bạn có thể quay lại link này để chỉnh sửa nếu cần.`,
+      icon: con ? 'info' : 'success',
+      title: con ? 'Đã ghi nhận, còn phần nên xem lại' : 'Đã gửi thành công',
+      text: con ? `Có ${con} phần mà các so sánh còn mâu thuẫn với nhau. Phần đó được đánh dấu trên trang, kèm cặp nên xem trước. Anh/Chị có thể sửa và gửi thêm một lần, ngay bây giờ hoặc mở lại đường dẫn này sau.`
+        : 'Anh/Chị đã hoàn thành phiếu so sánh cặp. Xin cảm ơn.',
       confirmButtonColor: '#008b99',
     });
   } catch (err) {
+    keys.forEach((k) => khoaO(k, !conMo(matrixState[k])));
     console.error('Lỗi gửi AHP:', err);
     Swal.fire({
       icon: 'error',
       title: 'Gửi thất bại',
-      text: err.message || 'Vui lòng thử lại hoặc liên hệ quản trị viên.',
+      text: err.message || 'Vui lòng thử lại hoặc liên hệ nhóm nghiên cứu.',
     });
   } finally {
-    btn.disabled = false;
-    btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> GỬI KẾT QUẢ';
     updateOverallSubmitState();
   }
 }

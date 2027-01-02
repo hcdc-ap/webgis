@@ -3,7 +3,7 @@
  *   done    đã xong          ready   chạy tự động được ngay      gate   cần admin duyệt (chốt)
  *   waiting chờ người ngoài (chuyên gia nộp phiếu)               blocked chưa đủ điều kiện/ cần quyết định ngoài hệ thống
  * state: { experts:[{ma,active}], r1:[mã], r2cells:['mã|tiêu chí'], criteria:[{ma,nhom,trang_thai,vqi}], chotAhpAt,
- *          ahpSubs:[{ma,key,items:[mã]}], lastAhpAt, weightsCount, weightsAt, pointsWithR, lastScoringAt, lastValidationAt }  (mốc thời gian: số ms hoặc null) */
+ *          ahpSubs:[{ma,key,items:[mã],cr,lan}], lastAhpAt, weightsCount, weightsAt, pointsWithR, lastScoringAt, lastValidationAt }  (mốc thời gian: số ms hoặc null) */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.PipelineCore = factory();
@@ -22,14 +22,23 @@
     groups.forEach(function (g) { if (byG[g].length >= 2) req[g] = byG[g].slice().sort(); });
     return req;
   }
-  /** Chuyên gia thuộc hội đồng đã nộp ĐỦ mọi ma trận bắt buộc với đúng tập mục hiện tại. subs: [{ma, key, items:[mã]}] */
-  function ahpComplete(panel, subs, req) {
+  /** Chuyên gia thuộc hội đồng đã nộp ĐỦ mọi ma trận bắt buộc, đúng tập mục hiện tại và đạt CR. subs: [{ma, key, items:[mã], cr, lan}]
+   *  hetLuot = true: tính cả người còn ma trận chưa đạt nhưng đã dùng lần xem lại (lần 2), tức là không còn gì để chờ. */
+  function ahpComplete(panel, subs, req, hetLuot) {
     var keys = Object.keys(req);
     return panel.filter(function (e) {
       return keys.every(function (k) {
-        return (subs || []).some(function (x) { return x.ma === e && x.key === k && JSON.stringify((x.items || []).slice().sort()) === JSON.stringify(req[k]); });
+        return (subs || []).some(function (x) { return x.ma === e && x.key === k && (!(x.cr > NGUONG.cr + 1e-9) || (hetLuot && x.lan === 2)) && JSON.stringify((x.items || []).slice().sort()) === JSON.stringify(req[k]); });
       });
     });
+  }
+  /** Mốc chốt danh sách AHP còn hiệu lực (ms) hoặc null: danh sách đã chốt phải đúng bằng tiêu chí đang giữ (cùng quy tắc với _ahp_da_chot ở CSDL). */
+  function chotAhp(bo, crit) {
+    var giu = crit.filter(function (c) { return c.trang_thai === 'giu_lai'; }).map(function (c) { return c.ma; }).sort().join();
+    return (bo || []).reduce(function (m, b) {
+      var ds = ((b.danh_sach_ahp || {}).tieu_chi || []).filter(function (t) { return t.giu; }).map(function (t) { return t.ma; }).sort().join();
+      return b.chot_ahp_luc && giu && ds === giu ? Math.max(m || 0, Date.parse(b.chot_ahp_luc)) : m;
+    }, null);
   }
 
   function assess(s) {
@@ -66,15 +75,17 @@
 
     // 4. AHP: thu ma trận so sánh cặp
     var nKeep = crit.filter(function (x) { return x.trang_thai === 'giu_lai'; }).length;
-    var req = requiredAhp(crit), ahp = ahpComplete(r1, s.ahpSubs, req);
+    var hd = r1.filter(function (e) { return r2.indexOf(e) >= 0; }), nHd = hd.length;   // hội đồng AHP = trả lời đủ hai vòng Delphi
+    var req = requiredAhp(crit), ahp = ahpComplete(hd, s.ahpSubs, req), het = ahpComplete(hd, s.ahpSubs, req, true).length;
     var duAhp = ahp.length >= TOI_THIEU_AHP;                          // đủ 8 người hợp lệ thì admin được đóng, không phải chờ cả hội đồng
-    var ahpDone = nPanel > 0 && Object.keys(req).length > 0 && (duAhp || ahp.length >= nPanel);
+    var ahpDone = ahp.length > 0 && Object.keys(req).length > 0 && (duAhp || het >= nHd);
     var aStatus, aDetail;
     if (!kametDone) { aStatus = 'blocked'; aDetail = 'Chờ KAMET xong.'; }
     else if (nKeep < 2 || !Object.keys(req).length) { aStatus = 'blocked'; aDetail = 'Cần ít nhất 2 tiêu chí giữ lại (và có ma trận cần so sánh).'; }
-    else if (s.chotAhpAt == null) { aStatus = 'blocked'; aDetail = 'Chờ chốt danh sách tiêu chí vào AHP (sau khi có dữ liệu thuộc tính và xử lý tiêu chí chồng lấn). Chưa gửi thư mời, chưa nhận phiếu AHP.'; }
-    else if (!ahpDone) { aStatus = 'waiting'; aDetail = 'AHP: ' + ahp.length + '/' + nPanel + ' chuyên gia nộp đủ ma trận. Gửi link AHP và bật active cho chuyên gia.'; }
-    else { aStatus = 'done'; aDetail = ahp.length + '/' + nPanel + ' chuyên gia đã nộp đủ ma trận hợp lệ' + (duAhp ? '.' : ' (SƠ BỘ: dưới ' + TOI_THIEU_AHP + ' người).') + (duAhp && ahp.length < nPanel ? ' Có thể chờ thêm hoặc lưu trọng số để đóng bước này.' : ''); }
+    else if (s.chotAhpAt == null) { aStatus = 'blocked'; aDetail = 'Chờ chốt danh sách tiêu chí vào AHP: mở Chấm điểm nguy cơ, bấm "Chốt danh sách AHP" (cần dữ liệu thuộc tính). Chưa gửi thư mời, chưa nhận phiếu AHP.'; }
+    else if (nHd && !ahp.length && het >= nHd) { aStatus = 'blocked'; aDetail = 'Cả ' + nHd + ' chuyên gia đã dùng lần xem lại nhưng không ai đạt CR ≤ 0,10 ở mọi ma trận. Nhóm nghiên cứu cần quyết định cách xử lý.'; }
+    else if (!ahpDone) { aStatus = 'waiting'; aDetail = 'AHP: ' + ahp.length + '/' + nHd + ' chuyên gia có đủ ma trận đạt CR' + (het > ahp.length ? ' (' + (het - ahp.length) + ' người đã xem lại mà chưa đạt, không được tính)' : '') + '. Gửi link AHP và bật active cho chuyên gia.'; }
+    else { aStatus = 'done'; aDetail = ahp.length + '/' + nHd + ' chuyên gia đã nộp đủ ma trận hợp lệ' + (duAhp ? '.' : ' (SƠ BỘ: dưới ' + TOI_THIEU_AHP + ' người).') + (duAhp && het < nHd ? ' Có thể chờ thêm hoặc lưu trọng số để đóng bước này.' : ''); }
     add('ahp', '3. AHP thu so sánh cặp', aStatus, aDetail);
 
     // 5. Lưu trọng số (gate)
@@ -105,5 +116,5 @@
   }
   /** Bước được chạy ngay khi mở bảng điều phối: chỉ bước tính toán, KHÔNG BAO GIỜ là điểm người duyệt (SPEC-019). */
   function tuChay(step) { return !!step && step.status === 'ready' && (step.id === 'scoring' || step.id === 'validation'); }
-  return { coCauNhom: coCauNhom, tuChay: tuChay, assess: assess, requiredAhp: requiredAhp, ahpComplete: ahpComplete };
+  return { chotAhp: chotAhp, coCauNhom: coCauNhom, tuChay: tuChay, assess: assess, requiredAhp: requiredAhp, ahpComplete: ahpComplete };
 });

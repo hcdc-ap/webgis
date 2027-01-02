@@ -320,11 +320,32 @@
     return pos.map(function (i) { return pos.map(function (j) { return Number(sub.matrix[i][j]); }); });
   }
 
+  /** Hội đồng AHP: mã chuyên gia đã trả lời CẢ HAI vòng Delphi (SPEC-036). */
+  function hoiDongAhp(responses) {
+    var co = function (v) { return new Set(responses.filter(function (r) { return r.vong === v; }).map(function (r) { return r.ma_chuyen_gia; })); }, v2 = co(2);
+    return Array.from(co(1)).filter(function (e) { return v2.has(e); }).sort();
+  }
+  /** Mỗi chuyên gia, mỗi ma trận chỉ lấy lần nộp cuối (lần 2 là bản đã xem lại). */
+  function lanNopCuoi(submissions) {
+    var o = {};
+    submissions.forEach(function (s) { var k = s.ma_chuyen_gia + '|' + s.ma_tran_key; if (!o[k] || (s.lan_nop || 1) > (o[k].lan_nop || 1)) o[k] = s; });
+    return Object.keys(o).map(function (k) { return o[k]; });
+  }
+  /** Cặp lệch nhiều nhất so với trọng số suy ra từ cả ma trận: |ln(a_ij * w_j / w_i)| lớn nhất. Trả [i, j]. */
+  function capMauThuanNhat(matrix, weights) {
+    var lon = -1, cap = null;
+    matrix.forEach(function (h, i) { for (var j = i + 1; j < h.length; j++) { var l = Math.abs(Math.log(h[j] * weights[j] / weights[i])); if (l > lon + 1e-12) { lon = l; cap = [i, j]; } } });
+    return cap;
+  }
+
   /**
    * Gộp trung bình nhân -> trọng số toàn cục. CHỈ dùng chuyên gia hợp lệ: đủ MỌI ma trận bắt buộc, đúng bộ tiêu chí
-   * hiện tại, từng ma trận CR <= 0,10, và thuộc hoiDong (mã đã trả lời Delphi vòng 1). Dưới 8 chuyên gia hợp lệ thì so_bo = true.
+   * hiện tại, lần nộp cuối của từng ma trận CR <= 0,10, và thuộc hoiDong (hoiDongAhp). Dưới 8 chuyên gia hợp lệ thì so_bo = true.
+   * phai_xem_lai: chuyên gia trong hội đồng có ma trận nộp lần 1 CR > 0,10 (đề cương yêu cầu báo cáo số này).
    */
   function tongHopAhp(hierarchy, submissions, hoiDong) {
+    var lan1 = submissions.filter(function (s) { return (s.lan_nop || 1) === 1; });
+    submissions = lanNopCuoi(submissions);
     var can = {}, matrixResults = {}, warnings = [], groupWeights = {}, local = {};
     if (hierarchy.needsGroupMatrix) can.GROUP = hierarchy.groups.slice();
     hierarchy.groups.forEach(function (g) {
@@ -339,7 +360,11 @@
     var hopLe = Object.keys(theoCG).filter(function (e) { return hoiDong.indexOf(e) >= 0 && keys.every(function (k) { return theoCG[e][k]; }); }).sort();
     var daNop = {}; submissions.forEach(function (s) { daNop[s.ma_chuyen_gia] = 1; });
     var boQua = Object.keys(daNop).filter(function (e) { return hopLe.indexOf(e) < 0; }).sort();
-    if (boQua.length) warnings.push('Không tính ' + boQua.join(', ') + ': ngoài hội đồng Delphi, thiếu ma trận, khác bộ tiêu chí hiện tại hoặc CR > 0,10.');
+    var xemLai = Array.from(new Set(lan1.filter(function (s) {
+      var m = hoiDong.indexOf(s.ma_chuyen_gia) >= 0 && can[s.ma_tran_key] && xepLaiMaTran(s, can[s.ma_tran_key]);
+      return m && computeWeights(m).cr > NGUONG.cr + 1e-9;
+    }).map(function (s) { return s.ma_chuyen_gia; }))).sort();
+    if (boQua.length) warnings.push('Không tính ' + boQua.join(', ') + ': chưa trả lời đủ hai vòng Delphi, thiếu ma trận, khác bộ tiêu chí hiện tại hoặc CR > 0,10.');
     if (keys.length && !hopLe.length) warnings.push('Chưa có chuyên gia nào nộp đủ ma trận hợp lệ.');
     if (hopLe.length) keys.forEach(function (k) {
       var m = aggregateMatricesGeometric(hopLe.map(function (e) { return theoCG[e][k]; })), r = computeWeights(m);
@@ -350,7 +375,7 @@
     var soBo = keys.length > 0 && hopLe.length < NGUONG.toiThieuChuyenGiaAhp;
     if (soBo && hopLe.length) warnings.push('Kết quả SƠ BỘ: ' + hopLe.length + ' chuyên gia hợp lệ, cần ít nhất ' + NGUONG.toiThieuChuyenGiaAhp + '.');
     var gw = computeGlobalWeights(hierarchy, groupWeights, local);
-    return { hierarchy: hierarchy, matrixResults: matrixResults, globalWeights: gw, hop_le: hopLe, so_bo: soBo, warnings: warnings,
+    return { hierarchy: hierarchy, matrixResults: matrixResults, globalWeights: gw, hop_le: hopLe, phai_xem_lai: xemLai, so_bo: soBo, warnings: warnings,
       sumGlobal: gw.reduce(function (s, r) { return s + r.w_toan_cuc; }, 0) };
   }
 
@@ -358,7 +383,7 @@
   function goiDoiChieu(criteria, responses, submissions, luc) {
     var kamet = phanTichDelphi(criteria, responses);
     var giu = criteria.filter(function (c) { return c.trang_thai === 'giu_lai'; });
-    var ahp = submissions.length && giu.length ? tongHopAhp(buildAhpHierarchy(giu), submissions, responses.filter(function (r) { return r.vong === 1; }).map(function (r) { return r.ma_chuyen_gia; })) : null;
+    var ahp = submissions.length && giu.length ? tongHopAhp(buildAhpHierarchy(giu), submissions, hoiDongAhp(responses)) : null;
     return { xuat_luc: luc, du_lieu: { criteria: criteria, responses: responses, submissions: submissions },
       ket_qua: { kamet: kamet, scvi_ave: scviAve(kamet), ahp: ahp && { hop_le: ahp.hop_le, matrixResults: ahp.matrixResults, globalWeights: ahp.globalWeights } } };
   }
@@ -376,6 +401,9 @@
   return {
     lyDoTrongSoTam: lyDoTrongSoTam,
     xepLaiMaTran: xepLaiMaTran,
+    hoiDongAhp: hoiDongAhp,
+    lanNopCuoi: lanNopCuoi,
+    capMauThuanNhat: capMauThuanNhat,
     goiDoiChieu: goiDoiChieu,
     NGUONG: NGUONG,
     percentileLinear: percentileLinear,

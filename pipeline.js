@@ -16,19 +16,20 @@
       q(supabaseClient.from('delphi_experts').select('ma_chuyen_gia, active')),
       fetchAllRows('delphi_responses', 'ma_chuyen_gia, vong, ma_tieu_chi', (x) => x.order('id')),
       q(supabaseClient.from('delphi_criteria').select('ma_tieu_chi, nhom, trang_thai, vqi').order('thu_tu')),
-      q(supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, thoi_gian')),
+      q(supabaseClient.from('ahp_submissions').select('ma_chuyen_gia, ma_tran_key, items, cr, lan_nop, thoi_gian')),
       q(supabaseClient.from('criteria_weights').select('updated_at')),
       q(supabaseClient.from('analysis_runs').select('run_time, mo_ta').order('run_time', { ascending: false }).limit(200)),
-      q(supabaseClient.from('research_datasets').select('chot_ahp_luc').eq('loai', 'chinh')),
+      q(supabaseClient.from('research_datasets').select('chot_ahp_luc, danh_sach_ahp').eq('loai', 'chinh')),
     ]);
     const { count } = await supabaseClient.from('monitoring_points').select('point_code', { count: 'exact', head: true }).not('diem_r', 'is', null);
     const byVong = (v) => [...new Set(resp.filter((r) => r.vong === v).map((r) => r.ma_chuyen_gia))];
     const lastRun = (prefix) => maxMs(runs.filter((r) => String(r.mo_ta || '').startsWith(prefix)).map((r) => r.run_time));
+    const criteria = crit.map((c) => ({ ma: c.ma_tieu_chi, nhom: c.nhom, trang_thai: c.trang_thai, vqi: c.vqi }));
     return {
       experts: experts.map((e) => ({ ma: e.ma_chuyen_gia, active: e.active })), r1: byVong(1), r2: byVong(2),
       r2cells: resp.filter((r) => r.vong === 2).map((r) => r.ma_chuyen_gia + '|' + r.ma_tieu_chi),
-      criteria: crit.map((c) => ({ ma: c.ma_tieu_chi, nhom: c.nhom, trang_thai: c.trang_thai, vqi: c.vqi })), chotAhpAt: maxMs(bo.map((b) => b.chot_ahp_luc)),
-      ahpSubs: ahp.map((a) => ({ ma: a.ma_chuyen_gia, key: a.ma_tran_key, items: (a.items || []).map((i) => i.ma_tieu_chi) })), lastAhpAt: maxMs(ahp.map((a) => a.thoi_gian)),
+      criteria, chotAhpAt: PipelineCore.chotAhp(bo, criteria),
+      ahpSubs: ahp.map((a) => ({ ma: a.ma_chuyen_gia, key: a.ma_tran_key, items: (a.items || []).map((i) => i.ma_tieu_chi), cr: Number(a.cr), lan: a.lan_nop })), lastAhpAt: maxMs(ahp.map((a) => a.thoi_gian)),
       weightsCount: weights.length, weightsAt: maxMs(weights.map((w) => w.updated_at)),
       pointsWithR: count || 0, lastScoringAt: lastRun('Module 3'), lastValidationAt: lastRun('Module 4'),
     };

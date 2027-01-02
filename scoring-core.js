@@ -379,6 +379,57 @@
     return ra;
   }
 
+  // SPEC-036 (5.2): chốt danh sách tiêu chí vào AHP. Ba mốc dưới đây chỉ đặt ở đây.
+  var NGUONG_KHU_VUC = 0.5, NGUONG_TUY_CHON = 0.5, TOI_DA_MOI_NHOM = 7;
+  /** Điểm Mức 3 và điểm giếng khoan tự khai thác (NGHD) không thuộc phạm vi phân tích. */
+  function trongPhamVi(p) { return Number(p.muc_dinh_vi) !== 3 && String(p.loai_mau || '').trim().toUpperCase() !== 'NGHD'; }
+  /** Ba khu vực (HCM, Bình Dương, Bà Rịa – Vũng Tàu cũ) theo 3 số đầu của mã phường/xã; ngoài ranh giới thì null. */
+  function khuVuc(p) { return p.ma_xa ? String(p.ma_xa).slice(0, 3) : null; }
+  function tyLeTheoKhuVuc(ds, co) {
+    var tl = function (x) { var k = x.filter(co).length; return { n: k, tong: x.length, ty_le: x.length ? k / x.length : 0 }; };
+    var kv = Array.from(new Set(ds.map(khuVuc).filter(Boolean))).sort();
+    return Object.assign(tl(ds), { khu_vuc: kv.map(function (k) { return Object.assign({ ma: k }, tl(ds.filter(function (p) { return khuVuc(p) === k; }))); }) });
+  }
+  /**
+   * Chọn tiêu chí vào AHP từ các tiêu chí được giữ sau Delphi, thứ tự cố định: cùng giá trị -> BB/TC -> TC thiếu dữ liệu -> chồng lấn -> tối đa 7 mỗi nhóm.
+   * KHÔNG nhận và không đọc kết cục đạt/không đạt.
+   * @param {Array} points dòng research_points  @param {Array<{ma_tieu_chi,nhom,bat_buoc,mqi,icvi}>} criteria dòng delphi_criteria
+   */
+  function chonTieuChi(points, criteria) {
+    var ds = points.filter(trongPhamVi), cach = cachDoGieng(ds), cb = chuanBiDiem(ds, false, cach), pt = function (v) { return (100 * v).toFixed(1).replace('.', ',') + '%'; };
+    var tc = criteria.map(function (c) {
+      var cf = CRITERIA_MAP[c.ma_tieu_chi];
+      if (!cf) throw new Error('Tiêu chí không có cột dữ liệu: ' + c.ma_tieu_chi);
+      var gt = function (p) { return getFeatureValue(p, cf); }, t = tyLeTheoKhuVuc(cb, function (p) { return gt(p) !== null; });
+      var thap = t.khu_vuc.filter(function (k) { return k.ty_le < NGUONG_KHU_VUC - 1e-12; });
+      var bb = !!c.bat_buoc && t.ty_le >= NGUONG_BAT_BUOC - 1e-12 && !thap.length;
+      return { ma: c.ma_tieu_chi, nhom: c.nhom, mqi: Number(c.mqi), icvi: Number(c.icvi), n: t.n, tong: t.tong, ty_le: t.ty_le, khu_vuc: t.khu_vuc, du_kien: c.bat_buoc ? 'BB' : 'TC', chot: bb ? 'BB' : 'TC',
+        ly_do_chuyen: c.bat_buoc && !bb ? (t.ty_le < NGUONG_BAT_BUOC - 1e-12 ? 'Có dữ liệu ở ' + pt(t.ty_le) + ' số điểm, dưới 70%' : 'Có khu vực dưới 50% số điểm có dữ liệu') : null,
+        giu: true, ly_do: null, _mot: t.n > 0 && new Set(cb.map(gt).filter(hopLe)).size === 1 };
+    });
+    var bo = function (t, ly) { t.giu = false; t.ly_do = ly; };
+    tc.forEach(function (t) {
+      if (t._mot) bo(t, 'Cùng một giá trị ở mọi điểm có dữ liệu, không phân biệt được các điểm');
+      else if (t.chot === 'TC' && t.ty_le < NGUONG_TUY_CHON - 1e-12) bo(t, 'Có dữ liệu ở ' + pt(t.ty_le) + ' số điểm, dưới 50%');
+      delete t._mot;
+    });
+    var hon = function (a, b, coTyLe) { return b.mqi - a.mqi || b.icvi - a.icvi || (coTyLe ? b.ty_le - a.ty_le : 0) || (a.ma < b.ma ? -1 : 1); }, con = function () { return tc.filter(function (t) { return t.giu; }); };
+    var cap = capChongLan(cb, con().map(function (t) { return t.ma; }));
+    con().sort(function (a, b) { return hon(a, b, true); }).forEach(function (t, i, xep) {   // tiêu chí tốt hơn xét trước; đã bị bỏ thì không loại tiêu chí khác
+      for (var j = 0; j < i; j++) {
+        var c = xep[j].giu && cap.find(function (x) { return (x.a === t.ma && x.b === xep[j].ma) || (x.b === t.ma && x.a === xep[j].ma); });
+        if (c) return bo(t, 'Chồng lấn với ' + maHienThi(xep[j].ma) + ' (Spearman ' + c.rho.toFixed(2).replace('.', ',') + ')');
+      }
+    });
+    var dem = {};
+    con().sort(hon).forEach(function (t) { dem[t.nhom] = (dem[t.nhom] || 0) + 1; if (dem[t.nhom] > TOI_DA_MOI_NHOM) bo(t, 'Nhóm đã đủ ' + TOI_DA_MOI_NHOM + ' tiêu chí xếp trên theo Mqi, I-CVI'); });
+    var bbGiu = con().filter(function (t) { return t.chot === 'BB'; }).map(function (t) { return CRITERIA_MAP[t.ma]; });
+    return {
+      n: ds.length, bo_muc3: points.filter(function (p) { return Number(p.muc_dinh_vi) === 3; }).length, bo_ngoai_pham_vi: points.length - ds.length, chua_xep_muc: points.filter(function (p) { return !p.muc_dinh_vi; }).length,
+      xr07_cach_do: cach, tieu_chi: tc, du_bb: tyLeTheoKhuVuc(cb, function (p) { return bbGiu.every(function (cf) { return getFeatureValue(p, cf) !== null; }); }),
+    };
+  }
+
   // SPEC-018 mục 4.8: cả bộ không có dữ liệu xâm nhập mặn thì XR08 chỉ xét nguồn ô nhiễm. Để trống từng điểm sẽ thành "chỉ có 1 hoặc trống".
   function khongXetMan(points) { return !points.some(function (p) { return hopLe(p.xam_nhap_man); }); }
   // Bảng 2.2: ngưỡng quy định trước; 20 m là mức phân tích độ nhạy của XR02 (TCVN 13606:2023)
@@ -505,7 +556,7 @@
     docDinhVi: docDinhVi, NGUONG_DE_CUONG: NGUONG_DE_CUONG, cachDoGieng: cachDoGieng,
     khongXetMan: khongXetMan, chuanBiDiem: chuanBiDiem, phuongAnDoNhay: phuongAnDoNhay,
     maHienThi: maHienThi, boUocLuong: boUocLuong, jenksBreaks: jenksBreaks, tertileBreaks: tertileBreaks, nhom3: nhom3, spearman: spearman,
-    capChongLan: capChongLan, chamBoDuLieu: chamBoDuLieu,
+    capChongLan: capChongLan, chonTieuChi: chonTieuChi, chamBoDuLieu: chamBoDuLieu,
     roundTo5: roundTo5,
     getFeatureValue: getFeatureValue,
     makePointCode: makePointCode,

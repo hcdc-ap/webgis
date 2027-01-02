@@ -60,4 +60,18 @@ const { tuChay } = require('../pipeline-core.js');
 const { coCauNhom } = require('../pipeline-core.js'), nh = (a) => coCauNhom(a.map((g) => ({ nhom: g })));
 assert.deepStrictEqual(nh(['cap_nuoc', 'y_te', 'doc_lap']), { n: 3, capNuoc: 1, chuaGhi: 0, vuot: false }); assert.strictEqual(nh(['cap_nuoc', 'cap_nuoc', 'y_te', 'y_te', 'doc_lap']).vuot, true);
 assert.deepStrictEqual(nh([null, undefined]), { n: 2, capNuoc: 0, chuaGhi: 2, vuot: false }); assert.strictEqual(nh([]).vuot, false);
+// SPEC-036 B: hội đồng AHP đủ hai vòng; CR cao chưa tính là xong; hết lượt thì không chờ nữa; danh sách chốt hết hiệu lực khi tiêu chí đổi
+const { chotAhp } = require('../pipeline-core.js');
+{
+  const T = { experts: E, r1: codes, r2: codes, criteria: crit('giu_lai'), chotAhpAt: 1 }, sb = (cs, cr, lan) => cs.map((c) => ({ ma: c, key: 'KN', items: ITEMS, cr, lan })), b = (x) => assess({ ...T, ...x }).steps.find((o) => o.id === 'ahp');
+  assert.strictEqual(b({ ahpSubs: sb(codes.slice(0, 8), 0.05, 1), r2: codes.slice(1) }).status, 'waiting', 'chỉ 7 người đủ hai vòng'); assert.match(b({ r2: codes.slice(1) }).detail, /0\/9/);
+  assert.strictEqual(b({ ahpSubs: sb(codes, 0.3, 1) }).status, 'waiting');
+  const x = b({ ahpSubs: sb(codes.slice(0, 7), 0.1, 1).concat(sb(codes.slice(7), 0.3, 1)) }); assert.strictEqual(x.status, 'waiting', 'còn 3 người được xem lại');
+  const y = b({ ahpSubs: sb(codes.slice(0, 7), 0.1, 1).concat(sb(codes.slice(7), 0.3, 1), sb(codes.slice(7), 0.2, 2)) }); assert.strictEqual(y.status, 'done'); assert.match(y.detail, /SƠ BỘ/);
+  const z = b({ ahpSubs: sb(codes, 0.3, 1).concat(sb(codes, 0.2, 2)) }); assert.strictEqual(z.status, 'blocked', 'không ai hợp lệ và hết lượt'); assert.match(z.detail, /Cả 10 chuyên gia đã dùng lần xem lại/);
+  assert.match(b({ ahpSubs: sb(codes, 0.3, 1).concat(sb(codes.slice(0, 2), 0.2, 2)) }).detail, /2 người đã xem lại mà chưa đạt/);
+  const L = (giu, luc = '2027-03-01T00:00:00Z') => [{ chot_ahp_luc: luc, danh_sach_ahp: { tieu_chi: giu.map((ma) => ({ ma, giu: true })).concat({ ma: 'KN05', giu: false }) } }];
+  assert.strictEqual(chotAhp(L(['KN02', 'KN01']), crit('giu_lai')), Date.parse('2027-03-01')); assert.strictEqual(chotAhp(L(['KN01']), crit('giu_lai')), null); assert.strictEqual(chotAhp(L(['KN01', 'KN02'], null), crit('giu_lai')), null);
+  assert.strictEqual(chotAhp([{ chot_ahp_luc: 'x', danh_sach_ahp: null }], crit('giu_lai')), null); assert.strictEqual(chotAhp(L([]), []), null);
+}
 console.log('✅ pipeline-core: tất cả đạt');

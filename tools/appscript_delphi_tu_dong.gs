@@ -20,8 +20,8 @@ var THU = {
     cach: ['Không cần đăng nhập: đường dẫn trong thư này là của riêng Anh/Chị.', 'Phiếu hiện điểm vòng 1 của Anh/Chị để tham khảo, không chọn sẵn ô nào. Anh/Chị chọn lại điểm cũ hoặc đổi điểm đều được.', 'Ý kiến của nhóm chỉ hiển thị dưới dạng thống kê, không kèm tên người.'],
     sua: 'Anh/Chị có thể mở lại đường dẫn để sửa và gửi lại cho đến khi vòng 2 đóng.' },
   ahp: { buoc: 'Bước 3/3', ten: 'Phiếu so sánh cặp AHP', nut: 'Mở phiếu so sánh', viec: 'so sánh mức quan trọng giữa các tiêu chí đã được giữ lại',
-    cach: ['Không cần đăng nhập: đường dẫn trong thư này là của riêng Anh/Chị.', 'Với mỗi cặp, chọn tiêu chí quan trọng hơn và mức độ theo thang 1–9.', 'Trang tự kiểm tra tính nhất quán và chỉ cho gửi khi đạt (CR ≤ 0,10).'],
-    sua: 'Anh/Chị có thể mở lại đường dẫn để sửa và gửi lại cho đến khi bước này đóng.' },
+    cach: ['Không cần đăng nhập: đường dẫn trong thư này là của riêng Anh/Chị.', 'Với mỗi cặp, chọn tiêu chí quan trọng hơn và mức độ theo thang 1–9.', 'Nếu có các so sánh mâu thuẫn với nhau, trang sẽ chỉ ra sau khi gửi để Anh/Chị xem lại.'],
+    sua: 'Sau khi gửi, mỗi phần có so sánh mâu thuẫn được xem lại và gửi thêm một lần; các phần khác được ghi nhận ngay.' },
 };
 
 function caiDat() {
@@ -136,7 +136,7 @@ function guiThu_(email, gd, link, nhac, ma, mau) {
 /** Thư HTML (bảng + CSS nội tuyến cho Gmail/Outlook, không ảnh ngoài) kèm bản chữ thuần cùng nội dung. */
 function noiDungThu_(gd, link, nhac, ma) {
   var t = THU[gd], h = function (x) { return String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
-  var mo = nhac ? 'Nhóm nghiên cứu chưa nhận được phiếu của Anh/Chị ở bước này. Nếu thuận tiện, kính mời Anh/Chị ' + t.viec + '.' : 'Nhóm nghiên cứu trân trọng kính mời Anh/Chị ' + t.viec + '.';
+  var mo = nhac ? 'Phiếu của Anh/Chị ở bước này chưa hoàn tất. Nếu thuận tiện, kính mời Anh/Chị ' + t.viec + '.' : 'Nhóm nghiên cứu trân trọng kính mời Anh/Chị ' + t.viec + '.';
   var rieng = 'Đường dẫn chỉ dành cho Anh/Chị, xin không chuyển tiếp. Khi phân tích, nhóm chỉ dùng mã chuyên gia và điểm; họ tên không được công bố.';
   var dung = 'Việc tham gia là tự nguyện. Nếu cần hỗ trợ hoặc muốn dừng tham gia, xin trả lời thư này.';
   var chu = ['Kính gửi Anh/Chị,', mo, 'Đề tài: ' + DE_TAI + '.', 'Mã chuyên gia: ' + ma, t.nut + ':\n' + link, t.cach.map(function (x) { return '- ' + x; }).join('\n'), t.sua, rieng, dung, 'Trân trọng cảm ơn,\nNhóm nghiên cứu\nTrung tâm Kiểm soát bệnh tật Thành phố Hồ Chí Minh (HCDC)'].join('\n\n');

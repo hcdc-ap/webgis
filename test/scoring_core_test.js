@@ -91,4 +91,33 @@ assert.deepStrictEqual(['KN08', 'HQ01', 'DBP02'].map(S.maHienThi), ['XR08', 'HQ0
   assert.match(pa(day.map((p) => ({ ...p, ap_luc_m: null, ap_luc_yeu: null }))).xr02_20.ly_do, /áp lực/); assert.match(pa(day, { trong_so: { KN10: 1 }, tieu_chi: [] }).bo_su_viec.ly_do, /không còn/);
   gan(pa(it, { trong_so: { KN07: 1 }, tieu_chi: [] }).uoc_luong.r_nc[6], 1, 'phuong an uoc luong giu cach do cua phan tich chinh');
 }
+// SPEC-036 (5.2): chọn tiêu chí vào AHP, thứ tự cố định, mỗi tiêu chí bị bỏ có lý do
+{
+  const P = (i, x) => ({ diem_id: 'C' + i, ma_xa: (i < 10 ? '701' : i < 15 ? '711' : '717') + '00001', muc_dinh_vi: 1, loai_mau: 'NTM', uoc_luong: [], vi_tri_mang: ['Đầu', 'Giữa', 'Cuối'][i % 3], ap_luc_yeu: i % 4 === 0, water_age_gio: (i * 7) % 20, tuoi_ong_nam: (i * 3) % 20, diem_bat_loi: i % 5 === 0, qua_be_chua: i % 2 === 0, co_khieu_nai: i % 7 === 0, moi_dau_noi: i % 6 === 1, mat_do_dan_cu: (i * 11) % 20, gan_co_so_nhay_cam: i % 3 === 1, vung_mu: false, khoang_cach_diem: i * 10, ...x });
+  const ds = Array.from({ length: 20 }, (_, i) => P(i)), C = (ma, x) => ({ ma_tieu_chi: ma, nhom: ma.replace(/\d+$/, ''), bat_buoc: false, mqi: 4, icvi: 1, ...x }), xem = (p, c) => { const k = S.chonTieuChi(p, c); return { k, m: Object.fromEntries(k.tieu_chi.map((t) => [t.ma, t])) }; };
+  let r = xem(ds, [C('KN01', { bat_buoc: true }), C('HQ01', { bat_buoc: true }), C('DBP01', { bat_buoc: true }), C('DBP02')]);
+  assert.ok(!r.m.DBP01.giu && /Cùng một giá trị/.test(r.m.DBP01.ly_do)); assert.deepStrictEqual([r.m.KN01.chot, r.m.KN01.giu, r.m.DBP02.giu], ['BB', true, true]); assert.deepStrictEqual(r.k.du_bb.khu_vuc.map((x) => [x.ma, x.tong]), [['701', 10], ['711', 5], ['717', 5]]);
+  // Mức 3 và giếng khoan không vào mẫu số, cũng không vào phép xét cùng giá trị
+  r = xem(ds.concat(P(20, { muc_dinh_vi: 3, vung_mu: true, vi_tri_mang: null }), P(21, { loai_mau: 'nghd ', vung_mu: true, vi_tri_mang: null }), P(22, { muc_dinh_vi: null })), [C('KN01'), C('DBP01')]);
+  assert.deepStrictEqual([r.k.n, r.k.bo_muc3, r.k.bo_ngoai_pham_vi, r.k.chua_xep_muc, r.m.KN01.ty_le, r.m.DBP01.giu], [21, 1, 2, 1, 1, false]);
+  // BB: đúng 70% và từ 50% ở mọi khu vực; 14/20 nhưng một khu vực 2/5 thì thành TC
+  const thieu = (bo, cot) => ds.map((p, i) => (bo.includes(i) ? { ...p, [cot]: null } : p)), bb = (bo) => xem(thieu(bo, 'mat_do_dan_cu'), [C('HQ01', { bat_buoc: true }), C('KN01', { bat_buoc: true })]);
+  r = bb([0, 1, 2, 3, 10, 15]); assert.strictEqual(r.m.HQ01.chot, 'BB'); gan(r.k.du_bb.ty_le, 0.7);
+  r = bb([0, 1, 2, 3, 4, 10, 15]); assert.ok(r.m.HQ01.chot === 'TC' && r.m.HQ01.giu && /65,0%/.test(r.m.HQ01.ly_do_chuyen)); assert.strictEqual(r.k.du_bb.ty_le, 1, 'khong con la BB thi khong tinh');
+  r = bb([15, 16, 17]); assert.ok(r.m.HQ01.chot === 'TC' && /khu vực/.test(r.m.HQ01.ly_do_chuyen));
+  // TC: đúng 50% giữ, dưới 50% dự trữ; giá trị ước lượng không tính là có dữ liệu
+  const nua = [...Array(10).keys()]; assert.ok(xem(thieu(nua, 'water_age_gio'), [C('KN03')]).m.KN03.giu); r = xem(thieu(nua.concat(10), 'water_age_gio'), [C('KN03')]); assert.ok(!r.m.KN03.giu && /45,0%.*dưới 50%/.test(r.m.KN03.ly_do));
+  assert.ok(!xem(ds.map((p, i) => (i < 11 ? { ...p, uoc_luong: ['KN03'] } : p)), [C('KN03')]).m.KN03.giu); assert.match(xem(ds.map((p) => ({ ...p, water_age_gio: null })), [C('KN03')]).m.KN03.ly_do, /0,0%/);
+  // chồng lấn (kể cả tương quan âm): Mqi, I-CVI, tỷ lệ dữ liệu, mã; tiêu chí đã bị bỏ không kéo theo tiêu chí khác
+  const cl = ds.map((p, i) => ({ ...p, water_age_gio: i, tuoi_ong_nam: 40 - i })), hai = (a, b, d = cl) => xem(d, [C('KN03', a), C('KN04', b)]).k.tieu_chi.filter((t) => t.giu).map((t) => t.ma).join();
+  assert.deepStrictEqual([hai({ mqi: 4.1 }, { mqi: 4.2, icvi: 0.8 }), hai({ icvi: 0.9 }, {}), hai({}, {}, cl.map((p, i) => (i ? p : { ...p, water_age_gio: null }))), hai({}, {})], ['KN04', 'KN04', 'KN04', 'KN03']);
+  assert.match(xem(cl, [C('KN03', { mqi: 4.5 }), C('KN04')]).m.KN04.ly_do, /Chồng lấn với XR03 \(Spearman -1,00\)/); assert.ok(xem(cl.map((p, i) => ({ ...p, mat_do_dan_cu: i })), [C('KN03'), C('HQ01')]).k.tieu_chi.every((t) => t.giu), 'khac nhom thi khong xet');
+  { const v = [...Array(20).keys()], b = v.map((i) => (i % 2 ? i - 3 : i + 3)), c = b.map((x, i) => (i % 4 < 2 ? x - 4 : x + 4)), d = ds.map((p, i) => ({ ...p, water_age_gio: v[i], tuoi_ong_nam: b[i], ap_luc_m: null, mat_do_dan_cu: 1 }));   // A-B chồng lấn, B-C chồng lấn, A-C không
+    const ab = S.spearman(v, b), bc = S.spearman(b, c), ac = S.spearman(v, c); assert.ok(ab >= 0.8 && bc >= 0.8 && ac < 0.8, [ab, bc, ac].join());
+    const e = d.map((p, i) => ({ ...p, vi_tri_mang: null, ty_le_gieng: c[i] + 10 })); assert.deepStrictEqual(xem(e, [C('KN03', { mqi: 4.9 }), C('KN04', { mqi: 4.8 }), C('KN07', { mqi: 4.7 })]).k.tieu_chi.map((t) => t.giu), [true, false, true]); }
+  // tối đa 7 mỗi nhóm theo Mqi rồi I-CVI rồi mã
+  r = xem(ds.map((p, i) => ({ ...p, gan_o_nhiem: i % 9 === 0, water_age_gio: (i * i * 3) % 17 })), [C('KN01'), C('KN02'), C('KN03', { icvi: 0.9 }), C('KN05'), C('KN06'), C('KN08'), C('KN10', { mqi: 4.5 }), C('KN11'), C('HQ01')]);
+  assert.deepStrictEqual(r.k.tieu_chi.filter((t) => !t.giu).map((t) => t.ma), ['KN03']); assert.match(r.m.KN03.ly_do, /đủ 7/); assert.throws(() => S.chonTieuChi(ds, [C('ZZ01')]), /không có cột dữ liệu/);
+  assert.deepStrictEqual(xem(ds.map((p, i) => ({ ...p, khong_dat: i % 2, hl_vs: 'K' })), [C('KN01'), C('HQ01')]).k, xem(ds, [C('KN01'), C('HQ01')]).k, 'ket cuc khong anh huong');
+}
 console.log('✅ scoring_core: tất cả đạt');

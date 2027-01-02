@@ -38,7 +38,8 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 - Chỉ **2 vòng** Delphi. Sau vòng 2 còn `vong_sau` (không ghép được mã chuyên gia) thì bảng điều phối **dừng**, yêu cầu kiểm tra mã; hệ thống không tự đóng.
 - Bảng điều phối chuyển vòng 2 sang chờ admin duyệt khi **mọi** tiêu chí vòng 2 có ít nhất 6 câu trả lời của hội đồng (`NGUONG.toiThieuTraLoi`) hoặc đã đủ phiếu; không tự chốt (SPEC-025).
 - Phiếu vòng 2 **không chọn sẵn** ô nào; điểm vòng 1 của chuyên gia và thống kê nhóm (cả ba phương diện) chỉ hiện dạng chữ.
-- Chỉ các tiêu chí `giu_lai` được đưa sang AHP, và AHP **chưa mở** (không gửi thư, `ahp_context`/`ahp_submit` từ chối) khi bộ dữ liệu `chinh` chưa có `chot_ahp_luc` (SPEC-036).
+- Chỉ các tiêu chí `giu_lai` được đưa sang AHP, và AHP **chưa mở** (không gửi thư, `ahp_context`/`ahp_submit` từ chối) khi bộ dữ liệu `chinh` chưa chốt danh sách AHP, hoặc danh sách đã chốt khác các tiêu chí đang `giu_lai` (SPEC-036).
+- **Chốt danh sách AHP** (`ScoringCore.chonTieuChi`, không nhận kết cục), thứ tự cố định: bỏ điểm Mức 3 và giếng khoan tự khai thác; bỏ tiêu chí cùng một giá trị; BB giữ khi ≥ 70% chung và ≥ 50% ở mỗi khu vực, không thì thành TC; TC < 50% vào dự trữ; chồng lấn |Spearman| ≥ 0,8 giữ tiêu chí hơn theo Mqi, I-CVI, tỷ lệ dữ liệu, mã; tối đa 7 mỗi nhóm.
 - Nhóm cấp nước không quá 1/3 hội đồng: bảng link chuyên gia cảnh báo, không chặn.
 - Thu vòng 1 tự động (SPEC-019): Google Form → Apps Script (cùng lõi `delphi-import-core.js`) → RPC `delphi_form_submit`; đóng khi chốt KAMET lần đầu. Mở bảng điều phối tự chạy chấm điểm và kiểm chứng, **không bao giờ tự chốt** KAMET hay trọng số.
 - Dự phòng, nhập CSV vòng 1: kiểm toàn bộ trước, **có lỗi thì không ghi gì**; chỉ lưu mã chuyên gia và điểm (bỏ họ tên, đơn vị). Nhập lại CSV sau khi KAMET đã chốt có tác dụng phụ lên trạng thái tiêu chí (chi tiết ở `HUONG_DAN_NGHIEN_CUU.md`, Bước 1); đọc kỹ trước khi sửa luồng nhập.
@@ -55,13 +56,13 @@ Con số N = 1.297 trong đề cương khác 1.330 của dữ liệu và **chưa
 **Phép tính (theo mã):**
 - Thang Saaty 1–9 (giá trị âm trong giao diện nghĩa là vế sau lớn hơn); bảng **Random Index** một nơi (`ahp-core.js`, `getRI`; RI(1)=RI(2)=0, RI(3)=0,58, RI(4)=0,90, RI(5)=1,12... RI(11)=1,51); CI = (λmax − n)/(n − 1); **CR = CI/RI**.
 - Bốn ma trận: **GROUP** (giữa nhóm KN/HQ/DBP), **KN**, **HQ**, **DBP** (trong nhóm). Chỉ một nhóm → bỏ ma trận GROUP; nhóm một tiêu chí → hệ số 1.
-- Chỉ gộp chuyên gia hợp lệ: thuộc hội đồng Delphi vòng 1, đủ mọi ma trận đúng bộ tiêu chí hiện tại, từng CR ≤ 0,10. Dưới 8 người hợp lệ thì gắn nhãn **sơ bộ**.
+- Chỉ gộp chuyên gia hợp lệ: đã trả lời **đủ hai vòng** Delphi, đủ mọi ma trận đúng bộ tiêu chí hiện tại, **lần nộp cuối** của từng ma trận CR ≤ 0,10. Dưới 8 người hợp lệ thì gắn nhãn **sơ bộ**. Bảng tổng hợp kèm số chuyên gia phải xem lại, trọng số khi bỏ nhóm cấp nước và trọng số bằng nhau (chỉ để so sánh, không lưu).
 - Tổng hợp nhiều chuyên gia: **trung bình nhân từng ô**, rồi tính lại trọng số và CR tổng hợp.
 - Trọng số toàn cục = trọng số nhóm × trọng số cục bộ (`computeGlobalWeights`).
 
 **Bất biến:**
-- Chuyên gia chỉ gửi được khi **mọi ma trận có CR ≤ 0,10**; admin kiểm lại **CR tổng hợp ≤ 0,10** ở mọi ma trận.
-- Gửi lại ghi đè bản cũ của chính chuyên gia đó (theo cặp chuyên gia + ma trận).
+- Chuyên gia nộp lần 1 dù CR thế nào; trang chỉ báo CR và cặp mâu thuẫn nhất **sau khi** nộp, không bao giờ hiện trọng số. Chỉ ma trận CR > 0,10 được nộp lại, **đúng một lần**. Admin kiểm lại **CR tổng hợp ≤ 0,10** ở mọi ma trận.
+- Lần 2 là dòng riêng (`lan_nop = 2`), không ghi đè lần 1; máy chủ từ chối lần thứ ba.
 - Kiểm phía server (trigger `trg_validate_ahp`): ma trận vuông, đường chéo = 1, a_ij·a_ji = 1, giá trị ∈ [1/9, 9].
 - **Lưu trọng số qua RPC `save_criteria_weights`** (một giao dịch): xóa trọng số của tiêu chí không còn giữ rồi ghi bộ mới; từ chối nếu bộ khác `giu_lai`, tổng lệch quá 0,001, hoặc phiếu AHP đã đổi sau khi tổng hợp.
 - Tên mã tiêu chí khớp `ScoringCore.CRITERIA_MAP`.

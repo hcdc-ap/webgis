@@ -60,5 +60,12 @@ assert.ok(Math.abs(g.globalWeights[0].w_toan_cuc - 0.75 * A.computeWeights(tot).
 const dao = bo('A1').map((s) => (s.ma_tran_key === 'KN' ? { ...s, items: it(['KN03', 'KN01', 'KN02']), matrix: [[1, 1 / 5, 1 / 3], [5, 1, 3], [3, 1 / 3, 1]] } : s));
 g = A.tongHopAhp(H, dao, HD); assert.ok(Math.abs(g.globalWeights[0].w_cuc_bo - A.computeWeights(tot).weights[0]) < 1e-12); assert.strictEqual(g.so_bo, true, 'dưới 8 người là sơ bộ');
 assert.strictEqual(A.tongHopAhp(H, [], HD).sumGlobal, 0, 'chưa có phiếu: tổng 0 nên không lưu được');
+// SPEC-036: hội đồng trả lời đủ hai vòng; gộp lần nộp cuối; đếm người phải xem lại; cặp mâu thuẫn nhất
+assert.deepStrictEqual(A.hoiDongAhp([['B', 1], ['A', 1], ['A', 2], ['C', 2]].map(([m, v]) => ({ ma_chuyen_gia: m, vong: v }))), ['A']);
+const lan = (ds, n) => ds.map((s) => ({ ...s, lan_nop: n })), kn = (e, m, n) => lan(bo(e, m).slice(0, 1), n);
+g = A.tongHopAhp(H, [...kn('A1', tot, 2), ...lan(bo('A1', maus), 1), ...lan(bo('A2', maus), 1), ...kn('A2', maus, 2), ...lan(bo('A3'), 1), ...lan(bo('Z9', maus), 1)], HD);
+assert.deepStrictEqual([g.hop_le, g.phai_xem_lai], [['A1', 'A3'], ['A1', 'A2']]); assert.ok(/A2, Z9/.test(g.warnings[0]));
+g = A.tongHopAhp(H, [...lan(bo('A1'), 1), ...kn('A1', maus, 2)], HD); assert.deepStrictEqual(g.hop_le, [], 'lần 2 không đạt thì không quay về lần 1');
+{ const m = A.buildFullMatrix(4, (i, j) => [[0, 2, 4, 8], [0, 0, 2, 1 / 4], [0, 0, 0, 2]][i][j]); assert.deepStrictEqual(A.capMauThuanNhat(m, A.computeWeights(m).weights), [1, 3], 'ô 1/4 đáng ra là 4'); }
 assert.strictEqual(A.getRI(11), 1.51);
 console.log('✅ kamet_rules_test: Bảng 1.3, I-CVI, dự trữ, ổn định, tổng hợp AHP');

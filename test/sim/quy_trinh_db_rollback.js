@@ -45,7 +45,7 @@ const kep = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
   const k2 = A.phanTichDelphi(crit, imp.records.concat(r2)), giu = crit.filter((c, i) => k2[i].de_xuat === 'giu_lai'), H = A.buildAhpHierarchy(giu);
   const nop = {}; CG.forEach((cg) => {
     const mt = (key, ds) => { const w = ds.map((_, i) => 1 + i * 0.5 + rnd() * 0.4), m = A.buildFullMatrix(ds.length, (i, j) => Math.max(1 / 9, Math.min(9, w[i] / w[j]))), r = A.computeWeights(m);
-      return { ma_tran_key: key, items: ds.map((x) => ({ ma_tieu_chi: x })), matrix: m, weights: r.weights, lambda_max: r.lambdaMax, ci: r.ci, cr: r.cr }; };
+      return { ma_tran_key: key, lan_nop: 1, items: ds.map((x) => ({ ma_tieu_chi: x })), matrix: m, weights: r.weights, lambda_max: r.lambdaMax, ci: r.ci, cr: r.cr }; };
     nop[cg] = (H.needsGroupMatrix ? [mt('GROUP', H.groups)] : []).concat(H.groups.filter((g) => H.needsLocalMatrix[g]).map((g) => mt(g, H.itemsByGroup[g].map((x) => x.ma_tieu_chi))));
   });
   const phieu = CG.flatMap((cg) => nop[cg].map((s) => Object.assign({ ma_chuyen_gia: cg }, s))), agg = A.tongHopAhp(H, phieu, CG);
@@ -54,7 +54,7 @@ const kep = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
   const diemR = ranked.map((p) => ({ point_code: p.point_code, diem_r: p.R, xep_hang: p.xep_hang, nhom_uu_tien: p.nhom_uu_tien }));
 
   console.log('\n[2] Giao dịch trên Supabase thật (ROLLBACK)');
-  const mig = ['delphi_round2_20261212', 'ahp_server_validation_20261211', 'delphi_ahp_de_cuong_20261225', 'delphi_tu_dong_20261225', 'research_protocol_20261225', 'research_validation_20261225', 'research_bam_de_cuong_20261226', 'kamet_commit_20261230', 'de_cuong_a_20270102', 'boc_ham_definer_20261231'].map((f) => fs.readFileSync(path.join(ROOT, 'sql', f + '.sql'), 'utf8').replace(/^\s*(begin|commit);\s*$/gm, '')).join('\n'); // SPEC-032: bọc lại 22 hàm cuối cùng, bỏ begin/commit để không thoát giao dịch
+  const mig = ['delphi_round2_20261212', 'ahp_server_validation_20261211', 'delphi_ahp_de_cuong_20261225', 'delphi_tu_dong_20261225', 'research_protocol_20261225', 'research_validation_20261225', 'research_bam_de_cuong_20261226', 'kamet_commit_20261230', 'de_cuong_a_20270102', 'de_cuong_b_20270102', 'boc_ham_definer_20261231'].map((f) => fs.readFileSync(path.join(ROOT, 'sql', f + '.sql'), 'utf8').replace(/^\s*(begin|commit);\s*$/gm, '')).join('\n'); // SPEC-032: bọc lại 22 hàm cuối cùng, bỏ begin/commit để không thoát giao dịch
   const admin = `set local role authenticated; select set_config('request.jwt.claims', json_build_object('sub', ad, 'role', 'authenticated')::text, true) from _id;`, anon = `set local role anon; select set_config('request.jwt.claims', '{"role":"anon"}', true);`;
   // chốt đúng như giao diện: RPC commit_kamet kèm nội dung phiếu đã dùng để tính (SPEC-025)
   const chot = (k, phieuDung) => `do $$ begin assert commit_kamet(${J(k.map((r) => Object.assign({}, r, { trang_thai: r.de_xuat })))}, ${J(phieuDung)}) = ${crit.length}, 'chot KAMET'; end $$;`;
@@ -75,7 +75,12 @@ reset role; ${anon}
 ${CG.map((cg) => `do $$ begin assert jsonb_array_length(delphi_r2_context('${cg}', '${tok[cg]}')->'criteria') = ${crit.length}, 'mo vong 2'; assert (delphi_r2_submit('${cg}', '${tok[cg]}', ${J(tl2[cg])})->>'n')::int = ${crit.length}, 'nop vong 2'; end $$;`).join('\n')}
 reset role; ${admin}
 ${chot(k2, imp.records.concat(r2))}
-reset role; update research_datasets set chot_ahp_luc = now() where loai = 'chinh';   -- SPEC-036: cổng AHP (RPC chốt thuộc giai đoạn B) ${anon}
+reset role;   -- SPEC-036: chốt danh sách qua RPC trên bộ thử, giữ mọi tiêu chí sau Delphi
+insert into research_datasets (id, ten, loai, ky_xet_tu, ky_xet_den) values ('sim', 'sim', 'chinh', '2026-01-01', '2026-12-31');
+insert into research_points (dataset_id, diem_id, lat, lng, muc_dinh_vi, can_tinh_lai) values ('sim', 'S1', 10.77, 106.7, 1, false);
+${admin}
+do $$ begin assert research_chot_danh_sach_ahp('sim', ${J({ tieu_chi: giu.map((c) => ({ ma: c.ma_tieu_chi, giu: true })) })}, (select max(cap_nhat) from research_points where dataset_id = 'sim')) = ${giu.length}, 'chot danh sach AHP'; end $$;
+reset role; ${anon}
 ${CG.map((cg) => `do $$ begin assert jsonb_array_length(ahp_context('${cg}', '${tok[cg]}')->'criteria') = ${giu.length}, 'mo AHP'; assert ahp_submit('${cg}', '${tok[cg]}', ${J(nop[cg])}) = ${nop[CG[0]].length}, 'nop AHP'; end $$;`).join('\n')}
 reset role; ${admin}
 do $$ declare n int; begin
@@ -87,7 +92,7 @@ create temp table _kq as select json_build_object('resp', (select json_agg(r) fr
   'w', (select json_agg(w) from criteria_weights w), 'mp', (select json_agg(m) from monitoring_points m)) as x;
 reset role; select x from _kq;
 rollback;`);
-  ok(true, '9 migration, 10 phiếu vòng 1 qua kênh form (anon), 10 phiếu vòng 2 (anon), chốt, 10 phiếu AHP (anon), lưu trọng số, lưu R: không lỗi, không vướng RLS');
+  ok(true, '10 migration, 10 phiếu vòng 1 qua kênh form (anon), 10 phiếu vòng 2 (anon), chốt, 10 phiếu AHP (anon), lưu trọng số, lưu R: không lỗi, không vướng RLS');
 
   console.log('\n[3] Tính lại từ dữ liệu ĐỌC NGƯỢC khỏi DB');
   const dem = {}; x.crit.forEach((c) => { dem[c.trang_thai] = (dem[c.trang_thai] || 0) + 1; });
@@ -97,7 +102,7 @@ rollback;`);
   const lech = Math.max(...g2.globalWeights.map((g) => Math.abs(g.w_toan_cuc - wDb[g.ma_tieu_chi]))); ok(!g2.so_bo && x.w.length === giu.length && lech < 1e-6, `trọng số: ${g2.hop_le.length} chuyên gia hợp lệ, ${x.w.length} tiêu chí, lệch tối đa ${lech.toExponential(1)}`);
   const coR = x.mp.filter((p) => p.diem_r != null); ok(coR.length > 0 && coR.every((p) => p.diem_r >= 0 && p.diem_r <= 1), `R: ${coR.length}/${x.mp.length} điểm có điểm trong [0,1]`);
   const t = PL.assess({ experts: CG.map((ma) => ({ ma, active: true })), r1: CG, r2: CG, r2cells: r2.map((r) => r.ma_chuyen_gia + '|' + r.ma_tieu_chi), criteria: x.crit.map((c) => ({ ma: c.ma_tieu_chi, nhom: c.nhom, trang_thai: c.trang_thai, vqi: c.vqi })),
-    ahpSubs: x.ahp.map((s) => ({ ma: s.ma_chuyen_gia, key: s.ma_tran_key, items: s.items.map((i) => i.ma_tieu_chi) })), chotAhpAt: 1, lastAhpAt: 1, weightsCount: x.w.length, weightsAt: 2, pointsWithR: coR.length, lastScoringAt: 3, lastValidationAt: 4 });
+    ahpSubs: x.ahp.map((s) => ({ ma: s.ma_chuyen_gia, key: s.ma_tran_key, items: s.items.map((i) => i.ma_tieu_chi), cr: Number(s.cr), lan: s.lan_nop })), chotAhpAt: 1, lastAhpAt: 1, weightsCount: x.w.length, weightsAt: 2, pointsWithR: coR.length, lastScoringAt: 3, lastValidationAt: 4 });
   ok(t.next.id === 'report', 'bảng điều phối đi tới bước cuối: ' + t.next.title);
 
   console.log('\n[4] Kiểm chứng thống kê (stats_core.py)');
