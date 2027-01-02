@@ -1,5 +1,7 @@
 # Bản thảo cập nhật tài liệu "Phương pháp nghiên cứu" (đối chiếu SPEC-006 đến SPEC-011)
 
+> **Ngừng dùng (02/01/2027):** tài liệu nền `phuong_phap_nghien_cuu_muc7_moi.docx` đã xóa (còn trong lịch sử git). Phương pháp hiện hành theo đề cương 01/2027; bản thảo này chỉ giữ để tra cứu.
+
 Trạng thái: **bản thảo đã theo 4 quyết định biên tập của chủ đề tài (2026-12-15)**, chưa đưa vào tệp `.docx`. Soạn từ `phuong_phap_nghien_cuu.docx` (bản cũ, chỉ còn trong lịch sử git) và `phuong_phap_nghien_cuu_muc7_moi.docx` (chỉ đọc, không sửa) và `specs/SPEC-006` đến `SPEC-011`. Tệp này đang ở trạng thái chưa theo dõi (untracked) trong `docs/`; không commit khi chưa được yêu cầu.
 
 Quy ước: đoạn trong khung trích dẫn là văn bản đề xuất đưa nguyên vào tài liệu; số liệu lấy từ phần "Trạng thái triển khai" của spec tương ứng.

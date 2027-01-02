@@ -323,10 +323,10 @@ Webapp có **hai chức năng nội suy độc lập**, đều **không tham gia
 
 | Chức năng | Vị trí | Dữ liệu nội suy | Mục đích | Mã |
 |---|---|---|---|---|
-| Bản đồ chỉ tiêu hiện trường (IDW) | Bộ lọc bản đồ chính, ô "Nội suy theo thông số" | Clo dư, pH, độ đục, độ màu… đo tại mỗi lần lấy mẫu | Xem khu nào yếu clo, lệch pH; gợi ý nơi nên lấy mẫu (khớp mục 8 của `phuong_phap_nghien_cuu_muc7_moi.docx`) | `updateIDW` trong `app.js` |
+| Bản đồ chỉ tiêu hiện trường (IDW) | Bộ lọc bản đồ chính, ô "Nội suy theo thông số" | Clo dư, pH, độ đục, độ màu… đo tại mỗi lần lấy mẫu | Xem khu nào yếu clo, lệch pH; gợi ý nơi nên lấy mẫu | `updateIDW` trong `app.js` |
 | Dò vùng mù (IDW/Kriging) | Bản đồ ưu tiên (mô tả bên dưới) | R̂ nội suy từ điểm R đã chấm | Công cụ phụ trợ phát hiện ô chưa được giám sát | `idw-blind.js` |
 
-Tiêu chí **vùng mù DBP01 và khoảng cách điểm DBP02 trong R chỉ tính từ vị trí điểm bằng SQL** (không dùng kết quả đạt/không đạt hay kết quả nội suy), nên kiểm chứng ở Bước 4 vẫn độc lập. Phần dưới mô tả chức năng thứ hai; `phuong_phap_nghien_cuu_muc7_moi.docx` hiện chưa nhắc tới nó (xem `docs/BAN_THAO_CAP_NHAT_PHUONG_PHAP_MODULE6.md`, mục A).
+Tiêu chí **vùng mù DBP01 và khoảng cách điểm DBP02 trong R chỉ tính từ vị trí điểm bằng SQL** (không dùng kết quả đạt/không đạt hay kết quả nội suy), nên kiểm chứng ở Bước 4 vẫn độc lập. Phần dưới mô tả chức năng thứ hai.
 
 Theo đề cương, IDW giữ vai trò **phụ trợ** để phát hiện "vùng mù giám sát"; kết quả này **không tham gia điểm R** và không ghi vào `monitoring_points`. Tiêu chí DBP01/DBP02 vẫn tính bằng SQL như cũ (xem Bước 0.4).
 
